@@ -1,16 +1,16 @@
 "use client";
 
 import { useKFlow } from "@/hooks/use-kflow";
-import { RCOLS, RLOZ, TAGC } from "@/lib/mock-data";
+import { RCOLS, RLOZ } from "@/lib/mock-data";
 import type { Tone } from "@/components/ui/primitives";
-import { Button, Lozenge, Pill } from "@/components/ui/primitives";
-import { Bang, Check, Icon } from "@/components/ui/icons";
+import { Button, Lozenge } from "@/components/ui/primitives";
+import { Icon } from "@/components/ui/icons";
 import { first, inr, mAgo } from "@/lib/utils";
 import { Banner, ModalBody, ModalFooter, ModalHead, SignatureList } from "./modal-parts";
 
 export function RefundModal({ id }: { id: string }) {
   const {
-    me, tk, chatById, rLock, rclaim, rrelease, rtick, rmove, rreopen, rreject,
+    tk, chatById, rLock, rclaim, rrelease, rtick, rmove, rreopen, rreject,
     confirm, setConfirm, goAndOpen, data,
   } = useKFlow();
 
@@ -33,7 +33,7 @@ export function RefundModal({ id }: { id: string }) {
   } else if (mine) {
     banner = (
       <Banner tone="mine" icon={<Icon name="lock" size={12} />} action={<Button size="sm" onClick={() => rrelease(t.id)}>Release</Button>}>
-        <b className="font-semibold">You're reviewing this.</b> Others see it as locked.
+        <b className="font-semibold">You’re reviewing this.</b> Others see it as locked.
       </Banner>
     );
   } else if (confirm) {
@@ -48,7 +48,7 @@ export function RefundModal({ id }: { id: string }) {
           </>
         }
       >
-        <b className="font-semibold">Take over from {t.lock?.by}?</b> They'll lose their lock.
+        <b className="font-semibold">Take over from {t.lock?.by}?</b> They’ll lose their lock.
       </Banner>
     );
   } else {

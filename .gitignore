@@ -23,11 +23,15 @@ build/
 # python (apps/api)
 __pycache__/
 *.py[cod]
+*.egg-info/
 .venv/
 venv/
 .pytest_cache/
 .ruff_cache/
 .mypy_cache/
+
+# local SQLite database
+apps/api/data/
 
 # misc
 .DS_Store

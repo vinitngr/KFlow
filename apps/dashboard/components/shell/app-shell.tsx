@@ -9,11 +9,12 @@ import { NAV } from "@/lib/nav";
 import { cn } from "@/lib/cn";
 import { ini, mAgo } from "@/lib/utils";
 import { Icon } from "@/components/ui/icons";
+import { KFlowLogo } from "@/components/ui/kflow-logo";
 import { CallHost } from "./call-host";
 
 export function Sidebar() {
   const pathname = usePathname();
-  const { data, me, cycleUser, goAndOpen, toggleMember } = useKFlow();
+  const { data, me, cycleUser, goAndOpen } = useKFlow();
 
   const counts = {
     chats: data.chats.filter((c) => c.status === "ESCALATED").length,
@@ -36,15 +37,8 @@ export function Sidebar() {
     <aside className="flex h-screen w-[248px] flex-none flex-col overflow-hidden bg-nav text-nav-2">
       <div className="scrollbar-none flex min-h-0 flex-1 flex-col overflow-y-auto px-3.5 pt-5">
         <div className="flex items-center gap-2.5 px-2 pb-[18px] text-[15px] font-semibold tracking-[-0.01em] text-white">
-          <span className="grid h-7 w-7 place-items-center rounded-lg bg-gradient-to-br from-[#388bff] to-[#0c66e4]">
-            <Icon name="check" size={14} strokeWidth={2} />
-          </span>
-          <span>
-            KFlow
-            <small className="-mt-0.5 block text-[10.5px] font-medium tracking-normal text-[#7f93b5]">
-              Ops layer for Kipps.ai
-            </small>
-          </span>
+          <KFlowLogo size={30} className="text-white" />
+          <span>KFlow</span>
         </div>
 
         <div>
@@ -116,7 +110,7 @@ export function Sidebar() {
         {self && self.status !== "active" ? (
           <div className="mb-2 flex items-center gap-2 rounded-lg bg-amber/15 px-2.5 py-1.5 text-[11px] font-medium text-amber">
             <span className="h-1.5 w-1.5 flex-none rounded-full bg-amber" />
-            You're skipped by escalation right now
+            You’re skipped by escalation right now
           </div>
         ) : null}
         <button
@@ -241,9 +235,9 @@ function ProfileMenu() {
           <div className="border-t border-line p-1.5">
             {user ? (
               <button
-                onClick={() => {
+                onClick={async () => {
                   setOpen(false);
-                  signOut();
+                  await signOut();
                   router.push("/login");
                 }}
                 className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[12.5px] font-medium text-ink-2 hover:bg-col"

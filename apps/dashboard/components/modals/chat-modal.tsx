@@ -5,7 +5,7 @@ import { useKFlow } from "@/hooks/use-kflow";
 import { CHAT_COLS, TAGC } from "@/lib/mock-data";
 import type { Tone } from "@/components/ui/primitives";
 import { Button, Lozenge, Pill, buttonClass } from "@/components/ui/primitives";
-import { Bang, Check, Icon } from "@/components/ui/icons";
+import { Check, Icon } from "@/components/ui/icons";
 import { ago, first, ini, inr, mAgo } from "@/lib/utils";
 import { Banner, ModalFooter, ModalHead, SentDot, SignatureList } from "./modal-parts";
 
@@ -62,7 +62,7 @@ export function ChatModal({ id }: { id: string }) {
   } else if (mine) {
     banner = (
       <Banner tone="mine" icon={<Icon name="lock" size={12} />}>
-        <b className="font-semibold">You're handling this.</b> Others see it as locked.
+        <b className="font-semibold">You’re handling this.</b> Others see it as locked.
       </Banner>
     );
   } else if (confirm) {
@@ -77,7 +77,7 @@ export function ChatModal({ id }: { id: string }) {
           </>
         }
       >
-        <b className="font-semibold">Take over from {c.owner}?</b> They'll lose the chat.
+        <b className="font-semibold">Take over from {c.owner}?</b> They’ll lose the chat.
       </Banner>
     );
   } else {

@@ -36,28 +36,35 @@ See `docs/README.md` for the full map.
 
 - **Dashboard:** Next.js 16 (App Router), React 19, TypeScript (strict),
   Tailwind CSS 4. UI only — no business logic or Kipps calls.
-- **API:** FastAPI (Python). Owns the tool API, admin API, jobs, and the Kipps
-  integration. Scaffold not built yet.
+- **API:** FastAPI (Python, `src` layout). Owns the tool API, admin API, jobs,
+  and the Kipps integration. Auth (sessions, invites, password reset) is live.
 - **Shared packages:** pure rules (`packages/core`), Kipps wrapper
-  (`packages/kipps-client`), persistence (`packages/db`), shared contracts
-  (`packages/shared`).
+  (`packages/kipps-client`), persistence (`packages/db`, SQLAlchemy), shared
+  contracts (`packages/shared`).
 - **Package manager (dashboard):** Bun (`bun@1.2.10`).
 
 ## Quick start
 
 ```bash
+# Dashboard
 cd apps/dashboard
 bun install
 bun run dev
+
+# API (second terminal)
+cd apps/api
+python3 -m venv .venv
+.venv/bin/pip install -r requirements.txt
+.venv/bin/uvicorn kflow_api.main:app --reload
 ```
 
-Open <http://localhost:3000>.
+Open <http://localhost:3000>. The dashboard proxies `/api/*` to the FastAPI
+service on port 8000 (`KFLOW_API_URL`) and locks pages behind the session
+cookie. First boot auto-creates the dev admin: `admin@kflow.dev` /
+`kflow-dev-2026` (override with `KFLOW_BOOTSTRAP_*`; see `docs/development.md`).
 
-No Kipps credentials are required to browse the demo UI. The integration
-endpoints will need the environment variables in `.env.example`.
-
-The FastAPI app in `apps/api` is not scaffolded yet; see `docs/architecture.md`
-for the planned shape.
+The Kipps integration endpoints are still designed-first; see
+`docs/kipps/tools-api.md`.
 
 ## Project structure
 

@@ -59,7 +59,7 @@ export function DemandModal({ id }: { id: string }) {
         <div className="h-3.5" />
 
         <div className="mb-[18px] rounded-lg border border-dashed border-line-2 px-3 py-2.5 text-xs text-mute">
-          <b className="font-semibold text-ink-2">When you publish</b> · the backend sends a WhatsApp and email to everyone on the waitlist and adds the course to the chat bot's answers.
+          <b className="font-semibold text-ink-2">When you publish</b> · the backend sends a WhatsApp and email to everyone on the waitlist and adds the course to the chat bot’s answers.
         </div>
       </ModalBody>
 

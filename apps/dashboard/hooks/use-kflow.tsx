@@ -1,10 +1,10 @@
 "use client";
 
-import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";import { useRouter } from "next/navigation";
+import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import { useRouter } from "next/navigation";
 import type {
   Chat,
   Course,
-  CourseDraft,
   Demand,
   FormState,
   GroupKind,
@@ -122,7 +122,13 @@ export function KFlowProvider({ children }: { children: ReactNode }) {
   const router = useRouter();
   const [data, setData] = useState<Data>(createInitialData);
   const dataRef = useRef(data);
-  dataRef.current = data;
+  // True once the hydration effect has read the saved theme from localStorage.
+  const themeLoaded = useRef(false);
+
+  const commit = (next: Data) => {
+    dataRef.current = next;
+    setData(next);
+  };
 
   /* The first render (server + hydration) uses the fixed preview clock so the
      prerendered HTML matches; right after mount we swap in the real clock. */
@@ -134,12 +140,17 @@ export function KFlowProvider({ children }: { children: ReactNode }) {
     } catch {
       /* ignore */
     }
+    // One-time load of the saved theme before the theme effect below can run.
+    themeLoaded.current = true;
     commit(next);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- runs once on mount
   }, []);
 
-  /* Theme: "system" follows the OS, otherwise force light/dark. */
+  /* Theme: "system" follows the OS, otherwise force light/dark. The hydration
+     effect above runs first in the same commit, so dataRef already carries the
+     saved choice by the time this effect applies it to <html>. */
   useEffect(() => {
+    if (!themeLoaded.current) return;
     const root = document.documentElement;
     const mq = window.matchMedia("(prefers-color-scheme: dark)");
     const apply = () => {
@@ -148,7 +159,7 @@ export function KFlowProvider({ children }: { children: ReactNode }) {
     };
     apply();
     try {
-      window.localStorage.setItem("kflow.theme", data.settings.theme);
+      window.localStorage.setItem("kflow.theme", dataRef.current.settings.theme);
     } catch {
       /* ignore */
     }
@@ -166,11 +177,6 @@ export function KFlowProvider({ children }: { children: ReactNode }) {
   const toastId = useRef(0);
   const simC = useRef(0);
   const simR = useRef(0);
-
-  const commit = (next: Data) => {
-    dataRef.current = next;
-    setData(next);
-  };
 
   const toast = (msg: string, sub?: string) => {
     const id = ++toastId.current;
@@ -448,7 +454,7 @@ export function KFlowProvider({ children }: { children: ReactNode }) {
     const now = Date.now();
     let tickets = d.tickets;
     let demand = d.demand;
-    let courses = d.courses;
+    const courses = d.courses;
     const links: Chat["links"] = [];
 
     if (t.refund !== undefined) {
@@ -1060,7 +1066,6 @@ export function KFlowProvider({ children }: { children: ReactNode }) {
       }
     }, 30_000);
     return () => clearInterval(timer);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [me]);
 
   /* ---------- course knowledge (RAG) ---------- */

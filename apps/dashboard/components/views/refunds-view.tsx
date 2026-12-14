@@ -45,7 +45,7 @@ function RefundCard({ t }: { t: Refund }) {
 }
 
 export function RefundsView() {
-  const { data, me, rLock, simRefund } = useKFlow();
+  const { data, me, simRefund } = useKFlow();
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<"all" | "free" | "mine" | "other">("all");
 

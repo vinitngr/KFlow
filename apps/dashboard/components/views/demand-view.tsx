@@ -25,7 +25,7 @@ export function DemandView() {
       <header className="px-8 pt-[22px]">
         <div className="text-xs text-mute">Growth / Demand</div>
         <h1 className="mt-0.5 mb-1 text-2xl font-semibold tracking-[-0.02em]">Course demand</h1>
-        <div className="text-[13px] text-mute">Things learners ask for that you don't offer yet. AI collects them from chats; your team decides what to build.</div>
+        <div className="text-[13px] text-mute">Things learners ask for that you don’t offer yet. AI collects them from chats; your team decides what to build.</div>
       </header>
 
       <div className="px-8 pt-5 pb-11">

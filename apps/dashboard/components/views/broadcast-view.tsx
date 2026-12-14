@@ -164,7 +164,7 @@ export function BroadcastView() {
                       <tr>
                         <th className="bg-col px-3 py-2 text-left text-[11px] font-semibold tracking-[0.06em] text-mute uppercase">Person</th>
                         <th className="bg-col px-3 py-2 text-left text-[11px] font-semibold tracking-[0.06em] text-mute uppercase">Pool</th>
-                        <th className="bg-col px-3 py-2 text-left text-[11px] font-semibold tracking-[0.06em] text-mute uppercase">Why they're here</th>
+                        <th className="bg-col px-3 py-2 text-left text-[11px] font-semibold tracking-[0.06em] text-mute uppercase">Why they’re here</th>
                         <th className="bg-col px-3 py-2" />
                       </tr>
                     </thead>

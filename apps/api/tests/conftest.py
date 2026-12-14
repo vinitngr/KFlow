@@ -1,0 +1,42 @@
+from __future__ import annotations
+
+from collections.abc import Iterator
+
+import pytest
+from fastapi.testclient import TestClient
+from kflow_api.bootstrap import create_app
+from kflow_api.config import Settings
+
+ADMIN_EMAIL = "admin@example.com"
+ADMIN_PASSWORD = "correct-horse-battery"
+
+
+@pytest.fixture()
+def client() -> Iterator[TestClient]:
+    settings = Settings(
+        env="test",
+        database_url="sqlite://",
+        auto_create_tables=True,
+        expose_password_links=True,
+        public_url="http://localhost:3000",
+        bootstrap_email=ADMIN_EMAIL,
+        bootstrap_password=ADMIN_PASSWORD,
+        bootstrap_name="Admin",
+        bootstrap_role="Admin",
+        session_cookie_name="kflow_session",
+        session_ttl_hours=1,
+        password_token_ttl_minutes=5,
+    )
+    app = create_app(settings)
+    with TestClient(app) as test_client:
+        yield test_client
+
+
+@pytest.fixture()
+def admin_client(client: TestClient) -> TestClient:
+    response = client.post(
+        "/api/auth/login",
+        json={"email": ADMIN_EMAIL, "password": ADMIN_PASSWORD},
+    )
+    assert response.status_code == 200, response.text
+    return client

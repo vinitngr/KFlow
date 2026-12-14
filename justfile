@@ -1,0 +1,77 @@
+# KFlow helper commands.
+# Run `just` to list everything, `just <recipe>` to run one.
+
+default:
+    @just --list
+
+# ---------------------------------------------------------------------------
+# API (FastAPI) — apps/api
+# ---------------------------------------------------------------------------
+
+# Create the venv and install all API dependencies. Safe to re-run any time.
+api-install:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    if [ ! -x apps/api/.venv/bin/python ]; then
+        python3 -m venv apps/api/.venv
+    fi
+    apps/api/.venv/bin/pip install --upgrade pip -q
+    apps/api/.venv/bin/pip install -r apps/api/requirements.txt
+
+# Run the API dev server (http://localhost:8000). First boot auto-creates the
+# dev admin (admin@kflow.dev) — see config.py and docs/development.md.
+api:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    cd apps/api
+    if [ ! -x .venv/bin/uvicorn ]; then
+        echo "venv not ready — run 'just api-install' once" >&2
+        python3 -m venv .venv
+        .venv/bin/pip install --upgrade pip -q
+        .venv/bin/pip install -r requirements.txt
+    fi
+    exec .venv/bin/uvicorn kflow_api.main:app --reload
+
+# Run the API test suite.
+api-test:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    cd apps/api
+    if [ ! -x .venv/bin/pytest ]; then
+        echo "venv not ready — run 'just api-install' once" >&2
+        python3 -m venv .venv
+        .venv/bin/pip install --upgrade pip -q
+        .venv/bin/pip install -r requirements.txt
+    fi
+    exec .venv/bin/pytest
+
+# Check the API is up.
+api-health:
+    curl -fsS http://localhost:8000/health
+
+# Wipe the local SQLite database (apps/api/data — gitignored).
+db-reset:
+    rm -rf apps/api/data
+
+# ---------------------------------------------------------------------------
+# Dashboard (Next.js) — apps/dashboard
+# ---------------------------------------------------------------------------
+
+# Install dashboard dependencies from bun.lock.
+web-install:
+    cd apps/dashboard && bun install --frozen-lockfile
+
+# Run the Next.js dev server (http://localhost:3000).
+web:
+    cd apps/dashboard && bun run dev
+
+# Type-check the dashboard.
+web-check:
+    cd apps/dashboard && bunx tsc --noEmit
+
+# Production build of the dashboard.
+web-build:
+    cd apps/dashboard && bun run build
+
+# Everything CI runs, locally.
+ci: api-test web-check web-build

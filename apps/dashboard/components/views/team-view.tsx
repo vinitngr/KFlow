@@ -50,7 +50,7 @@ export function TeamView() {
         {self && self.status !== "active" ? (
           <div className="mt-2.5 flex items-center gap-2.5 rounded-lg border border-line bg-col px-3 py-2 text-xs text-ink-2">
             <span className="h-1.5 w-1.5 flex-none rounded-full bg-amber" />
-            You're inactive — escalations skip you, and you're hidden from the "Active" filter.
+            You’re inactive — escalations skip you, and you’re hidden from the “Active” filter.
             <Button size="sm" className="ml-auto" onClick={() => toggleMember(self.id)}>Go active</Button>
           </div>
         ) : null}

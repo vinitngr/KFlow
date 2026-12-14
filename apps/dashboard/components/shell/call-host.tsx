@@ -16,35 +16,36 @@ const LINES: ["cu" | "me", string][] = [
 
 const fmt = (s: number) => `${String(Math.floor(s / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`;
 
+/** Mounts a fresh call window per call so state resets between calls. */
 export function CallHost() {
-  const { call, chatById, endCall } = useKFlow();
+  const { call } = useKFlow();
+  if (!call) return null;
+  return <CallWindow key={call.chatId} chatId={call.chatId} />;
+}
+
+function CallWindow({ chatId }: { chatId: string }) {
+  const { chatById, endCall } = useKFlow();
   const [phase, setPhase] = useState<"ringing" | "live">("ringing");
   const [elapsed, setElapsed] = useState(0);
   const [muted, setMuted] = useState(false);
   const [turn, setTurn] = useState(0);
 
   useEffect(() => {
-    if (!call) return;
-    setPhase("ringing");
-    setElapsed(0);
-    setTurn(0);
-    setMuted(false);
     const t = setTimeout(() => setPhase("live"), 2600);
     return () => clearTimeout(t);
-  }, [call?.chatId]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, []);
 
   useEffect(() => {
-    if (phase !== "live" || !call) return;
+    if (phase !== "live") return;
     const timer = setInterval(() => setElapsed((e) => e + 1), 1000);
     const script = setInterval(() => setTurn((t) => Math.min(t + 1, LINES.length)), 3400);
     return () => {
       clearInterval(timer);
       clearInterval(script);
     };
-  }, [phase, call?.chatId]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [phase]);
 
-  if (!call) return null;
-  const chat = chatById(call.chatId);
+  const chat = chatById(chatId);
   if (!chat) return null;
 
   const name = first(chat.name);

@@ -197,7 +197,7 @@ export function CourseModal({ id }: { id: string }) {
           <span className="font-mono tracking-normal">{files.length} files · {chunks} chunks</span>
         </div>
         <p className="mb-2.5 text-xs text-mute">
-          Files here feed KFlow's own RAG — the AI answers course questions from these chunks. Backend will expose <span className="font-mono">POST /api/courses/{c.id}/ask</span> with the question and use these files for retrieval.
+          Files here feed KFlow’s own RAG — the AI answers course questions from these chunks. Backend will expose <span className="font-mono">POST /api/courses/{c.id}/ask</span> with the question and use these files for retrieval.
         </p>
         {files.length ? (
           <table className="mb-2 w-full border-collapse overflow-hidden rounded-lg border border-line">

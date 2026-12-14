@@ -28,7 +28,7 @@ function ChatCard({ c }: { c: Chat }) {
       <div className="mt-2.5 flex items-center gap-1.5 border-t border-dashed border-line pt-2.5 text-[11.5px] font-medium text-danger"><Icon name="mail" size={12} />Nobody available</div>
     );
   } else if (mine) {
-    lk = <div className="mt-2.5 flex items-center gap-1.5 border-t border-dashed border-line pt-2.5 text-[11.5px] font-medium text-success"><Icon name="lock" size={12} />You're handling this</div>;
+    lk = <div className="mt-2.5 flex items-center gap-1.5 border-t border-dashed border-line pt-2.5 text-[11.5px] font-medium text-success"><Icon name="lock" size={12} />You’re handling this</div>;
   } else if (other) {
     lk = <div className="mt-2.5 flex items-center gap-1.5 border-t border-dashed border-line pt-2.5 text-[11.5px] font-medium text-warn"><Icon name="lock" size={12} />{c.owner} is on it · {mAgo(c.lock?.at ?? c.ts)}m</div>;
   } else {

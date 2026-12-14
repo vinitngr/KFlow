@@ -4,7 +4,7 @@
 
 - Node.js 20+
 - Bun 1.2+ (the repo pins `bun@1.2.10`) for the dashboard
-- Python 3.11+ for the FastAPI API (exact version TBD)
+- Python 3.11+ for the FastAPI API (developed on 3.12)
 - A Kipps workspace and API token when working on integration behaviour
 
 ## Setup
@@ -19,25 +19,44 @@ bun run dev
 
 Open <http://localhost:3000>. The demo UI works without Kipps credentials.
 
-### API (`apps/api`) — not scaffolded yet
+### API (`apps/api`)
 
-The FastAPI app does not exist yet. The planned shape is:
+The FastAPI app uses a `src` layout. `kflow_api` is the importable package;
+`src/` is only the source root.
 
 ```
 apps/api/
-  routes/tools/    one file per Kipps tool
-  routes/admin/    dashboard/admin endpoints
-  jobs/            reminders, nudges, sweeper, polling
-  plugins/         auth, logging, errors
+  src/kflow_api/
+    bootstrap.py       # create_app(), middleware, router registration
+    main.py            # uvicorn entrypoint: app = create_app()
+    config.py          # KFLOW_* settings
+    routes/auth.py     # /api/auth
+    routes/admin/      # protected /api/admin routes
+    services/auth.py   # sessions, password hashing, password tokens
+    plugins/           # auth dependency/middleware, errors, request id
+    schemas/           # Pydantic request/response models
+  tests/
+  data/                # local SQLite database (gitignored)
 ```
 
-When scaffolding lands, this section will list the interpreter, dependency file,
-entrypoint, and test command. Do not assume them before then.
+```bash
+cd apps/api
+python3 -m venv .venv
+.venv/bin/pip install -r requirements.txt
+.venv/bin/uvicorn kflow_api.main:app --reload
+```
 
-Copy `.env.example` to the API environment file (`.env.local` for Next.js,
-the API's own env file later). Never commit real values.
+The API runs at <http://localhost:8000>. Copy `.env.example` values into
+`apps/api/.env` and the dashboard's `.env.local`. Never commit real values.
+
+The dashboard proxies `/api/*` to `KFLOW_API_URL` (default
+`http://localhost:8000`) and validates the session cookie in `proxy.ts` before
+rendering app pages.
 
 ## Commands
+
+Or use the justfile from the repo root: `just` lists everything, and `just ci`
+runs what CI runs. Run `just api` / `just web` for the dev servers.
 
 ### Dashboard
 
@@ -51,15 +70,15 @@ the API's own env file later). Never commit real values.
 
 Run these from `apps/dashboard`. There is no root `package.json`.
 
-### API (once scaffolded)
+### API
 
-Planned, names TBD:
+Run these from `apps/api` with the virtualenv active (or use `.venv/bin/...`).
 
 | Command | Purpose |
 | --- | --- |
-| `uvicorn <entrypoint>:app --reload` | Run FastAPI in development |
-| `<test runner>` | Run API tests |
-| `<linter>` / `<type checker>` | Lint and type check |
+| `.venv/bin/uvicorn kflow_api.main:app --reload` | Run FastAPI in development |
+| `.venv/bin/pytest` | Run API tests |
+| `.venv/bin/python -m compileall src` | Basic syntax check (no linter configured yet) |
 
 ## Environment variables
 
@@ -77,10 +96,53 @@ dashboard. See `.env.example`.
 | `KIPPS_API_TIMEOUT_MS` | outbound | Ours; default 10000 |
 | `KIPPS_API_MAX_RETRIES` | outbound | Ours; default 2 |
 | `KIPPS_ALLOW_INSECURE_DEV_AUTH` | local only | Ignored in production |
-| `KFLOW_PUBLIC_URL` | links | Public base URL for links in messages |
+| `KFLOW_PUBLIC_URL` | links | Public base URL used in setup/reset links |
+| `KFLOW_API_URL` | dashboard | Next.js rewrite/proxy target; default `http://localhost:8000` |
+| `KFLOW_DATABASE_URL` | API | SQLAlchemy URL; default `sqlite:///./data/kflow.db` |
+| `KFLOW_SESSION_COOKIE_NAME` | API + dashboard | Cookie name; default `kflow_session` |
+| `KFLOW_SESSION_TTL_HOURS` | API | Session lifetime; default 168 (7 days) |
+| `KFLOW_COOKIE_SECURE` | API | Force Secure cookies; defaults to on in production |
+| `KFLOW_PASSWORD_TOKEN_TTL_MINUTES` | API | Setup/reset link lifetime; default 60 |
+| `KFLOW_EXPOSE_PASSWORD_LINKS` | API | Dev only; returns setup/reset URLs in responses. Forced off in production |
+| `KFLOW_BOOTSTRAP_EMAIL` / `KFLOW_BOOTSTRAP_PASSWORD` | API | Optional first-run admin account |
+| `KFLOW_CORS_ORIGINS` | API | Comma-separated extra origins; same-origin proxying needs none |
 
 Do not fill in Kipps' API shape from memory or from WhatsApp Cloud API docs.
 Unknown outbound details stay `TBD` in `docs/kipps/discovery-log.md`.
+
+## Authentication
+
+KFlow auth is owned by FastAPI. Next.js renders forms and proxies `/api/*`; it
+does not mint or read sessions itself.
+
+- Email + password only for now. OAuth is deferred.
+- Sessions are opaque random tokens in an `HttpOnly`, `SameSite=Lax` cookie.
+  Only a SHA-256 hash of the token is stored in `auth_sessions`.
+- Every `/api/admin/*` request is checked by `AdminAuthMiddleware` and again by
+  the `get_current_user` dependency. Adding a route without the dependency still
+  fails closed.
+- `apps/dashboard/proxy.ts` validates the cookie against `/api/auth/me` before
+  rendering any `(app)` page and redirects to `/login?next=...` otherwise.
+- Invites are admin-only (`POST /api/admin/users`). The invitee receives a
+  single-use setup link (`/setup-password?token=...`).
+- Forgot password creates a single-use reset link (`/reset-password?token=...`)
+  and revokes all existing sessions when the password changes.
+- Email/OTP delivery is not wired up yet. In development the API returns the
+  link directly when `KFLOW_EXPOSE_PASSWORD_LINKS=true`; production never does.
+
+**First-run admin.** In development (`KFLOW_ENV=development`, the default) the
+API creates a built-in dev admin on first boot with zero config:
+
+```text
+email:    admin@kflow.dev
+password: kflow-dev-2026
+```
+
+These live as constants in `kflow_api/config.py` and are only used when
+`KFLOW_BOOTSTRAP_EMAIL`/`KFLOW_BOOTSTRAP_PASSWORD` are unset. Override them for
+a different dev account, and production **requires** the env vars — the dev
+constants are never applied there. If a database was created before this
+existed, wipe it with `just db-reset` and boot again.
 
 ## Conventions
 
@@ -150,36 +212,70 @@ client unimplemented and the details `TBD`.
 
 ## Logging
 
-- Use the structured logger plugin.
-- Redact `authorization`, `token`, `apiToken`, `apiKey`, `password`, `secret`,
-  `toolKey`, `webhookSecret`.
-- Log tool name, request id, duration, and outcome.
-- Avoid logging full customer messages unless explicitly required for support.
+Logging is implemented in `kflow_api/plugins/logging.py`:
+
+- **Dev format by default** — one readable line per event with colors in a
+  terminal:
+  `18:45:59 INFO  kflow: request completed method=GET path=/health status=200 duration_ms=15.5`
+- **JSON format in production** — one JSON object per line: `ts` (UTC
+  ISO-8601), `level`, `logger`, `message`, plus structured `extra` fields.
+  Force either with `KFLOW_LOG_FORMAT=dev|json`.
+- `configure_logging(settings.log_level, settings.resolved_log_format)` runs
+  from `create_app()` and is idempotent. `KFLOW_LOG_LEVEL` controls it (default
+  `INFO`).
+- `RequestLoggingMiddleware` logs every request with status and duration.
+  Liveness paths (`/health`) log at DEBUG so INFO stays readable. Uvicorn's
+  plain access log is demoted so requests are logged once, by us.
+- `redact()` masks values under sensitive keys (`password`, `token`, `secret`,
+  `authorization`, `api_key`, `cookie`, ...) before anything reaches the logs,
+  including inside nested dicts and lists.
+- Log request **path** only, never the query string — reset/setup links carry
+  tokens in query params.
+- Unhandled exceptions are logged with a traceback by the request middleware
+  and returned to the client as `INTERNAL_ERROR` without internals.
+
+Never call `print()`. Log through `logging.getLogger("kflow")` (or a child of
+it) with structured `extra` fields.
 
 ## Testing strategy
 
-The API test runner is **TBD** (Python). When it is chosen, cover:
+The API test runner is **pytest**; run `pytest` from `apps/api`. Existing
+coverage:
 
 ```
 tests/
-  core/refund_policy_test.py
-  core/routing_test.py
-  plugins/auth_test.py
-  routes/tools_registry_test.py
-  routes/create_refund_request_test.py
-  kipps_client_test.py          # fake transport
+  conftest.py                 # app/client fixtures (in-memory SQLite)
+  test_auth_routes.py         # admin 401, login/me/logout, token-at-rest
+  test_password_flows.py      # invite→setup, forgot→reset, single-use tokens
+  test_http_conventions.py    # error envelope, request id, security headers
+  test_services_auth.py       # hashing, sessions, tokens (service level)
+  test_bootstrap.py           # app factory, bootstrap user idempotency
+  test_config.py              # KFLOW_* settings behaviour
+  test_logging.py             # JSON formatter + redaction
 ```
 
-Priority:
+Planned coverage as features land:
 
 1. Refund policy boundaries (window, progress, amount gate).
 2. Routing score and skip rules.
-3. Auth: valid key, invalid key, stale HMAC, bad signature.
+3. Kipps tool auth: valid key, invalid key, stale HMAC, bad signature.
 4. Tool schema validation and error envelopes.
 5. Kipps client retries/timeout with a fake transport.
 6. Idempotency and duplicate refund prevention.
 
 Dashboard UI tests are not set up yet.
+
+## CI
+
+`.github/workflows/ci.yml` runs on every push to `main` and on pull requests:
+
+| Job | Steps |
+| --- | --- |
+| `api` | Python 3.12, `pip install -r apps/api/requirements.txt`, `pytest` |
+| `dashboard` | Bun 1.2.10, `bun install --frozen-lockfile`, `tsc --noEmit`, `next build` |
+
+Update this file when new surfaces land (lint for the dashboard once the demo
+hook is refactored; API linting/type checks when a linter is chosen).
 
 ## Code review checklist
 

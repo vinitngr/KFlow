@@ -57,11 +57,12 @@ We **do not know** Kipps' real outbound API yet. The user will provide it.
 | --- | --- |
 | Next.js dashboard (`apps/dashboard`) | Working, client-side demo data |
 | Admin/team pages | Working against demo data |
-| FastAPI API (`apps/api`) | Scaffold + contracts planned, not implemented |
+| FastAPI API (`apps/api`) | Scaffolded: email/password auth, sessions, invite + reset flows, structured logging, tests |
 | Kipps tool API | Designed in docs, not implemented yet |
 | Kipps REST client | **TBD — waiting for Kipps' real API** |
-| Persistence (`packages/db`) | In-memory demo data only; DB tooling TBD |
-| Tests | None yet |
+| Persistence (`packages/db`) | SQLAlchemy models for auth (SQLite); demo dashboard still in-memory |
+| Tests | API: pytest suite. Dashboard: none yet |
+| CI | `.github/workflows/ci.yml`: API tests + dashboard typecheck/build |
 | Multi-tenancy | Explicitly out of scope |
 
 **Do not invent Kipps endpoints or response shapes as if they are confirmed.**
@@ -207,15 +208,16 @@ bun run dev        # next dev
 bun run build      # next build
 bun run lint       # eslint
 
-# API (FastAPI, once scaffolded)
+# API (FastAPI)
 cd apps/api
-python -m venv .venv && source .venv/bin/activate
-pip install -r requirements.txt   # file name TBD
-uvicorn main:app --reload          # entrypoint TBD
+python3 -m venv .venv && source .venv/bin/activate
+pip install -r requirements.txt
+uvicorn kflow_api.main:app --reload
+pytest
 ```
 
 Node 20+ is required by Next 16. Bun is the package manager (`bun@1.2.10`).
-The API runs on Python 3.11+ (exact version TBD). There is no root
+The API runs on Python 3.11+ (developed on 3.12). There is no root
 `package.json`; dashboard scripts run from `apps/dashboard`.
 
 ## How to add a business tool (once implementation starts)

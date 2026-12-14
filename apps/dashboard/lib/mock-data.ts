@@ -366,12 +366,12 @@ export function createEmptyData(): Data {
     settings: {
       workspace: "Kipps.ai",
       supportEmail: "support@kipps.ai",
-      theme: "system",
+      theme: "dark",
       kipps: "https://app.kipps.ai/inbox",
       webhook: "https://api.kflow.app/hooks/whatsapp",
       apiKey: "",
       smtp: { host: "", port: 587, user: "", pass: "", from: "", secure: true },
-    voice: { enabled: true, agentVoice: "Aarav · EN-IN (Indian English)", callerId: "", ringTimeout: 25, fallback: true },
+      voice: { enabled: true, agentVoice: "Aarav · EN-IN (Indian English)", callerId: "", ringTimeout: 25, fallback: true },
       auto: 85,
       high: 10000,
       windowDays: 7,
@@ -645,7 +645,7 @@ const courses: Course[] = [
   const settings: Settings = {
     workspace: "KFlow",
     supportEmail: "support@kipps.ai",
-    theme: "system",
+    theme: "dark",
     kipps: "https://app.kipps.ai/inbox",
     webhook: "https://api.kflow.app/hooks/whatsapp",
     apiKey: "cd_live_8f3k •••• 2m91",

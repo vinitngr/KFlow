@@ -85,9 +85,9 @@ Outbound calls are documented in `docs/kipps/client-api.md` and
 | Dashboard pages | `apps/dashboard/app/**` | `components`, `hooks`, `lib` | server secrets, Kipps, Python |
 | Dashboard components | `apps/dashboard/components/` | `hooks`, `lib` | `packages/kipps-client`, API internals |
 | Dashboard client state | `apps/dashboard/hooks/` | `lib`, pure helpers | server-only config |
-| API routers | `apps/api/routes/**` | `packages/core`, `packages/db`, `packages/shared`, `packages/kipps-client`, `plugins` | dashboard code |
-| API jobs | `apps/api/jobs/` | `packages/core`, `packages/db`, `packages/kipps-client` | dashboard code |
-| API plugins | `apps/api/plugins/` | stdlib, FastAPI, `packages/shared` | business rules |
+| API routers | `apps/api/src/kflow_api/routes/**` | `packages/core`, `packages/db`, `packages/shared`, `packages/kipps-client`, `plugins` | dashboard code |
+| API jobs | `apps/api/src/kflow_api/jobs/` | `packages/core`, `packages/db`, `packages/kipps-client` | dashboard code |
+| API plugins | `apps/api/src/kflow_api/plugins/` | stdlib, FastAPI, `packages/shared` | business rules |
 | Shared contracts | `packages/shared/` | stdlib only | FastAPI apps, dashboard components |
 | Core rules | `packages/core/` | `packages/shared` (types only) | FastAPI, Kipps, DB, UI |
 | Persistence | `packages/db/` | `packages/core`, `packages/shared` | FastAPI routes, Kipps, UI |
@@ -118,9 +118,9 @@ kflow/
 │  │  │  └─ use-auth.tsx
 │  │  ├─ lib/                    # UI types, helpers, demo data
 │  │  └─ package.json
-│  └─ api/                       # FastAPI (Python)
-│     ├─ routes/
-│     │  ├─ tools/               # one file per Kipps tool
+│  └─ api/                       # FastAPI (Python, src layout)
+│     ├─ src/kflow_api/
+│     │  ├─ routes/tools/       # one file per Kipps tool
 │     │  │  ├─ lookup_order.py
 │     │  │  ├─ create_refund_request.py
 │     │  │  ├─ get_refund_status.py
@@ -128,11 +128,14 @@ kflow/
 │     │  │  ├─ join_waitlist.py
 │     │  │  ├─ escalate_conversation.py
 │     │  │  └─ send_whatsapp_message.py
-│     │  ├─ admin/               # dashboard/admin API
-│     │  └─ kipps.py             # tools manifest/execute + events wiring
-│     ├─ jobs/                   # reminders, nudges, sweeper, polling
-│     ├─ plugins/                # auth (shared key/HMAC), logging, errors
-│     └─ tests/
+│     │  ├─ routes/admin/       # dashboard/admin API
+│     │  ├─ routes/kipps.py     # tools manifest/execute + events wiring
+│     │  ├─ jobs/               # reminders, nudges, sweeper, polling
+│     │  ├─ plugins/            # auth, logging, errors
+│     │  └─ schemas/            # Pydantic request/response models
+│     ├─ tests/
+│     ├─ pyproject.toml
+│     └─ requirements.txt
 ├─ packages/
 │  ├─ kipps-client/              # typed wrapper: send, templates, conversations
 │  ├─ core/                      # PURE rules: policy, state machines,
