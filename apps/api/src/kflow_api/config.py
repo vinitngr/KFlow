@@ -1,7 +1,15 @@
 from __future__ import annotations
 
+from pathlib import Path
+
 from pydantic import BaseModel, EmailStr, Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+# One env file for the whole repo: <repo>/.env. Resolved from this file's
+# location, not the CWD, so `just api` (which cds into apps/api) and a
+# manually-run uvicorn from the repo root both load the same values.
+REPO_ROOT = Path(__file__).resolve().parents[4]
+ENV_FILE = REPO_ROOT / ".env"
 
 # Development-only fallback credentials. They let the first `just api` boot
 # create an admin with zero configuration. Never used in production: set
@@ -16,7 +24,7 @@ class Settings(BaseSettings):
 
     model_config = SettingsConfigDict(
         env_prefix="KFLOW_",
-        env_file=".env",
+        env_file=ENV_FILE,
         env_file_encoding="utf-8",
         extra="ignore",
         populate_by_name=True,
