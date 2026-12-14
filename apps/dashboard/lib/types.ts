@@ -203,6 +203,73 @@ export interface MemberDraft {
   away: string;
 }
 
+/* ----- Real admin-settings wire types (from the FastAPI API) ----- */
+
+export interface EmailSettingsSection {
+  provider: string;
+  fromName: string | null;
+  fromAddress: string | null;
+}
+
+export interface EscalationRuleSetting {
+  tag: string;
+  sla: number;
+}
+
+export interface EscalationSettingsSection {
+  reroute: boolean;
+  welcome: boolean;
+  rules: EscalationRuleSetting[];
+}
+
+export interface RefundPolicySection {
+  autoThreshold: number;
+  highValue: number;
+  windowDays: number;
+  progressLimit: number;
+}
+
+export interface AdminSettingsDoc {
+  workspaceName: string;
+  supportEmail: string | null;
+  /** Workspace-wide topic vocabulary. The AI labels chats/sessions with these;
+   * escalation rules may only reference tags from this list. */
+  tags: string[];
+  email: EmailSettingsSection;
+  escalation: EscalationSettingsSection;
+  refundPolicy: RefundPolicySection;
+}
+
+/** Read-only values owned by server env, surfaced for display only. */
+export interface ServerInfo {
+  webhookUrl: string;
+  kippsInboxUrl: string;
+  apiPublicUrl: string;
+  availableEmailProviders: string[];
+  brevoConfigured: boolean;
+}
+
+export interface ApiKeyInfo {
+  id: string;
+  name: string;
+  prefix: string;
+  createdAt: string;
+  lastUsedAt: string | null;
+  revokedAt: string | null;
+}
+
+export interface AccountSession {
+  id: string;
+  createdAt: string;
+  expiresAt: string;
+  current: boolean;
+}
+
+export interface WorkspaceBranding {
+  name: string;
+  logoUrl: string | null;
+}
+
 export interface CourseDraft {
   title: string;
   cat: string;

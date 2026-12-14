@@ -13,9 +13,13 @@ from kflow_api.plugins.auth import AdminAuthMiddleware
 from kflow_api.plugins.errors import register_error_handlers
 from kflow_api.plugins.logging import RequestLoggingMiddleware, configure_logging
 from kflow_api.plugins.request_context import RequestContextMiddleware
+from kflow_api.routes.account import router as account_router
 from kflow_api.routes.admin.router import router as admin_router
 from kflow_api.routes.auth import router as auth_router
+from kflow_api.routes.branding import router as branding_router
+from kflow_api.services.api_keys import generate_api_key, list_api_keys
 from kflow_api.services.auth import create_user, get_user_by_email
+from kflow_api.services.settings import get_workspace_settings
 
 logger = logging.getLogger("kflow.api")
 
@@ -52,6 +56,16 @@ def _bootstrap_user(session_factory, settings: Settings) -> None:
             logger.info("Created bootstrap user %s", email)
 
 
+def _bootstrap_settings(session_factory, settings: Settings) -> None:
+    """Create the workspace settings row and seed an env-provided Kipps key.
+    The DB becomes the source of truth the moment its row exists."""
+    with session_factory() as db:
+        get_workspace_settings(db, settings)
+        if settings.kipps_tool_key and not list_api_keys(db):
+            generate_api_key(db, name="Kipps (from environment)", created_by=None)
+            logger.info("Seeded the Kipps API key from the KIPPS_TOOL_KEY environment variable")
+
+
 def create_app(settings: Settings | None = None) -> FastAPI:
     settings = settings or Settings()
     configure_logging(settings.log_level, settings.resolved_log_format)
@@ -72,6 +86,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     if settings.auto_create_tables:
         Base.metadata.create_all(engine)
     _bootstrap_user(session_factory, settings)
+    _bootstrap_settings(session_factory, settings)
 
     register_error_handlers(app)
 
@@ -90,7 +105,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         )
 
     app.include_router(auth_router, prefix="/api/auth", tags=["auth"])
+    app.include_router(account_router, prefix="/api/auth", tags=["account"])
     app.include_router(admin_router, prefix="/api/admin", tags=["admin"])
+    app.include_router(branding_router, prefix="/api", tags=["branding"])
 
     @app.get("/health", tags=["system"])
     def health() -> dict[str, object]:

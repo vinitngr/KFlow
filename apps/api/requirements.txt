@@ -1,2 +1,3 @@
 -e ../../packages/db
+-e ../../packages/email
 -e .[dev]

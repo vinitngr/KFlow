@@ -11,7 +11,16 @@ import type {
   Rule,
   Settings,
 } from "./types";
-import { MIN } from "./utils";
+import { MIN, first } from "./utils";
+
+/** The team member the mock data treats as "you". Before a real session is
+    known, the seed persona stands in for it. */
+export interface SeedPersona {
+  name: string;
+  email: string;
+}
+
+export const FALLBACK_PERSONA: SeedPersona = { name: "Vinit N.", email: "vinit@kflow.app" };
 
 export { SKILLS } from "./routing";
 
@@ -365,7 +374,7 @@ export function createEmptyData(): Data {
     rules: [],
     settings: {
       workspace: "Kipps.ai",
-      supportEmail: "support@kipps.ai",
+      supportEmail: "support@example.com",
       theme: "dark",
       kipps: "https://app.kipps.ai/inbox",
       webhook: "https://api.kflow.app/hooks/whatsapp",
@@ -416,9 +425,12 @@ function genMembers(seed: string, n: number, source: string, offset = 0): Audien
   });
 }
 
-export function createInitialData(now: number = PREVIEW_NOW): Data {
+export function createInitialData(now: number = PREVIEW_NOW, persona: SeedPersona = FALLBACK_PERSONA): Data {
+  // The signed-in user takes the seeded admin slot so lock/ownership data
+  // reads as "yours" without any demo identity switching.
+  const me = persona.name;
   const team: Member[] = [
-    { id: "M1", name: "Vinit N.", email: "vinit@kflow.app", role: "Admin", skills: ["Refund", "Billing", "Corporate"], status: "active", away: "", cap: 6, rating: 4.8, resp: "1m 50s", done: 41, hue: "#0C66E4" },
+    { id: "M1", name: me, email: persona.email, role: "Admin", skills: ["Refund", "Billing", "Corporate"], status: "active", away: "", cap: 6, rating: 4.8, resp: "1m 50s", done: 41, hue: "#0C66E4" },
     { id: "M2", name: "Priya S.", email: "priya@kflow.app", role: "Sales", skills: ["Sales", "Enrollment", "Corporate"], status: "active", away: "", cap: 6, rating: 4.7, resp: "2m 05s", done: 37, hue: "#6E5DC6" },
     { id: "M3", name: "Arjun M.", email: "arjun@kflow.app", role: "Support", skills: ["Course support", "Technical issue", "Certificate"], status: "active", away: "", cap: 8, rating: 4.5, resp: "3m 20s", done: 58, hue: "#1F845A" },
     { id: "M4", name: "Kavya R.", email: "kavya@kflow.app", role: "Success", skills: ["Course support", "Enrollment", "Feedback"], status: "active", away: "", cap: 6, rating: 4.9, resp: "2m 40s", done: 44, hue: "#B65C02" },
@@ -432,7 +444,7 @@ export function createInitialData(now: number = PREVIEW_NOW): Data {
       title: "Wants refund, Go syllabus is missing the gRPC module",
       summary: "Rohan bought Go for Backend 3 days ago. The syllabus lists gRPC services but that module is not published yet. He has finished 2 of 10 modules and asks for a full refund. AI raised refund RFD-1042 and asked a refund owner to take over.",
       tags: ["Refund", "Course support"], intent: "Refund request", sent: "neg", priority: "High", status: "ESCALATED", conf: 93,
-      course: "Go for Backend", order: "#ORD-8821", lang: "English", ts: now - 14 * MIN, owner: null, lock: null, notified: { to: "Vinit N.", at: now - 12 * MIN }, tried: ["Vinit N."],
+      course: "Go for Backend", order: "#ORD-8821", lang: "English", ts: now - 14 * MIN, owner: null, lock: null, notified: { to: me, at: now - 12 * MIN }, tried: [me],
       sig: [["Course progress 18%, inside the 7-day window"], ["Syllabus mismatch confirmed: gRPC module is unpublished", 1], ["Refund RFD-1042 already raised and linked"]],
       links: [{ k: "refund", id: "RFD-1042" }],
       tr: [["cu", "I bought Go for Backend 3 days ago. The syllabus said gRPC services but module 7 is missing."], ["ai", "Sorry about that. The gRPC module is scheduled for the January cohort. I can raise a refund request for you."], ["cu", "Yes please. I have only finished two modules."], ["ai", "Done. I raised RFD-1042 and asked a teammate who handles refunds to take over."]],
@@ -510,9 +522,9 @@ export function createInitialData(now: number = PREVIEW_NOW): Data {
     {
       id: "CH-2109", name: "Nandini Verma", phone: "+91 91•• ••4401",
       title: "Needs GST invoice for team of 8",
-      summary: "Nandini needed a GST invoice for 8 Digital Marketing seats. Vinit generated and shared the invoice. Customer confirmed it works for her accounts team.",
+      summary: `Nandini needed a GST invoice for 8 Digital Marketing seats. ${first(me)} generated and shared the invoice. Customer confirmed it works for her accounts team.`,
       tags: ["Billing", "Corporate"], intent: "Invoice request", sent: "pos", priority: "Normal", status: "RESOLVED", conf: 90,
-      course: "Digital Marketing Essentials", order: "#ORD-8867", lang: "English", ts: now - 210 * MIN, owner: "Vinit N.", lock: null, notified: null, resolvedBy: "Vinit N.",
+      course: "Digital Marketing Essentials", order: "#ORD-8867", lang: "English", ts: now - 210 * MIN, owner: me, lock: null, notified: null, resolvedBy: me,
       sig: [["GST invoice sent"], ["Customer confirmed"]],
       links: [],
       tr: [["cu", "Need a GST invoice for 8 seats."], ["tm", "Sent. Please check your email."], ["cu", "Perfect, thanks."]],
@@ -548,7 +560,7 @@ export function createInitialData(now: number = PREVIEW_NOW): Data {
       id: "RFD-1034", order: "#ORD-8742", title: "Webinar bundle never unlocked after payment",
       name: "Kabir Mehta", email: "kabir@finledger.in", date: "Nov 24", pay: "Visa ··6120",
       cat: "Access issue", amt: 1499, prog: 0, st: "IN_PROCESS", conf: 95, ts: now - 60 * MIN, lock: null, chat: null,
-      sig: [["Payment captured, entitlement missing"], ["Verified by Vinit N."]], chk: mk(3),
+      sig: [["Payment captured, entitlement missing"], [`Verified by ${me}`]], chk: mk(3),
     },
     {
       id: "RFD-1035", order: "#ORD-8751", title: "Unused mentoring hours on Digital Marketing add-on",
@@ -622,7 +634,7 @@ const courses: Course[] = [
   const log: LogEntry[] = [
     { type: "escalation", to: "Priya S.", subj: "[High] Bulk purchase · Marcus Vance (CH-2103)", msg: "25 seats for a remote live Python cohort, GST invoice and trial requested. Awaiting pickup.", ts: now - 8 * MIN, ref: "CH-2103", sla: 10, state: "waiting" },
     { type: "escalation", to: "Kavya R.", subj: "", msg: "Picked up after escalation · 6 min after the email. SLA 30 min.", ts: now - 6 * MIN, ref: "CH-2107", sla: 30, state: "picked" },
-    { type: "escalation", to: "Vinit N.", subj: "[High] Refund request · Rohan Kulkarni (CH-2101)", msg: "Go syllabus missing the gRPC module, full refund requested. Awaiting pickup.", ts: now - 12 * MIN, ref: "CH-2101", sla: 15, state: "waiting" },
+    { type: "escalation", to: me, subj: "[High] Refund request · Rohan Kulkarni (CH-2101)", msg: "Go syllabus missing the gRPC module, full refund requested. Awaiting pickup.", ts: now - 12 * MIN, ref: "CH-2101", sla: 15, state: "waiting" },
     { type: "escalation", to: "Arjun M.", subj: "", msg: "Picked up after escalation · 4 min after the email. SLA 15 min.", ts: now - 26 * MIN, ref: "CH-2104", sla: 15, state: "picked" },
     { type: "voice", to: "Rohan Kulkarni", subj: "", msg: "Voice call via Kipps Voice · agreed on a partial refund, written confirmation to follow on WhatsApp.", ts: now - 35 * MIN, ref: "CH-2101", dur: "3m 12s" },
     { type: "whatsapp", to: "Elena Rostova", subj: "", msg: "Hi Elena, your refund of ₹2,500 for #ORD-8751 is verified and processing. Expect an update in 2–4 hours.", ts: now - 120 * MIN, ref: "RFD-1035" },
@@ -644,7 +656,7 @@ const courses: Course[] = [
 
   const settings: Settings = {
     workspace: "KFlow",
-    supportEmail: "support@kipps.ai",
+    supportEmail: "support@example.com",
     theme: "dark",
     kipps: "https://app.kipps.ai/inbox",
     webhook: "https://api.kflow.app/hooks/whatsapp",

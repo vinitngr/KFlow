@@ -106,6 +106,11 @@ dashboard. See `.env.example`.
 | `KFLOW_EXPOSE_PASSWORD_LINKS` | API | Dev only; returns setup/reset URLs in responses. Forced off in production |
 | `KFLOW_BOOTSTRAP_EMAIL` / `KFLOW_BOOTSTRAP_PASSWORD` | API | Optional first-run admin account |
 | `KFLOW_CORS_ORIGINS` | API | Comma-separated extra origins; same-origin proxying needs none |
+| `KFLOW_WORKSPACE_NAME` / `KFLOW_SUPPORT_EMAIL` | API | Seed the settings row on first boot; the DB takes over afterwards |
+| `KFLOW_EMAIL_FROM_NAME` / `KFLOW_EMAIL_FROM_ADDRESS` | API | Seed values for the email sender identity |
+| `KFLOW_BREVO_API_KEY` | API | Brevo transactional email key; unset = console sender (logs only) |
+| `KFLOW_API_PUBLIC_URL` | API | Public API base URL; webhook URL in Settings derives from it |
+| `KFLOW_KIPPS_INBOX_URL` | API | Kipps inbox base URL shown (read-only) in Settings |
 
 Do not fill in Kipps' API shape from memory or from WhatsApp Cloud API docs.
 Unknown outbound details stay `TBD` in `docs/kipps/discovery-log.md`.
@@ -236,6 +241,56 @@ Logging is implemented in `kflow_api/plugins/logging.py`:
 
 Never call `print()`. Log through `logging.getLogger("kflow")` (or a child of
 it) with structured `extra` fields.
+
+## Workspace settings, API keys and email
+
+Admin-level workspace state lives in two places, on purpose:
+
+- **DB (`workspace_settings` row, editable in Settings)** — workspace name,
+  support email, the tag vocabulary (`tags`), email provider + sender
+  identity, escalation rules, refund policy. `PATCH /api/admin/settings`
+  accepts a partial document and only writes the sections the client sent;
+  the dashboard shows a Save bar per tab instead of auto-save. Tags are the
+  AI's vocabulary for labeling chats/sessions; escalation rules may only
+  reference tags from that list, and removing a tag cascades its rule.
+- **Server env (read-only in Settings)** — the Kipps inbox URL, webhook URL
+  and email credentials. These are configuration we *consume*, not state we
+  own; they never appear editable in the dashboard.
+
+### API keys we issue
+
+`api_keys` stores **hash-only** tokens (SHA-256, like sessions). Creation
+returns the raw `kflow_live_…` token exactly once; Settings shows only a
+prefix plus `createdAt`/`lastUsedAt`. Revoke is idempotent. When
+`KIPPS_TOOL_KEY` is set in the environment and no key exists yet, boot seeds
+it as "Kipps (from environment)" so existing deployments keep working — the
+DB is the source of truth once a row exists. See
+[`docs/kipps/authentication.md`](kipps/authentication.md).
+
+### Email delivery (`packages/email`, Python package `kflow_email`)
+
+`EmailSender` protocol + a provider registry (`BUILDERS` in `factory.py`).
+Adding a provider = one adapter module + one registry entry. `ConsoleSender`
+is the default (logs the email, delivers nothing); `BrevoSender` posts to
+Brevo's documented API (`/v3/smtp/email`) when `KFLOW_BREVO_API_KEY` is set.
+`POST /api/admin/settings/test-email` exercises the current provider and
+reports whether anything was actually delivered.
+
+### Account (self-service)
+
+`/api/auth/me` returns profile timestamps (`createdAt`, `updatedAt`,
+`lastLoginAt`, `isActive`) and workspace branding (name + logo URL).
+`PATCH /api/auth/me` updates the display name; `POST /api/auth/change-password`
+revokes other sessions; `/api/auth/sessions` lists active sessions and allows
+per-session revoke. Settings → Account is reachable by every signed-in user;
+the other settings tabs are admin-writable, read-only for members.
+
+### Branding
+
+`PUT/DELETE /api/admin/branding/logo` takes the raw image bytes with an
+explicit `content-type` (SVG/PNG/JPEG/WebP, ≤ 256 KB). `GET /api/branding/logo`
+is public (login page + favicon candidate) and serves uploaded SVGs with a
+strict CSP so inline scripts can never run.
 
 ## Testing strategy
 

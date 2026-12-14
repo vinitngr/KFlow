@@ -3,12 +3,12 @@ from __future__ import annotations
 import hashlib
 import secrets
 from dataclasses import dataclass
-from datetime import timedelta
+from datetime import datetime, timedelta
 
 from argon2 import PasswordHasher
 from argon2.exceptions import InvalidHashError, VerificationError, VerifyMismatchError
 from kflow_db import AuthSession, PasswordToken, User, utcnow
-from sqlalchemy import select, update
+from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session, sessionmaker
 
 PASSWORD_HASHER = PasswordHasher()
@@ -21,6 +21,9 @@ class AuthenticatedUser:
     name: str
     role: str
     hue: str | None
+    # Populated by resolve_session so /api/auth/me can return profile detail.
+    created_at: datetime | None = None
+    updated_at: datetime | None = None
 
 
 def normalize_email(email: str) -> str:
@@ -122,6 +125,8 @@ def resolve_session(
             name=user.name,
             role=user.role,
             hue=user.hue,
+            created_at=user.created_at,
+            updated_at=user.updated_at,
         )
 
 
@@ -143,6 +148,58 @@ def revoke_user_sessions(db: Session, user_id: str) -> None:
         .values(revoked_at=utcnow())
     )
     db.commit()
+
+
+def last_login_at(db: Session, user_id: str) -> datetime | None:
+    """Latest session creation for the user — the closest thing to "last login"
+    without storing extra state."""
+    return db.scalar(select(func.max(AuthSession.created_at)).where(AuthSession.user_id == user_id))
+
+
+def list_sessions(db: Session, user_id: str) -> list[AuthSession]:
+    """Active (not revoked, not expired) sessions, newest first."""
+    stmt = (
+        select(AuthSession)
+        .where(
+            AuthSession.user_id == user_id,
+            AuthSession.revoked_at.is_(None),
+            AuthSession.expires_at > utcnow(),
+        )
+        .order_by(AuthSession.created_at.desc())
+    )
+    return list(db.scalars(stmt))
+
+
+def get_session(db: Session, user_id: str, session_id: str) -> AuthSession | None:
+    return db.scalar(
+        select(AuthSession).where(
+            AuthSession.id == session_id,
+            AuthSession.user_id == user_id,
+        )
+    )
+
+
+def revoke_session_by_id(db: Session, auth_session: AuthSession) -> None:
+    if auth_session.revoked_at is None:
+        auth_session.revoked_at = utcnow()
+        db.commit()
+
+
+def revoke_other_sessions(db: Session, user_id: str, *, keep_token_hash: str | None) -> int:
+    """Revoke every active session except the given token. Returns the count."""
+    conditions = [AuthSession.user_id == user_id, AuthSession.revoked_at.is_(None)]
+    if keep_token_hash:
+        conditions.append(AuthSession.token_hash != keep_token_hash)
+    result = db.execute(update(AuthSession).where(*conditions).values(revoked_at=utcnow()))
+    db.commit()
+    return int(result.rowcount or 0)
+
+
+def update_user_name(db: Session, user: User, name: str) -> None:
+    user.name = name.strip() or user.name
+    user.updated_at = utcnow()
+    db.commit()
+    db.refresh(user)
 
 
 def create_password_token(

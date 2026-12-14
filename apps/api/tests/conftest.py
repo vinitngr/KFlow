@@ -14,6 +14,8 @@ ADMIN_PASSWORD = "correct-horse-battery"
 @pytest.fixture()
 def client() -> Iterator[TestClient]:
     settings = Settings(
+        # Hermetic tests: never read apps/api/.env or inherited env for secrets.
+        _env_file=None,
         env="test",
         database_url="sqlite://",
         auto_create_tables=True,
@@ -26,6 +28,8 @@ def client() -> Iterator[TestClient]:
         session_cookie_name="kflow_session",
         session_ttl_hours=1,
         password_token_ttl_minutes=5,
+        brevo_api_key="",
+        kipps_tool_key="",
     )
     app = create_app(settings)
     with TestClient(app) as test_client:

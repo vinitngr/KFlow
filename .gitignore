@@ -47,6 +47,9 @@ yarn-error.log*
 .env*
 !.env.example
 
+# scratch plan
+.TODO
+
 # vercel
 .vercel
 

@@ -3,7 +3,7 @@ from __future__ import annotations
 from datetime import datetime, timezone
 from uuid import uuid4
 
-from sqlalchemy import Boolean, DateTime, ForeignKey, String
+from sqlalchemy import JSON, Boolean, DateTime, ForeignKey, LargeBinary, String
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
 
@@ -62,3 +62,49 @@ class PasswordToken(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=utcnow)
 
     user: Mapped[User] = relationship(back_populates="password_tokens")
+
+
+class WorkspaceSettings(Base):
+    """Single-org workspace configuration. Exactly one row (id=1).
+
+    Stable fields get real columns; evolving sections (escalation, refund
+    policy, …) live in `extra` as a wire-shaped JSON document so new fields
+    never need a migration while the product is still moving fast.
+    """
+
+    __tablename__ = "workspace_settings"
+
+    id: Mapped[int] = mapped_column(primary_key=True, default=1)
+    workspace_name: Mapped[str] = mapped_column(String(120), nullable=False, default="Kipps.ai")
+    support_email: Mapped[str | None] = mapped_column(String(320), nullable=True)
+    email_provider: Mapped[str] = mapped_column(String(40), nullable=False, default="console")
+    email_from_name: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    email_from_address: Mapped[str | None] = mapped_column(String(320), nullable=True)
+
+    logo_mime: Mapped[str | None] = mapped_column(String(80), nullable=True)
+    logo_data: Mapped[bytes | None] = mapped_column(LargeBinary, nullable=True)
+    logo_updated_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+
+    extra: Mapped[dict] = mapped_column(JSON, nullable=False, default=dict)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=utcnow, onupdate=utcnow)
+    updated_by: Mapped[str | None] = mapped_column(String(36), nullable=True)
+
+
+class ApiKey(Base):
+    """Keys we issue so external systems can call KFlow's API.
+
+    Like sessions, only the SHA-256 hash is stored — the raw token is shown
+    exactly once at creation. `created_by` is intentionally not a foreign key:
+    it is audit metadata that should survive user removal.
+    """
+
+    __tablename__ = "api_keys"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid4()))
+    name: Mapped[str] = mapped_column(String(120), nullable=False)
+    prefix: Mapped[str] = mapped_column(String(32), nullable=False)
+    token_hash: Mapped[str] = mapped_column(String(64), unique=True, index=True, nullable=False)
+    created_by: Mapped[str | None] = mapped_column(String(36), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=utcnow)
+    last_used_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    revoked_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)

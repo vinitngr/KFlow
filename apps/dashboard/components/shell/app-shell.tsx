@@ -14,7 +14,9 @@ import { CallHost } from "./call-host";
 
 export function Sidebar() {
   const pathname = usePathname();
-  const { data, me, cycleUser, goAndOpen } = useKFlow();
+  const { data, me, goAndOpen } = useKFlow();
+  const { user, workspace } = useAuth();
+  const [logoFailed, setLogoFailed] = useState(false);
 
   const counts = {
     chats: data.chats.filter((c) => c.status === "ESCALATED").length,
@@ -22,7 +24,6 @@ export function Sidebar() {
     demand: data.demand.filter((d) => d.status === "detected").length,
   };
 
-  const member = data.team.find((m) => m.name === me);
   const self = data.team.find((m) => m.name === me);
   const live = [
     ...data.chats
@@ -37,8 +38,18 @@ export function Sidebar() {
     <aside className="flex h-screen w-[248px] flex-none flex-col overflow-hidden bg-nav text-nav-2">
       <div className="scrollbar-none flex min-h-0 flex-1 flex-col overflow-y-auto px-3.5 pt-5">
         <div className="flex items-center gap-2.5 px-2 pb-[18px] text-[15px] font-semibold tracking-[-0.01em] text-white">
-          <KFlowLogo size={30} className="text-white" />
-          <span>KFlow</span>
+          {workspace?.logoUrl && !logoFailed ? (
+            // eslint-disable-next-line @next/next/no-img-element -- workspace-uploaded logo, not an optimization target
+            <img
+              src={workspace.logoUrl}
+              alt=""
+              className="h-[30px] w-[30px] object-contain"
+              onError={() => setLogoFailed(true)}
+            />
+          ) : (
+            <KFlowLogo size={30} className="text-white" />
+          )}
+          <span>{workspace?.name ?? "KFlow"}</span>
         </div>
 
         <div>
@@ -113,14 +124,13 @@ export function Sidebar() {
             You’re skipped by escalation right now
           </div>
         ) : null}
-        <button
-          onClick={cycleUser}
-          title="Switch user (demo)"
-          className="flex w-full items-center gap-2.5 rounded-[10px] p-2 text-left hover:bg-white/5"
-        >
+        <div className="flex w-full items-center gap-2.5 rounded-[10px] p-2 text-left">
           <span className="relative">
-            <span className="grid h-8 w-8 place-items-center rounded-full bg-[#1e3a66] text-xs font-semibold text-[#cfe0ff]">
-              {ini(me)}
+            <span
+              className="grid h-8 w-8 place-items-center rounded-full text-xs font-semibold text-white"
+              style={{ background: user?.hue ?? self?.hue ?? "#1e3a66" }}
+            >
+              {ini(user?.name ?? me)}
             </span>
             <span
               className={cn(
@@ -129,17 +139,19 @@ export function Sidebar() {
               )}
             />
           </span>
-          <span>
-            <b className="block text-[13px] leading-tight font-medium text-white">{me}</b>
-            <small className="text-[11px] text-[#7f93b5]">{member?.role ?? "Team"}</small>
+          <span className="min-w-0">
+            <b className="block truncate text-[13px] leading-tight font-medium text-white">{user?.name ?? me}</b>
+            <small className="block truncate text-[11px] text-[#7f93b5]">{user?.role ?? self?.role ?? "Team"}</small>
           </span>
-          <span className="ml-auto flex flex-col items-end gap-1">
-            <span className={cn("rounded-full px-1.5 py-px text-[9.5px] font-semibold tracking-wide uppercase", self && self.status === "active" ? "bg-live/15 text-live" : "bg-amber/15 text-amber")}>
-              {self && self.status === "active" ? "Active" : "Inactive"}
-            </span>
-            <span className="rounded-md border border-white/15 px-1.5 py-0.5 text-[10.5px] text-[#7f93b5]">Switch</span>
+          <span
+            className={cn(
+              "ml-auto flex-none rounded-full px-1.5 py-px text-[9.5px] font-semibold tracking-wide uppercase",
+              self && self.status === "active" ? "bg-live/15 text-live" : "bg-amber/15 text-amber"
+            )}
+          >
+            {self && self.status === "active" ? "Active" : "Inactive"}
           </span>
-        </button>
+        </div>
       </div>
     </aside>
   );

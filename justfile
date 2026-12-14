@@ -43,7 +43,26 @@ api-test:
         .venv/bin/pip install --upgrade pip -q
         .venv/bin/pip install -r requirements.txt
     fi
+    if ! .venv/bin/python -c "import kflow_email" 2>/dev/null; then
+        .venv/bin/pip install -r requirements.txt -q
+    fi
     exec .venv/bin/pytest
+
+# Run the email package test suite (kflow_email).
+email-test:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    cd apps/api
+    if [ ! -x .venv/bin/pytest ]; then
+        echo "venv not ready — run 'just api-install' once" >&2
+        python3 -m venv .venv
+        .venv/bin/pip install --upgrade pip -q
+        .venv/bin/pip install -r requirements.txt
+    fi
+    if ! .venv/bin/python -c "import kflow_email" 2>/dev/null; then
+        .venv/bin/pip install -r requirements.txt -q
+    fi
+    exec .venv/bin/pytest ../../packages/email/tests
 
 # Check the API is up.
 api-health:
@@ -74,4 +93,4 @@ web-build:
     cd apps/dashboard && bun run build
 
 # Everything CI runs, locally.
-ci: api-test web-check web-build
+ci: api-test email-test web-check web-build

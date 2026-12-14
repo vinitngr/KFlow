@@ -21,12 +21,12 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         />
       </head>
       <body className="flex h-full" suppressHydrationWarning>
-        <KFlowProvider>
-          <AuthProvider>
+        <AuthProvider>
+          <KFlowProvider>
             {children}
             <ModalHost />
-          </AuthProvider>
-        </KFlowProvider>
+          </KFlowProvider>
+        </AuthProvider>
       </body>
     </html>
   );

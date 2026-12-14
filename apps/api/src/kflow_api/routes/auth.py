@@ -15,6 +15,7 @@ from kflow_api.schemas.auth import (
     OkResponse,
     PasswordTokenRequest,
     UserOut,
+    WorkspaceOut,
 )
 from kflow_api.services.auth import (
     AuthenticatedUser,
@@ -23,10 +24,13 @@ from kflow_api.services.auth import (
     create_password_token,
     create_session,
     get_user_by_email,
+    last_login_at,
     revoke_session,
     revoke_user_sessions,
     set_password,
 )
+from kflow_api.services.branding import LOGO_URL, has_logo
+from kflow_api.services.settings import get_workspace_settings
 
 router = APIRouter()
 
@@ -38,6 +42,14 @@ def _user_out(user: AuthenticatedUser) -> UserOut:
         name=user.name,
         role=user.role,
         hue=user.hue,
+    )
+
+
+def _workspace_out(db: Session, config: Settings) -> WorkspaceOut:
+    ws = get_workspace_settings(db, config)
+    return WorkspaceOut(
+        name=ws.workspace_name,
+        logoUrl=LOGO_URL if has_logo(ws) else None,
     )
 
 
@@ -62,15 +74,7 @@ def login(
         max_age=settings.session_ttl_hours * 3600,
         path="/",
     )
-    return AuthResponse(
-        user=UserOut(
-            id=user.id,
-            email=user.email,
-            name=user.name,
-            role=user.role,
-            hue=user.hue,
-        )
-    )
+    return AuthResponse(user=_user_out(user), workspace=_workspace_out(db, settings))
 
 
 @router.post("/logout", response_model=OkResponse)
@@ -92,8 +96,25 @@ def logout(
 
 
 @router.get("/me", response_model=AuthResponse)
-def me(user: AuthenticatedUser = Depends(get_current_user)) -> AuthResponse:
-    return AuthResponse(user=_user_out(user))
+def me(
+    user: AuthenticatedUser = Depends(get_current_user),
+    db: Session = Depends(get_db),
+    settings: Settings = Depends(get_settings),
+) -> AuthResponse:
+    return AuthResponse(
+        user=UserOut(
+            id=user.id,
+            email=user.email,
+            name=user.name,
+            role=user.role,
+            hue=user.hue,
+            isActive=True,
+            createdAt=user.created_at,
+            updatedAt=user.updated_at,
+            lastLoginAt=last_login_at(db, user.id),
+        ),
+        workspace=_workspace_out(db, settings),
+    )
 
 
 @router.post("/forgot-password", response_model=ForgotPasswordResponse)

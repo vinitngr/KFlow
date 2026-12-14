@@ -2,6 +2,7 @@
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { apiErrorMessage } from "@/lib/api-error";
+import type { WorkspaceBranding } from "@/lib/types";
 
 export interface AuthUser {
   id: string;
@@ -9,15 +10,22 @@ export interface AuthUser {
   name: string;
   role: string;
   hue: string | null;
+  isActive?: boolean | null;
+  createdAt?: string | null;
+  updatedAt?: string | null;
+  lastLoginAt?: string | null;
 }
 
 interface AuthContextValue {
   user: AuthUser | null;
+  workspace: WorkspaceBranding | null;
   ready: boolean;
   pending: "password" | null;
   error: string | null;
   signIn: (email: string, password: string) => Promise<boolean>;
   signOut: () => Promise<void>;
+  /** Re-read the session (e.g. after the workspace logo changes). */
+  refresh: () => Promise<void>;
   clearError: () => void;
 }
 
@@ -25,32 +33,33 @@ const Ctx = createContext<AuthContextValue | null>(null);
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<AuthUser | null>(null);
+  const [workspace, setWorkspace] = useState<WorkspaceBranding | null>(null);
   const [ready, setReady] = useState(false);
   const [pending, setPending] = useState<AuthContextValue["pending"]>(null);
   const [error, setError] = useState<string | null>(null);
 
-  useEffect(() => {
-    let cancelled = false;
-    async function loadSession() {
-      try {
-        const response = await fetch("/api/auth/me", { cache: "no-store" });
-        if (response.ok) {
-          const body = (await response.json()) as { user?: AuthUser };
-          if (!cancelled) setUser(body.user ?? null);
-        } else if (!cancelled) {
-          setUser(null);
-        }
-      } catch {
-        if (!cancelled) setUser(null);
-      } finally {
-        if (!cancelled) setReady(true);
+  const loadSession = useCallback(async () => {
+    try {
+      const response = await fetch("/api/auth/me", { cache: "no-store" });
+      if (response.ok) {
+        const body = (await response.json()) as { user?: AuthUser; workspace?: WorkspaceBranding };
+        setUser(body.user ?? null);
+        setWorkspace(body.workspace ?? null);
+      } else {
+        setUser(null);
+        setWorkspace(null);
       }
+    } catch {
+      setUser(null);
+      setWorkspace(null);
+    } finally {
+      setReady(true);
     }
-    void loadSession();
-    return () => {
-      cancelled = true;
-    };
   }, []);
+
+  useEffect(() => {
+    void loadSession();
+  }, [loadSession]);
 
   const signIn = useCallback(async (email: string, password: string) => {
     setError(null);
@@ -65,8 +74,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         setError(await apiErrorMessage(response, "Unable to sign in. Check your email and password."));
         return false;
       }
-      const body = (await response.json()) as { user: AuthUser };
-      setUser(body.user);
+      // Re-read the session so profile timestamps and branding come from /me.
+      await loadSession();
       return true;
     } catch {
       setError("Could not reach the KFlow API. Make sure the API server is running.");
@@ -74,7 +83,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     } finally {
       setPending(null);
     }
-  }, []);
+  }, [loadSession]);
 
   const signOut = useCallback(async () => {
     try {
@@ -83,14 +92,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       /* the local session is still cleared below */
     }
     setUser(null);
+    setWorkspace(null);
     setError(null);
   }, []);
+
+  const refresh = useCallback(async () => {
+    await loadSession();
+  }, [loadSession]);
 
   const clearError = useCallback(() => setError(null), []);
 
   const value = useMemo(
-    () => ({ user, ready, pending, error, signIn, signOut, clearError }),
-    [user, ready, pending, error, signIn, signOut, clearError]
+    () => ({ user, workspace, ready, pending, error, signIn, signOut, refresh, clearError }),
+    [user, workspace, ready, pending, error, signIn, signOut, refresh, clearError]
   );
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;

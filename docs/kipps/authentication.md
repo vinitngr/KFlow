@@ -136,9 +136,14 @@ HTTP/1.1 503 Service Unavailable
 
 ## Key rotation (our side)
 
+The tool key is stored **hash-only in the DB** (`api_keys`) once a row exists,
+and can be rotated from Settings → Integrations: create a new key, hand it to
+Kipps, verify traffic, revoke the old one. `KIPPS_TOOL_KEY` in the environment
+still works as a fallback/bootstrap and is seeded into the DB on first boot.
+
 1. Accept the new key alongside the old one for a short window.
 2. Update Kipps configuration.
-3. Verify traffic, then remove the old key.
+3. Verify traffic, then revoke the old key.
 4. Rotate `KIPPS_API_TOKEN` separately; it only affects outbound calls.
 
 Never log keys, signatures, or full authorization headers. The logger redacts

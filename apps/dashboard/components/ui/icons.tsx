@@ -2,7 +2,7 @@ import type { SVGProps } from "react";
 
 type IconName =
   | "grid" | "chat" | "refund" | "demand" | "course" | "team" | "routing" | "activity" | "settings"
-  | "check" | "bang" | "lock" | "mail" | "bot" | "broadcast" | "call" | "mic";
+  | "check" | "bang" | "lock" | "mail" | "bot" | "broadcast" | "call" | "mic" | "user";
 
 export function Icon({ name, size = 16, strokeWidth = 1.5, ...props }: SVGProps<SVGSVGElement> & { name: IconName; size?: number; strokeWidth?: number }) {
   const common = {
@@ -52,6 +52,8 @@ export function Icon({ name, size = 16, strokeWidth = 1.5, ...props }: SVGProps<
       return <svg {...common}><path d="M3.5 2.5h2l1 3-1.3 1a8 8 0 004.3 4.3l1-1.3 3 1v2c0 .6-.5 1-1 1A11.5 11.5 0 012.5 3.5c0-.5.4-1 1-1z" /></svg>;
     case "mic":
       return <svg {...common}><rect x="6.5" y="2" width="3" height="7" rx="1.5" /><path d="M4 6.5a4 4 0 008 0M8 10.5V13M6 13h4" /></svg>;
+    case "user":
+      return <svg {...common}><circle cx="8" cy="5.5" r="2.5" /><path d="M3 13c.5-2.6 2.4-4 5-4s4.5 1.4 5 4" /></svg>;
   }
 }
 

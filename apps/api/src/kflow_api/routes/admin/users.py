@@ -4,8 +4,7 @@ from fastapi import APIRouter, Depends
 from sqlalchemy.orm import Session
 
 from kflow_api.config import Settings
-from kflow_api.plugins.auth import get_current_user
-from kflow_api.plugins.dependencies import get_db, get_settings
+from kflow_api.plugins.dependencies import get_db, get_settings, require_admin
 from kflow_api.plugins.errors import ApiError
 from kflow_api.schemas.admin import InviteUserRequest, InviteUserResponse
 from kflow_api.schemas.auth import UserOut
@@ -22,12 +21,10 @@ router = APIRouter()
 @router.post("/users", response_model=InviteUserResponse)
 def invite_user(
     payload: InviteUserRequest,
-    current_user: AuthenticatedUser = Depends(get_current_user),
+    current_user: AuthenticatedUser = Depends(require_admin),
     db: Session = Depends(get_db),
     settings: Settings = Depends(get_settings),
 ) -> InviteUserResponse:
-    if current_user.role.lower() != "admin":
-        raise ApiError(403, "FORBIDDEN", "Only an admin can invite teammates")
     if get_user_by_email(db, payload.email) is not None:
         raise ApiError(409, "CONFLICT", "A user with that email already exists")
 

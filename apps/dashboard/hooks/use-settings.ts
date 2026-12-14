@@ -1,0 +1,146 @@
+"use client";
+
+import { useCallback, useEffect, useRef, useState } from "react";
+import { apiErrorMessage } from "@/lib/api-error";
+import type { AdminSettingsDoc, ServerInfo } from "@/lib/types";
+
+/** Editable sections of the settings document; each maps to one Save bar. */
+export type SettingsSection = "general" | "email" | "escalation" | "refundPolicy";
+
+interface SettingsResponse {
+  ok: boolean;
+  settings: AdminSettingsDoc;
+  server: ServerInfo;
+  updatedAt: string | null;
+  updatedByName: string | null;
+}
+
+/** The part of the doc a section owns — used for dirty checks and patches. */
+function sliceOf(doc: AdminSettingsDoc, section: SettingsSection): object {
+  switch (section) {
+    case "general":
+      return { workspaceName: doc.workspaceName, supportEmail: doc.supportEmail, tags: doc.tags };
+    case "email":
+      return doc.email;
+    case "escalation":
+      return doc.escalation;
+    case "refundPolicy":
+      return doc.refundPolicy;
+  }
+}
+
+/** Empty string means "unset" on the wire. */
+function normalize(doc: AdminSettingsDoc): AdminSettingsDoc {
+  return {
+    ...doc,
+    workspaceName: doc.workspaceName.trim() || doc.workspaceName,
+    supportEmail: doc.supportEmail?.trim() ? doc.supportEmail.trim() : null,
+  };
+}
+
+export function useSettings() {
+  const [doc, setDoc] = useState<AdminSettingsDoc | null>(null);
+  const [server, setServer] = useState<ServerInfo | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [savingSection, setSavingSection] = useState<SettingsSection | null>(null);
+  const savedRef = useRef<AdminSettingsDoc | null>(null);
+
+  const load = useCallback(async () => {
+    try {
+      const response = await fetch("/api/admin/settings", { cache: "no-store" });
+      if (!response.ok) {
+        setError(await apiErrorMessage(response, "Could not load settings."));
+        setDoc(null);
+        return;
+      }
+      const body = (await response.json()) as SettingsResponse;
+      setDoc(normalize(body.settings));
+      savedRef.current = normalize(body.settings);
+      setServer(body.server);
+      setError(null);
+    } catch {
+      setError("Could not reach the KFlow API. Make sure the API server is running.");
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  const update = useCallback(
+    <K extends keyof AdminSettingsDoc>(key: K, value: AdminSettingsDoc[K]) => {
+      setDoc((prev) => (prev ? { ...prev, [key]: value } : prev));
+    },
+    []
+  );
+
+  const dirty = useCallback(
+    (section: SettingsSection) => {
+      if (!doc || !savedRef.current) return false;
+      return JSON.stringify(sliceOf(doc, section)) !== JSON.stringify(sliceOf(savedRef.current, section));
+    },
+    [doc]
+  );
+
+  const save = useCallback(
+    async (section: SettingsSection): Promise<boolean> => {
+      if (!doc) return false;
+      const normalized = normalize(doc);
+      const payload: Record<string, unknown> =
+        section === "general"
+          ? { workspaceName: normalized.workspaceName, supportEmail: normalized.supportEmail, tags: normalized.tags }
+          : { [section]: normalized[section] };
+
+      setSavingSection(section);
+      try {
+        const response = await fetch("/api/admin/settings", {
+          method: "PATCH",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify(payload),
+        });
+        if (!response.ok) {
+          setError(await apiErrorMessage(response, "Could not save settings."));
+          return false;
+        }
+        const body = (await response.json()) as SettingsResponse;
+        setDoc(normalize(body.settings));
+        savedRef.current = normalize(body.settings);
+        setServer(body.server);
+        setError(null);
+        return true;
+      } catch {
+        setError("Could not reach the KFlow API. Make sure the API server is running.");
+        return false;
+      } finally {
+        setSavingSection(null);
+      }
+    },
+    [doc]
+  );
+
+  const discard = useCallback((section: SettingsSection) => {
+    setDoc((prev) => {
+      if (!prev || !savedRef.current) return prev;
+      switch (section) {
+        case "general":
+          return {
+            ...prev,
+            workspaceName: savedRef.current.workspaceName,
+            supportEmail: savedRef.current.supportEmail,
+            tags: savedRef.current.tags,
+          };
+        case "email":
+          return { ...prev, email: savedRef.current.email };
+        case "escalation":
+          return { ...prev, escalation: savedRef.current.escalation };
+        case "refundPolicy":
+          return { ...prev, refundPolicy: savedRef.current.refundPolicy };
+      }
+    });
+  }, []);
+
+  return { doc, server, loading, error, savingSection, update, dirty, save, discard, reload: load };
+}

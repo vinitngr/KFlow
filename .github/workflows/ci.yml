@@ -27,6 +27,7 @@ jobs:
           cache-dependency-path: |
             apps/api/requirements.txt
             packages/db/pyproject.toml
+            packages/email/pyproject.toml
 
       - name: Install dependencies
         run: |
@@ -35,6 +36,9 @@ jobs:
 
       - name: Run tests
         run: pytest -q
+
+      - name: Run email package tests
+        run: pytest ../../packages/email/tests -q
 
   dashboard:
     name: Dashboard (Next.js)

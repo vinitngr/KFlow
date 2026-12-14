@@ -18,12 +18,15 @@ import type {
 import {
   createInitialData,
   CTPL,
+  FALLBACK_PERSONA,
   mk,
   RQUEUE,
   type Data,
+  type SeedPersona,
 } from "@/lib/mock-data";
 import { LOCK_TTL, MIN, escalationOf, first, mAgo, replace, slaFor } from "@/lib/utils";
 import { load, rank, type Ranked } from "@/lib/routing";
+import { useAuth } from "@/hooks/use-auth";
 
 export interface ToastItem {
   id: number;
@@ -35,8 +38,8 @@ type ModalKind = "chat" | "refund" | "demand" | "course" | "member";
 
 interface KFlowContext {
   data: Data;
+  /** The signed-in user as seen by the mock data: the seeded admin slot. */
   me: string;
-  setMe: (name: string) => void;
   toasts: ToastItem[];
   modal: ModalState;
   form: FormState;
@@ -48,7 +51,6 @@ interface KFlowContext {
   openModal: (k: ModalKind, id: string) => void;
   closeModal: () => void;
   goAndOpen: (path: string, k: ModalKind, id: string) => void;
-  cycleUser: () => void;
 
   chatById: (id: string) => Chat | undefined;
   tk: (id: string) => Refund | undefined;
@@ -120,6 +122,7 @@ export function useKFlow() {
 
 export function KFlowProvider({ children }: { children: ReactNode }) {
   const router = useRouter();
+  const { user } = useAuth();
   const [data, setData] = useState<Data>(createInitialData);
   const dataRef = useRef(data);
   // True once the hydration effect has read the saved theme from localStorage.
@@ -130,21 +133,33 @@ export function KFlowProvider({ children }: { children: ReactNode }) {
     setData(next);
   };
 
-  /* The first render (server + hydration) uses the fixed preview clock so the
-     prerendered HTML matches; right after mount we swap in the real clock. */
+  /* The demo identity is the signed-in user: the mock seeds replace the admin
+     persona with the session name so locks, escalations and ownership all read
+     as "yours". Before the session resolves (SSR, first paint) the seed
+     persona stands in, then the data is rebuilt once the session is known. */
+  const persona: SeedPersona = user
+    ? { name: user.name.trim() || FALLBACK_PERSONA.name, email: user.email || FALLBACK_PERSONA.email }
+    : FALLBACK_PERSONA;
+  const me = persona.name;
+
   useEffect(() => {
-    const next = createInitialData(Date.now());
-    try {
-      const saved = window.localStorage.getItem("kflow.theme");
-      if (saved === "light" || saved === "dark" || saved === "system") next.settings.theme = saved;
-    } catch {
-      /* ignore */
+    const next = createInitialData(Date.now(), persona);
+    if (!themeLoaded.current) {
+      // One-time load of the saved theme before the theme effect below can run.
+      themeLoaded.current = true;
+      try {
+        const saved = window.localStorage.getItem("kflow.theme");
+        if (saved === "light" || saved === "dark" || saved === "system") next.settings.theme = saved;
+      } catch {
+        /* ignore */
+      }
+    } else {
+      // Re-seeds (identity change) must not clobber a theme the user picked.
+      next.settings.theme = dataRef.current.settings.theme;
     }
-    // One-time load of the saved theme before the theme effect below can run.
-    themeLoaded.current = true;
     commit(next);
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- runs once on mount
-  }, []);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- runs on session identity change
+  }, [persona.name, persona.email]);
 
   /* Theme: "system" follows the OS, otherwise force light/dark. The hydration
      effect above runs first in the same commit, so dataRef already carries the
@@ -167,7 +182,6 @@ export function KFlowProvider({ children }: { children: ReactNode }) {
     return () => mq.removeEventListener("change", apply);
   }, [data.settings.theme]);
 
-  const [me, setMe] = useState("Vinit N.");
   const [toasts, setToasts] = useState<ToastItem[]>([]);
   const [modal, setModal] = useState<ModalState>(null);
   const [form, setForm] = useState<FormState>(null);
@@ -210,7 +224,6 @@ export function KFlowProvider({ children }: { children: ReactNode }) {
   const slaOf = (c: Pick<Chat, "tags">) => slaFor(c, data.rules);
   const rLock = (t: Refund): "free" | "mine" | "other" =>
     !t.lock ? "free" : t.lock.by === me ? "mine" : "other";
-
   function routeInData(d: Data, id: string, exclude: string[] = []): { data: Data; member: Member | null } {
     const c = d.chats.find((x) => x.id === id);
     if (!c) return { data: d, member: null };
@@ -250,13 +263,6 @@ export function KFlowProvider({ children }: { children: ReactNode }) {
     else if (c) toast(`Emailed ${member.name}`, `${c.intent} · ${c.name}`);
     return member;
   }
-
-  const cycleUser = () => {
-    const idx = data.team.findIndex((m) => m.name === me);
-    const next = data.team[(idx + 1) % data.team.length].name;
-    setMe(next);
-    toast(`Now signed in as ${next}`, "Demo only: see how locks look to someone else");
-  };
 
   /* ---------- conversations ---------- */
   const escalate = (id: string) => {
@@ -1108,7 +1114,6 @@ export function KFlowProvider({ children }: { children: ReactNode }) {
   const value: KFlowContext = {
     data,
     me,
-    setMe,
     toasts,
     modal,
     form,
@@ -1119,7 +1124,6 @@ export function KFlowProvider({ children }: { children: ReactNode }) {
     openModal,
     closeModal,
     goAndOpen,
-    cycleUser,
     chatById,
     tk,
     dById,

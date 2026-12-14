@@ -1,0 +1,205 @@
+"use client";
+
+import { useRouter, useSearchParams } from "next/navigation";
+import { useAuth } from "@/hooks/use-auth";
+import { useSettings, type SettingsSection } from "@/hooks/use-settings";
+import { useKFlow } from "@/hooks/use-kflow";
+import { Icon } from "@/components/ui/icons";
+import { Button } from "@/components/ui/primitives";
+import { cn } from "@/lib/cn";
+import { ini } from "@/lib/utils";
+import { GeneralTab } from "./general-tab";
+import { EmailTab } from "./email-tab";
+import { EscalationTab } from "./escalation-tab";
+import { RefundPolicyTab } from "./refund-policy-tab";
+import { IntegrationsTab } from "./integrations-tab";
+import { AccountTab } from "./account-tab";
+
+type TabId =
+  | "general"
+  | "email"
+  | "kipps-voice"
+  | "escalation"
+  | "refund-policy"
+  | "integrations"
+  | "account";
+
+type TabDef = { id: TabId; label: string; icon: string; soon?: boolean };
+
+const TABS: TabDef[] = [
+  { id: "general", label: "General", icon: "settings" },
+  { id: "email", label: "Email delivery", icon: "mail" },
+  { id: "kipps-voice", label: "Kipps Voice", icon: "call", soon: true },
+  { id: "escalation", label: "Escalation", icon: "routing" },
+  { id: "refund-policy", label: "Refund policy", icon: "refund" },
+  { id: "integrations", label: "Integrations", icon: "broadcast" },
+  { id: "account", label: "Account", icon: "user" },
+];
+
+/** Which settings section each tab saves (tabs not listed have no dirty state). */
+const SAVEABLE: Partial<Record<TabId, SettingsSection>> = {
+  general: "general",
+  email: "email",
+  escalation: "escalation",
+  "refund-policy": "refundPolicy",
+};
+
+/** The signed-in user, pinned above the tab list. Opens the Account tab. */
+function AccountHeader({ onOpen, active }: { onOpen: () => void; active: boolean }) {
+  const { user } = useAuth();
+  if (!user) return null;
+  return (
+    <button
+      onClick={onOpen}
+      className={cn(
+        "hidden w-full items-center gap-2.5 rounded-xl border bg-card px-3 py-2.5 text-left transition-colors lg:flex",
+        active ? "border-brand/50 ring-2 ring-brand-bg" : "border-line hover:border-line-2"
+      )}
+    >
+      <span
+        className="grid h-9 w-9 flex-none place-items-center rounded-full text-[11px] font-semibold text-white"
+        style={{ background: user.hue ?? "#42526E" }}
+      >
+        {ini(user.name)}
+      </span>
+      <span className="min-w-0">
+        <b className="block truncate text-[12.5px] font-semibold text-ink">{user.name}</b>
+        <small className="block truncate text-[11px] text-mute">{user.role} · Account</small>
+      </span>
+    </button>
+  );
+}
+
+export function SettingsView() {
+  const router = useRouter();
+  const searchParams = useSearchParams();
+  const { user } = useAuth();
+  const settings = useSettings();
+  const { toast } = useKFlow();
+
+  const param = searchParams.get("tab");
+  // "Soon" tabs have no page yet — they resolve to General.
+  const active = (TABS.find((t) => t.id === param && !t.soon)?.id ?? "general") as TabId;
+  const canEdit = user?.role?.toLowerCase() === "admin";
+  const section = SAVEABLE[active];
+
+  const setTab = (id: TabId) => router.replace(`/admin/settings?tab=${id}`, { scroll: false });
+
+  return (
+    <>
+      <header className="px-8 pt-[22px]">
+        <div className="mx-auto max-w-[1120px]">
+          <div className="text-xs text-mute">Admin / Settings</div>
+          <h1 className="mt-0.5 mb-1 text-2xl font-semibold tracking-[-0.02em]">Settings</h1>
+          <div className="text-[13px] text-mute">Workspace, email delivery, escalation and integrations.</div>
+        </div>
+      </header>
+
+      <div className="px-8 pt-6 pb-11">
+        <div className="mx-auto flex max-w-[1120px] flex-col gap-6 lg:flex-row lg:gap-8">
+          <aside className="lg:w-[220px] lg:flex-none">
+            <div className="lg:sticky lg:top-6">
+              <AccountHeader onOpen={() => setTab("account")} active={active === "account"} />
+
+              <div className="scrollbar-none -mx-1 mt-3 flex gap-1 overflow-x-auto px-1 pb-1 lg:mx-0 lg:flex-col lg:gap-0.5 lg:overflow-visible lg:px-0 lg:pb-0">
+                {TABS.map((item) => {
+                  const on = active === item.id;
+                  return (
+                    <button
+                      key={item.id}
+                      disabled={item.soon}
+                      onClick={() => !item.soon && setTab(item.id)}
+                      className={cn(
+                        "flex flex-none items-center gap-2.5 whitespace-nowrap rounded-lg px-2.5 py-2 text-left text-[13px] font-medium transition-colors",
+                        item.soon && "cursor-not-allowed opacity-50",
+                        on
+                          ? "bg-brand-bg text-brand-dark"
+                          : "text-ink-2 hover:bg-col hover:text-ink"
+                      )}
+                    >
+                      <Icon
+                        name={item.icon as Parameters<typeof Icon>[0]["name"]}
+                        size={14}
+                        className={cn("flex-none", on ? "text-brand" : "text-mute")}
+                      />
+                      {item.label}
+                      {item.soon ? (
+                        <span className="ml-auto rounded-full bg-col px-1.5 py-px text-[9px] font-semibold tracking-wide text-mute uppercase">
+                          Soon
+                        </span>
+                      ) : null}
+                    </button>
+                  );
+                })}
+              </div>
+
+              {section && canEdit && settings.dirty(section) ? (
+                <div className="mt-3 flex items-center gap-2 border-t border-line pt-3">
+                  <Button
+                    size="sm"
+                    variant="pri"
+                    disabled={settings.savingSection === section}
+                    onClick={async () => {
+                      const ok = await settings.save(section);
+                      if (ok) toast("Settings saved", undefined);
+                      else toast(settings.error ?? "Could not save settings", undefined);
+                    }}
+                  >
+                    {settings.savingSection === section ? "Saving…" : "Save"}
+                  </Button>
+                  <Button size="sm" variant="ghost" disabled={settings.savingSection === section} onClick={() => settings.discard(section)}>
+                    Discard
+                  </Button>
+                </div>
+              ) : null}
+              {canEdit ? null : (
+                <p className="mt-3 border-t border-line pt-3 text-[11.5px] text-mute">View only — admins can change these settings.</p>
+              )}
+            </div>
+          </aside>
+
+          <div className="min-w-0 flex-1 space-y-4">
+            {settings.loading ? (
+              <div className="rounded-xl border border-line bg-card px-5 py-10 text-center text-[13px] text-mute">Loading settings…</div>
+            ) : settings.doc ? (
+              <>
+                {active === "general" ? (
+                  <GeneralTab
+                    doc={settings.doc}
+                    canEdit={canEdit}
+                    onNameChange={(value) => settings.update("workspaceName", value)}
+                    onEmailChange={(value) => settings.update("supportEmail", value.trim() ? value.trim() : null)}
+                    onTagsChange={(value) => settings.update("tags", value)}
+                  />
+                ) : null}
+                {active === "email" ? (
+                  <EmailTab
+                    doc={settings.doc}
+                    server={settings.server}
+                    canEdit={canEdit}
+                    update={(value) => settings.update("email", value)}
+                  />
+                ) : null}
+                {active === "escalation" ? (
+                  <EscalationTab doc={settings.doc} canEdit={canEdit} update={(value) => settings.update("escalation", value)} />
+                ) : null}
+                {active === "refund-policy" ? (
+                  <RefundPolicyTab doc={settings.doc} canEdit={canEdit} update={(value) => settings.update("refundPolicy", value)} />
+                ) : null}
+                {active === "integrations" ? <IntegrationsTab server={settings.server} canEdit={canEdit} /> : null}
+                {active === "account" ? <AccountTab /> : null}
+              </>
+            ) : (
+              <div className="rounded-xl border border-line bg-card px-5 py-10 text-center">
+                <p className="text-[13px] text-mute">{settings.error ?? "Settings are unavailable."}</p>
+                <Button size="sm" className="mt-3" onClick={() => void settings.reload()}>
+                  Try again
+                </Button>
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
+    </>
+  );
+}
