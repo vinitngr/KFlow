@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from kflow_api.config import DEV_BOOTSTRAP_EMAIL, DEV_BOOTSTRAP_PASSWORD, Settings
+from kflow_api.config import Settings
 
 
 def test_defaults() -> None:
@@ -49,29 +49,11 @@ def test_log_format_resolves() -> None:
     assert Settings(env="development", log_format="json").resolved_log_format == "json"
 
 
-def test_dev_bootstrap_fallback() -> None:
-    dev = Settings(env="development")
-    assert dev.resolved_bootstrap_email == DEV_BOOTSTRAP_EMAIL
-    assert dev.resolved_bootstrap_password == DEV_BOOTSTRAP_PASSWORD
-    assert dev.uses_dev_bootstrap is True
-
-    # Explicit env/config always wins.
-    explicit = Settings(env="development", bootstrap_email="a@example.com")
-    assert explicit.resolved_bootstrap_email == "a@example.com"
-    assert explicit.uses_dev_bootstrap is False
-
-    # Test and production never get the dev constants.
-    assert Settings(env="test").resolved_bootstrap_email == ""
-    assert Settings(env="production").resolved_bootstrap_password == ""
-
-
-def test_dev_bootstrap_constants_are_usable_passwords() -> None:
-    from kflow_api.services.auth import hash_password, verify_password
-
-    digest = hash_password(DEV_BOOTSTRAP_PASSWORD)
-    assert verify_password(DEV_BOOTSTRAP_PASSWORD, digest)
-    assert len(DEV_BOOTSTRAP_PASSWORD) >= 8
-    assert "@" in DEV_BOOTSTRAP_EMAIL
+def test_bootstrap_token_is_optional_and_random_by_default() -> None:
+    # Empty by default: the server generates a random claim token per DB.
+    assert Settings(env="production").bootstrap_token == ""
+    # Operators can pin one for automated setups.
+    assert Settings(env="production", bootstrap_token="fixed").bootstrap_token == "fixed"
 
 
 def test_allowed_origins_parsing() -> None:

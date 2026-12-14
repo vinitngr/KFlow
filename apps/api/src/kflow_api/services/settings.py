@@ -1,9 +1,10 @@
 from __future__ import annotations
 
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from kflow_email import available_providers
-from kflow_db import WorkspaceSettings, utcnow
+from kflow_db import TeamProfile, WorkspaceSettings, utcnow
 
 from kflow_api.config import Settings
 from kflow_api.plugins.errors import ApiError
@@ -68,7 +69,9 @@ def get_workspace_settings(db: Session, settings: Settings) -> WorkspaceSettings
         id=1,
         workspace_name=settings.workspace_name,
         support_email=settings.support_email,
-        email_provider="console",
+        # Seed Brevo when its key exists so "I put the key in .env" means
+        # email actually sends from the first boot, not "logged only".
+        email_provider="brevo" if settings.brevo_api_key else "console",
         email_from_name=settings.email_from_name,
         email_from_address=settings.email_from_address,
         extra={"escalation": DEFAULT_ESCALATION, "refundPolicy": DEFAULT_REFUND_POLICY},
@@ -176,6 +179,13 @@ def apply_patch(
         # Tags are the workspace-wide vocabulary; dropping one also drops its
         # escalation rule so rules can never reference an unknown tag.
         rules = [r for r in escalation_of(ws)["rules"] if str(r["tag"]) in cleaned]  # type: ignore[index]
+        # Members assigned a removed tag lose it from their profile too, and
+        # kept tags are normalised to the vocabulary's current casing.
+        vocab = {tag.lower(): tag for tag in cleaned}
+        for profile in db.scalars(select(TeamProfile)):
+            kept = [vocab[t.lower()] for t in (profile.assigned_tags or []) if t.lower() in vocab]
+            if kept != (profile.assigned_tags or []):
+                profile.assigned_tags = kept
         ws.extra = {
             **(ws.extra or {}),
             "tags": cleaned,

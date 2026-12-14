@@ -11,6 +11,8 @@ export interface AuthUser {
   role: string;
   hue: string | null;
   isActive?: boolean | null;
+  /** Personal presence: whether escalations may reach this user. */
+  available?: boolean | null;
   createdAt?: string | null;
   updatedAt?: string | null;
   lastLoginAt?: string | null;

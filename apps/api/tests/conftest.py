@@ -6,8 +6,9 @@ import pytest
 from fastapi.testclient import TestClient
 from kflow_api.bootstrap import create_app
 from kflow_api.config import Settings
+from kflow_db import BootstrapState
 
-ADMIN_EMAIL = "admin@example.com"
+ADMIN_EMAIL = "owner@example.com"
 ADMIN_PASSWORD = "correct-horse-battery"
 
 
@@ -21,10 +22,6 @@ def client() -> Iterator[TestClient]:
         auto_create_tables=True,
         expose_password_links=True,
         public_url="http://localhost:3000",
-        bootstrap_email=ADMIN_EMAIL,
-        bootstrap_password=ADMIN_PASSWORD,
-        bootstrap_name="Admin",
-        bootstrap_role="Admin",
         session_cookie_name="kflow_session",
         session_ttl_hours=1,
         password_token_ttl_minutes=5,
@@ -38,9 +35,14 @@ def client() -> Iterator[TestClient]:
 
 @pytest.fixture()
 def admin_client(client: TestClient) -> TestClient:
+    """The signed-in Owner, created through the real first-run claim flow."""
+    with client.app.state.session_factory() as db:
+        pending = db.get(BootstrapState, 1)
+        assert pending is not None, "a fresh workspace must print a claim token"
+        token = pending.token
     response = client.post(
-        "/api/auth/login",
-        json={"email": ADMIN_EMAIL, "password": ADMIN_PASSWORD},
+        "/api/auth/claim-owner",
+        json={"token": token, "email": ADMIN_EMAIL, "name": "Admin", "password": ADMIN_PASSWORD},
     )
     assert response.status_code == 200, response.text
     return client

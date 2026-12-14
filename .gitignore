@@ -31,7 +31,7 @@ venv/
 .mypy_cache/
 
 # local SQLite database
-apps/api/data/
+data/
 
 # misc
 .DS_Store

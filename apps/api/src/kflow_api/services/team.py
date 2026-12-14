@@ -1,0 +1,320 @@
+from __future__ import annotations
+
+import hashlib
+import secrets
+
+from sqlalchemy import func, select
+from sqlalchemy.orm import Session
+
+from kflow_db import BootstrapState, TeamProfile, User, utcnow
+
+from kflow_api.plugins.errors import ApiError
+from kflow_api.schemas.team import TeamMemberOut
+from kflow_api.services.auth import (
+    AuthenticatedUser,
+    create_password_token,
+    create_user,
+    get_user_by_email,
+    get_user_by_id,
+    last_login_at,
+    normalize_email,
+    revoke_user_sessions,
+)
+from kflow_api.services.settings import get_workspace_settings, tags_of
+
+# The permission ladder. Rank order matters everywhere a permission check runs:
+# owner > admin > manager > member. The owner is the bootstrapped account and
+# can never be demoted, disabled, or removed through the API.
+ROLE_OWNER = "Owner"
+ROLE_ADMIN = "Admin"
+ROLE_MANAGER = "Manager"
+ROLE_MEMBER = "Member"
+
+ROLE_RANK: dict[str, int] = {ROLE_MEMBER: 0, ROLE_MANAGER: 1, ROLE_ADMIN: 2, ROLE_OWNER: 3}
+# Roles an admin may grant. Owner only ever comes from server bootstrap.
+ASSIGNABLE_ROLES = (ROLE_ADMIN, ROLE_MANAGER, ROLE_MEMBER)
+
+# Avatar colours shared with the dashboard's mock palette.
+HUES = ("#0C66E4", "#6E5DC6", "#1F845A", "#B65C02", "#C9372C", "#42526E")
+
+MAX_TAGS = 64
+
+
+def normalize_role(raw: str) -> str:
+    """Map whatever is stored (legacy free text, case variants) onto the ladder.
+
+    Unknown values degrade to Member — the least-privileged tier — so a stale
+    row can never grant more power than intended.
+    """
+    role = (raw or "").strip().capitalize()
+    return role if role in ROLE_RANK else ROLE_MEMBER
+
+
+def can_manage(actor: AuthenticatedUser) -> bool:
+    """Owner and admin may manage members; manager and member may not."""
+    return normalize_role(actor.role) in (ROLE_OWNER, ROLE_ADMIN)
+
+
+def hue_for(email: str) -> str:
+    digest = hashlib.sha256(email.encode("utf-8")).digest()
+    return HUES[digest[0] % len(HUES)]
+
+
+def get_or_create_profile(db: Session, user: User) -> TeamProfile:
+    """Team profile rows are created on invite; this covers users that predate
+    the table (e.g. the bootstrapped owner) so reads never need a migration."""
+    profile = db.get(TeamProfile, user.id)
+    if profile is not None:
+        return profile
+    profile = TeamProfile(user_id=user.id, status=TeamProfile.STATUS_ACTIVE)
+    db.add(profile)
+    db.commit()
+    db.refresh(profile)
+    return profile
+
+
+def _clean_tags(raw_tags: list[str], known: set[str]) -> list[str]:
+    """Strip, dedupe (case-insensitive) and validate against the workspace
+    vocabulary. Members may only handle tags the workspace actually has, and
+    stored tags always use the vocabulary's exact casing (like escalation
+    rules do)."""
+    canonical = {tag.lower(): tag for tag in known}
+    cleaned: list[str] = []
+    unknown: list[str] = []
+    for raw in raw_tags:
+        tag = raw.strip()
+        if not tag or len(tag) > 60:
+            raise ApiError(400, "VALIDATION_ERROR", "Tag names must be 1-60 characters")
+        if tag.lower() not in canonical:
+            unknown.append(tag)
+        elif not any(t.lower() == tag.lower() for t in cleaned):
+            cleaned.append(canonical[tag.lower()])
+    if unknown:
+        raise ApiError(
+            400,
+            "VALIDATION_ERROR",
+            f"Unknown tag(s): {', '.join(sorted(unknown))} — add them to the tags list first",
+        )
+    return cleaned
+
+
+def member_out(db: Session, user: User, profile: TeamProfile) -> TeamMemberOut:
+    invited_by = get_user_by_id(db, profile.invited_by) if profile.invited_by else None
+    return TeamMemberOut(
+        id=user.id,
+        email=user.email,
+        name=user.name,
+        role=normalize_role(user.role),
+        hue=user.hue or hue_for(user.email),
+        status=profile.status,
+        available=profile.available,
+        tags=list(profile.assigned_tags or []),
+        capacity=profile.capacity,
+        rating=profile.rating,
+        avgPickupSeconds=profile.avg_pickup_seconds,
+        handledTotal=profile.handled_total,
+        isActive=user.is_active,
+        invitedByName=invited_by.name if invited_by else None,
+        invitedAt=profile.invited_at,
+        lastLoginAt=last_login_at(db, user.id),
+        createdAt=user.created_at,
+    )
+
+
+def list_team(db: Session) -> list[tuple[User, TeamProfile]]:
+    """Every member, owner on top, then by rank and name. Pending invitees are
+    members too — the dashboard filters them into their own tab."""
+    rows: list[tuple[User, TeamProfile]] = []
+    for user in db.scalars(select(User)):
+        rows.append((user, get_or_create_profile(db, user)))
+    rows.sort(key=lambda row: (-ROLE_RANK[normalize_role(row[0].role)], row[0].name.lower()))
+    return rows
+
+
+def invite_member(
+    db: Session,
+    payload,  # TeamInviteRequest
+    *,
+    actor: AuthenticatedUser,
+    settings,  # Settings
+    known_tags: set[str],
+) -> tuple[User, TeamProfile, str]:
+    """Create a pending user + profile and mint their setup token.
+
+    Returns (user, profile, setup_url) — the URL always goes into the invite
+    email; it is only returned over the API in dev (can_expose_password_links).
+    """
+    if not can_manage(actor):
+        raise ApiError(403, "FORBIDDEN", "Only an admin can add team members")
+    role = normalize_role(payload.role)
+    if role not in ASSIGNABLE_ROLES:
+        raise ApiError(400, "VALIDATION_ERROR", f"Role must be one of: {', '.join(ASSIGNABLE_ROLES)}")
+    if get_user_by_email(db, payload.email) is not None:
+        raise ApiError(409, "CONFLICT", "A user with that email already exists")
+    tags = _clean_tags(payload.tags, known_tags)
+
+    user = create_user(
+        db, email=payload.email, name=payload.name, role=role, hue=hue_for(normalize_email(payload.email))
+    )
+    profile = TeamProfile(
+        user_id=user.id,
+        status=TeamProfile.STATUS_PENDING,
+        assigned_tags=tags,
+        capacity=payload.capacity,
+        invited_by=actor.id,
+        invited_at=utcnow(),
+    )
+    db.add(profile)
+    db.commit()
+    db.refresh(profile)
+
+    token = create_password_token(db, user, purpose="setup", ttl_minutes=settings.password_token_ttl_minutes)
+    setup_url = f"{settings.public_url.rstrip('/')}/setup-password?token={token}"
+    return user, profile, setup_url
+
+
+def patch_member(
+    db: Session,
+    target: User,
+    payload,  # TeamPatchRequest
+    *,
+    actor: AuthenticatedUser,
+    known_tags: set[str],
+) -> TeamProfile:
+    """Role / status / tags / capacity changes, with the ladder's guard rails:
+    the owner is untouchable, nobody changes their own role, and nobody
+    disables their own account.
+
+    Every signed-in user gets exactly one self-service power: flipping their
+    OWN availability (`available`). Availability is personal — admins can
+    manage status and roles for others but never someone else's switch."""
+    if not can_manage(actor):
+        if actor.id != target.id:
+            raise ApiError(403, "FORBIDDEN", "Only an admin can manage other members")
+        extras = payload.model_fields_set - {"available"}
+        if extras:
+            raise ApiError(403, "FORBIDDEN", "Only an admin can change roles, status or tags")
+        profile = get_or_create_profile(db, target)
+        if payload.available is not None:
+            profile.available = payload.available
+            profile.updated_at = utcnow()
+            db.commit()
+            db.refresh(profile)
+        return profile
+
+    target_role = normalize_role(target.role)
+    if target_role == ROLE_OWNER and actor.id != target.id:
+        raise ApiError(403, "FORBIDDEN", "The workspace owner cannot be changed by anyone else")
+    if payload.role is not None and actor.id == target.id:
+        raise ApiError(403, "FORBIDDEN", "You cannot change your own role")
+    if payload.role is not None:
+        new_role = normalize_role(payload.role)
+        if new_role not in ASSIGNABLE_ROLES:
+            raise ApiError(400, "VALIDATION_ERROR", f"Role must be one of: {', '.join(ASSIGNABLE_ROLES)}")
+        target.role = new_role
+
+    if payload.available is not None and actor.id != target.id:
+        raise ApiError(403, "FORBIDDEN", "Availability is personal — only they can flip their own switch")
+
+    profile = get_or_create_profile(db, target)
+    if payload.status is not None:
+        if payload.status == "disabled" and actor.id == target.id:
+            raise ApiError(400, "VALIDATION_ERROR", "You cannot disable your own account")
+        if payload.status == "active" and profile.status == TeamProfile.STATUS_PENDING:
+            raise ApiError(
+                400,
+                "VALIDATION_ERROR",
+                "This member hasn't set a password yet — resend the invite instead",
+            )
+        profile.status = payload.status
+        target.is_active = payload.status != TeamProfile.STATUS_DISABLED
+        if payload.status == TeamProfile.STATUS_DISABLED:
+            # Killing access should end live sessions immediately, not at TTL.
+            revoke_user_sessions(db, target.id)
+
+    if payload.available is not None:
+        profile.available = payload.available
+    if payload.tags is not None:
+        profile.assigned_tags = _clean_tags(payload.tags, known_tags)
+    if payload.capacity is not None:
+        profile.capacity = payload.capacity
+
+    target.updated_at = utcnow()
+    profile.updated_at = utcnow()
+    db.commit()
+    db.refresh(profile)
+    return profile
+
+
+def remove_member(db: Session, target: User, *, actor: AuthenticatedUser) -> str:
+    """Delete the member (cascades sessions, tokens, profile). Never the owner."""
+    if not can_manage(actor):
+        raise ApiError(403, "FORBIDDEN", "Only an admin can remove team members")
+    if normalize_role(target.role) == ROLE_OWNER:
+        raise ApiError(403, "FORBIDDEN", "The workspace owner cannot be removed")
+    if actor.id == target.id:
+        raise ApiError(400, "VALIDATION_ERROR", "You cannot remove your own account")
+    email = target.email
+    db.delete(target)
+    db.commit()
+    return email
+
+
+def resend_invite(db: Session, target: User, *, actor: AuthenticatedUser, settings) -> str:
+    """Fresh setup token for a pending member; the route re-sends the email."""
+    if not can_manage(actor):
+        raise ApiError(403, "FORBIDDEN", "Only an admin can resend invites")
+    profile = get_or_create_profile(db, target)
+    if profile.status == TeamProfile.STATUS_DISABLED:
+        raise ApiError(400, "VALIDATION_ERROR", "This member is disabled — enable them first")
+    if profile.status != TeamProfile.STATUS_PENDING:
+        raise ApiError(400, "VALIDATION_ERROR", "This member already has a password — no invite needed")
+    return create_password_token(
+        db,
+        target,
+        purpose="setup",
+        ttl_minutes=settings.password_token_ttl_minutes,
+    )
+
+
+def workspace_tags(db, settings) -> set[str]:
+    """The workspace tag vocabulary, for tag validation and the tag picker."""
+    return set(tags_of(get_workspace_settings(db, settings)))
+
+
+def pending_claim_token(db: Session, token: str) -> bool:
+    """Is this the live first-run claim token (timing-safe compare)?"""
+    pending = db.get(BootstrapState, 1)
+    if pending is None:
+        return False
+    return secrets.compare_digest(pending.token, token)
+
+
+def claim_workspace(db: Session, token: str, *, email: str, name: str, password: str) -> User:
+    """Rancher-style first run: whoever presents the printed claim token
+    creates the workspace Owner. Consumes the token; impossible once an
+    Owner exists."""
+    if not pending_claim_token(db, token):
+        raise ApiError(410, "GONE", "This setup link is not valid")
+    has_owner = bool(
+        db.scalar(select(func.count()).select_from(User).where(User.role == ROLE_OWNER))
+    )
+    if has_owner:
+        db.delete(db.get(BootstrapState, 1))
+        db.commit()
+        raise ApiError(410, "GONE", "This workspace has already been claimed")
+    if get_user_by_email(db, email) is not None:
+        raise ApiError(409, "CONFLICT", "A user with that email already exists")
+
+    user = create_user(
+        db,
+        email=email,
+        name=name,
+        role=ROLE_OWNER,
+        password=password,
+        hue=hue_for(normalize_email(email)),
+    )
+    db.add(TeamProfile(user_id=user.id, status=TeamProfile.STATUS_ACTIVE))
+    db.delete(db.get(BootstrapState, 1))
+    db.commit()
+    return user

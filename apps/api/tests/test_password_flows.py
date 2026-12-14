@@ -16,7 +16,7 @@ def _token_from(url: str) -> str:
 
 def test_admin_can_invite_and_invitee_can_set_password(admin_client: TestClient) -> None:
     invite = admin_client.post(
-        "/api/admin/users",
+        "/api/admin/team",
         json={"email": "teammate@example.com", "name": "Team Mate", "role": "Member"},
     )
     assert invite.status_code == 200, invite.text
@@ -47,7 +47,7 @@ def test_admin_can_invite_and_invitee_can_set_password(admin_client: TestClient)
 
 def test_invited_member_cannot_invite(admin_client: TestClient) -> None:
     invite = admin_client.post(
-        "/api/admin/users",
+        "/api/admin/team",
         json={"email": "member@example.com", "name": "Member Person", "role": "Member"},
     )
     assert invite.status_code == 200
@@ -68,7 +68,7 @@ def test_invited_member_cannot_invite(admin_client: TestClient) -> None:
     )
 
     forbidden = admin_client.post(
-        "/api/admin/users",
+        "/api/admin/team",
         json={"email": "someone@example.com", "name": "Someone", "role": "Member"},
     )
     assert forbidden.status_code == 403
@@ -77,41 +77,41 @@ def test_invited_member_cannot_invite(admin_client: TestClient) -> None:
 
 def test_duplicate_invite_conflicts(admin_client: TestClient) -> None:
     payload = {"email": "dup@example.com", "name": "Dup", "role": "Member"}
-    assert admin_client.post("/api/admin/users", json=payload).status_code == 200
-    again = admin_client.post("/api/admin/users", json=payload)
+    assert admin_client.post("/api/admin/team", json=payload).status_code == 200
+    again = admin_client.post("/api/admin/team", json=payload)
     assert again.status_code == 409
     assert again.json()["error"]["code"] == "CONFLICT"
 
 
-def test_forgot_password_issues_single_use_reset(client: TestClient) -> None:
-    first = client.post("/api/auth/login", json={"email": ADMIN_EMAIL, "password": ADMIN_PASSWORD})
+def test_forgot_password_issues_single_use_reset(admin_client: TestClient) -> None:
+    first = admin_client.post("/api/auth/login", json={"email": ADMIN_EMAIL, "password": ADMIN_PASSWORD})
     assert first.status_code == 200
-    old_cookie = client.cookies.get("kflow_session")
+    old_cookie = admin_client.cookies.get("kflow_session")
 
-    forgot = client.post("/api/auth/forgot-password", json={"email": ADMIN_EMAIL})
+    forgot = admin_client.post("/api/auth/forgot-password", json={"email": ADMIN_EMAIL})
     assert forgot.status_code == 200
     reset_url = forgot.json()["resetUrl"]
     assert reset_url
     token = _token_from(reset_url)
 
-    reset = client.post(
+    reset = admin_client.post(
         "/api/auth/reset-password",
         json={"token": token, "password": "brand-new-password-1"},
     )
     assert reset.status_code == 200, reset.text
 
-    replay = client.post(
+    replay = admin_client.post(
         "/api/auth/reset-password",
         json={"token": token, "password": "yet-another-password"},
     )
     assert replay.status_code == 400
 
     # The reset revokes existing sessions.
-    client.cookies.set("kflow_session", old_cookie or "")
-    assert client.get("/api/auth/me").status_code == 401
+    admin_client.cookies.set("kflow_session", old_cookie or "")
+    assert admin_client.get("/api/auth/me").status_code == 401
 
     assert (
-        client.post(
+        admin_client.post(
             "/api/auth/login",
             json={"email": ADMIN_EMAIL, "password": "brand-new-password-1"},
         ).status_code

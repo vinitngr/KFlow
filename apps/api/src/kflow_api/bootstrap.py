@@ -1,11 +1,21 @@
 from __future__ import annotations
 
 import logging
+import secrets
 from pathlib import Path
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
-from kflow_db import Base, create_engine_from_url, create_session_factory
+from kflow_db import (
+    Base,
+    BootstrapState,
+    TeamProfile,
+    User,
+    create_engine_from_url,
+    create_session_factory,
+    utcnow,
+)
+from sqlalchemy import func, select, text as sqlalchemy_text
 from sqlalchemy.orm import Session
 
 from kflow_api.config import Settings
@@ -18,8 +28,8 @@ from kflow_api.routes.admin.router import router as admin_router
 from kflow_api.routes.auth import router as auth_router
 from kflow_api.routes.branding import router as branding_router
 from kflow_api.services.api_keys import generate_api_key, list_api_keys
-from kflow_api.services.auth import create_user, get_user_by_email
 from kflow_api.services.settings import get_workspace_settings
+from kflow_api.services.team import ROLE_ADMIN, ROLE_OWNER
 
 logger = logging.getLogger("kflow.api")
 
@@ -34,26 +44,83 @@ def _ensure_sqlite_parent(database_url: str) -> None:
     Path(raw_path).expanduser().resolve().parent.mkdir(parents=True, exist_ok=True)
 
 
-def _bootstrap_user(session_factory, settings: Settings) -> None:
-    email = settings.resolved_bootstrap_email
-    password = settings.resolved_bootstrap_password
-    if not email or not password:
-        return
+def _bootstrap_claim_url(settings: Settings, token: str) -> str:
+    return f"{settings.public_url.rstrip('/')}/setup-owner?token={token}"
+
+
+def _print_claim_box(settings: Settings, token: str) -> None:
+    """Rancher-style first-run notice. Printed on every boot while the
+    workspace has no Owner — same token every time, it lives in the DB."""
+    url = _bootstrap_claim_url(settings, token)
+    lines = [
+        "",
+        "┌──────────────────────────────────────────────────────────────────────────┐",
+        "│  KFlow is not set up yet — claim the workspace to become the Owner.      │",
+        "│                                                                          │",
+        "│  Open this link, pick your email + password, and you're in:              │",
+        f"│  {url:<72} │",
+        "│                                                                          │",
+        "│  The link works until someone claims the workspace. Point the server    │",
+        "│  at a different (or deleted) database to start over.                     │",
+        "└──────────────────────────────────────────────────────────────────────────┘",
+    ]
+    logger.info("\n".join(lines))
+
+
+def _ensure_bootstrap_claim(session_factory, settings: Settings) -> None:
+    """First-run bootstrap: no Owner yet -> persist a claim token and print
+    its URL. The token lives in the DB, so restarting against the same
+    database keeps the same URL; a fresh database gets a fresh token. Once
+    an Owner exists the pending row is deleted and this never fires again."""
     with session_factory() as db:
-        existing = get_user_by_email(db, email)
-        if existing is not None:
-            return
-        create_user(
-            db,
-            email=email,
-            name=settings.bootstrap_name,
-            role=settings.bootstrap_role,
-            password=password,
+        has_owner = bool(
+            db.scalar(select(func.count()).select_from(User).where(User.role == ROLE_OWNER))
         )
-        if settings.uses_dev_bootstrap:
-            logger.info("Created development admin %s (set KFLOW_BOOTSTRAP_* to override)", email)
-        else:
-            logger.info("Created bootstrap user %s", email)
+        pending = db.get(BootstrapState, 1)
+        if has_owner:
+            if pending is not None:
+                db.delete(pending)
+                db.commit()
+            return
+        if pending is not None:
+            _print_claim_box(settings, pending.token)
+            return
+        token = settings.bootstrap_token.strip() or secrets.token_urlsafe(24)
+        db.add(BootstrapState(id=1, token=token))
+        db.commit()
+        _print_claim_box(settings, token)
+
+
+def _ensure_owner(session_factory) -> None:
+    """Guarantee exactly one Owner exists.
+
+    The owner is the bootstrapped account. Databases created before the role
+    ladder may hold the bootstrap user as "Admin" — promote the oldest admin
+    once, at boot, so the ladder's invariants hold without a manual migration.
+    """
+    with session_factory() as db:
+        if db.scalar(select(func.count()).select_from(User).where(User.role == ROLE_OWNER)):
+            return
+        promoted = db.scalar(select(User).where(User.role == ROLE_ADMIN).order_by(User.created_at))
+        if promoted is None:
+            return
+        promoted.role = ROLE_OWNER
+        promoted.updated_at = utcnow()
+        db.commit()
+        logger.info("Promoted %s to Owner (workspaces need exactly one)", promoted.email)
+
+
+def _ensure_team_profiles(session_factory) -> None:
+    """Every user gets a team profile row (the 1:1 ops profile). Users that
+    predate the table — e.g. the bootstrapped owner — get an active profile."""
+    with session_factory() as db:
+        missing = [user for user in db.scalars(select(User)) if db.get(TeamProfile, user.id) is None]
+        if not missing:
+            return
+        for user in missing:
+            db.add(TeamProfile(user_id=user.id, status=TeamProfile.STATUS_ACTIVE))
+        db.commit()
+        logger.info("Created team profiles for %d existing user(s)", len(missing))
 
 
 def _bootstrap_settings(session_factory, settings: Settings) -> None:
@@ -66,12 +133,31 @@ def _bootstrap_settings(session_factory, settings: Settings) -> None:
             logger.info("Seeded the Kipps API key from the KIPPS_TOOL_KEY environment variable")
 
 
+def _migrate_sqlite(engine) -> None:
+    """Tiny pragma-based migrations for dev SQLite databases.
+
+    `create_all` adds missing tables but never missing columns, so existing
+    dev databases get patched here at boot. Production gets real migrations
+    (Alembic) once the schema settles."""
+    if engine.dialect.name != "sqlite":
+        return
+    with engine.connect() as conn:
+        columns = {row[1] for row in conn.execute(sqlalchemy_text("PRAGMA table_info(team_profiles)"))}
+        if columns and "available" not in columns:
+            conn.execute(
+                sqlalchemy_text(
+                    "ALTER TABLE team_profiles ADD COLUMN available BOOLEAN NOT NULL DEFAULT 1"
+                )
+            )
+            conn.commit()
+
+
 def create_app(settings: Settings | None = None) -> FastAPI:
     settings = settings or Settings()
     configure_logging(settings.log_level, settings.resolved_log_format)
-    _ensure_sqlite_parent(settings.database_url)
+    _ensure_sqlite_parent(settings.resolved_database_url)
 
-    engine = create_engine_from_url(settings.database_url)
+    engine = create_engine_from_url(settings.resolved_database_url)
     session_factory = create_session_factory(engine)
 
     app = FastAPI(
@@ -85,7 +171,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     if settings.auto_create_tables:
         Base.metadata.create_all(engine)
-    _bootstrap_user(session_factory, settings)
+    _migrate_sqlite(engine)
+    _ensure_owner(session_factory)
+    _ensure_bootstrap_claim(session_factory, settings)
+    _ensure_team_profiles(session_factory)
     _bootstrap_settings(session_factory, settings)
 
     register_error_handlers(app)
@@ -119,7 +208,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 def get_db_for_scripts(settings: Settings | None = None) -> tuple[Session, object]:
     """Small helper for one-off scripts; returns an open session and engine."""
     settings = settings or Settings()
-    _ensure_sqlite_parent(settings.database_url)
-    engine = create_engine_from_url(settings.database_url)
+    _ensure_sqlite_parent(settings.resolved_database_url)
+    engine = create_engine_from_url(settings.resolved_database_url)
     Base.metadata.create_all(engine)
     return create_session_factory(engine)(), engine

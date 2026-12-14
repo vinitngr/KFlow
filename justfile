@@ -18,8 +18,9 @@ api-install:
     apps/api/.venv/bin/pip install --upgrade pip -q
     apps/api/.venv/bin/pip install -r apps/api/requirements.txt
 
-# Run the API dev server (http://localhost:8000). First boot auto-creates the
-# dev admin (admin@kflow.dev) — see config.py and docs/development.md.
+# Run the API dev server (http://localhost:8000). First boot on a fresh
+# database prints a one-time setup URL to claim the workspace Owner — see
+# docs/development.md.
 api:
     #!/usr/bin/env bash
     set -euo pipefail

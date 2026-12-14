@@ -98,13 +98,13 @@ dashboard. See `.env.example`.
 | `KIPPS_ALLOW_INSECURE_DEV_AUTH` | local only | Ignored in production |
 | `KFLOW_PUBLIC_URL` | links | Public base URL used in setup/reset links |
 | `KFLOW_API_URL` | dashboard | Next.js rewrite/proxy target; default `http://localhost:8000` |
-| `KFLOW_DATABASE_URL` | API | SQLAlchemy URL; default `sqlite:///./data/kflow.db` |
+| `KFLOW_DATABASE_URL` | API | SQLAlchemy URL; default `sqlite:///./data/kflow.db` anchored at the repo root |
 | `KFLOW_SESSION_COOKIE_NAME` | API + dashboard | Cookie name; default `kflow_session` |
 | `KFLOW_SESSION_TTL_HOURS` | API | Session lifetime; default 168 (7 days) |
 | `KFLOW_COOKIE_SECURE` | API | Force Secure cookies; defaults to on in production |
 | `KFLOW_PASSWORD_TOKEN_TTL_MINUTES` | API | Setup/reset link lifetime; default 60 |
 | `KFLOW_EXPOSE_PASSWORD_LINKS` | API | Dev only; returns setup/reset URLs in responses. Forced off in production |
-| `KFLOW_BOOTSTRAP_EMAIL` / `KFLOW_BOOTSTRAP_PASSWORD` | API | Optional first-run admin account |
+| `KFLOW_BOOTSTRAP_TOKEN` | API | Optional fixed first-run claim token; unset = random per fresh DB |
 | `KFLOW_CORS_ORIGINS` | API | Comma-separated extra origins; same-origin proxying needs none |
 | `KFLOW_WORKSPACE_NAME` / `KFLOW_SUPPORT_EMAIL` | API | Seed the settings row on first boot; the DB takes over afterwards |
 | `KFLOW_EMAIL_FROM_NAME` / `KFLOW_EMAIL_FROM_ADDRESS` | API | Seed values for the email sender identity |
@@ -128,26 +128,31 @@ does not mint or read sessions itself.
   fails closed.
 - `apps/dashboard/proxy.ts` validates the cookie against `/api/auth/me` before
   rendering any `(app)` page and redirects to `/login?next=...` otherwise.
-- Invites are admin-only (`POST /api/admin/users`). The invitee receives a
-  single-use setup link (`/setup-password?token=...`).
+- Invites are admin-only (`POST /api/admin/team`). The invitee receives a
+  single-use setup link (`/setup-password?token=...`) by email.
 - Forgot password creates a single-use reset link (`/reset-password?token=...`)
   and revokes all existing sessions when the password changes.
-- Email/OTP delivery is not wired up yet. In development the API returns the
-  link directly when `KFLOW_EXPOSE_PASSWORD_LINKS=true`; production never does.
 
-**First-run admin.** In development (`KFLOW_ENV=development`, the default) the
-API creates a built-in dev admin on first boot with zero config:
+**First run (Rancher-style claim).** No admin credentials exist in the
+environment. On a fresh database the API prints a boxed notice to its log:
 
 ```text
-email:    admin@kflow.dev
-password: kflow-dev-2026
+│  KFlow is not set up yet — claim the workspace to become the Owner.      │
+│  Open this link, pick your email + password, and you're in:              │
+│  http://localhost:3000/setup-owner?token=...                             │
 ```
 
-These live as constants in `kflow_api/config.py` and are only used when
-`KFLOW_BOOTSTRAP_EMAIL`/`KFLOW_BOOTSTRAP_PASSWORD` are unset. Override them for
-a different dev account, and production **requires** the env vars — the dev
-constants are never applied there. If a database was created before this
-existed, wipe it with `just db-reset` and boot again.
+- The token is persisted in the DB, so restarting against the **same**
+  database reprints the **same** URL — no new token is generated.
+- Opening the link shows a claim form (name, email, password). Submitting
+  creates the Owner account, consumes the token and signs the user in.
+- Once an Owner exists the pending token is deleted at boot and the box
+  never appears again. Point the server at a different (or deleted) database
+  to start over.
+- `KFLOW_BOOTSTRAP_TOKEN` can pin a fixed token for automated setups.
+
+**Roles.** Owner (the claimed account, untouchable) > Admin > Manager >
+Member. Invites and member management live in Admin → Team (`/api/admin/team`).
 
 ## Conventions
 

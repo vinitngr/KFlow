@@ -8,10 +8,23 @@ from kflow_api.config import Settings
 BASE_SETTINGS: dict[str, object] = {
     "env": "test",
     "database_url": "sqlite://",
-    "bootstrap_email": "admin@example.com",
-    "bootstrap_password": "bootstrap-pass-1",
-    "bootstrap_name": "Admin",
 }
+
+
+def _claim_token(app) -> str:
+    from kflow_db import BootstrapState
+
+    with app.state.session_factory() as db:
+        pending = db.get(BootstrapState, 1)
+        assert pending is not None
+        return pending.token
+
+
+def claim_owner(client: TestClient, token: str, email: str = "owner@example.com") -> object:
+    return client.post(
+        "/api/auth/claim-owner",
+        json={"token": token, "email": email, "name": "Owner", "password": "owner-password-1"},
+    )
 
 
 def test_health_endpoint_is_public() -> None:
@@ -22,48 +35,81 @@ def test_health_endpoint_is_public() -> None:
         assert response.json() == {"ok": True, "service": "kflow-api"}
 
 
-def test_bootstrap_user_created_once(tmp_path) -> None:
+def test_first_run_persists_the_claim_token(tmp_path) -> None:
+    """Rancher-style bootstrap: the same URL keeps working across restarts
+    against the same database; only claiming (or deleting the DB) ends it."""
     url = f"sqlite:///{tmp_path}/kflow.db"
 
     app = create_app(Settings(**{**BASE_SETTINGS, "database_url": url}))
     with TestClient(app) as first:
-        login = first.post(
-            "/api/auth/login",
-            json={"email": "admin@example.com", "password": "bootstrap-pass-1"},
-        )
-        assert login.status_code == 200
+        token = _claim_token(app)
+        assert first.get("/health").status_code == 200
 
     app = create_app(Settings(**{**BASE_SETTINGS, "database_url": url}))
     with TestClient(app) as second:
-        from kflow_db import User
+        from kflow_db import BootstrapState, User
 
         with app.state.session_factory() as db:
-            users = db.query(User).all()
-            assert len(users) == 1
-
-
-def test_create_app_without_bootstrap_leaves_no_user() -> None:
-    app = create_app(Settings(env="test", database_url="sqlite://"))
-    with TestClient(app) as client:
-        from kflow_db import User
-
-        with app.state.session_factory() as db:
+            # No user until someone claims, but the token is unchanged.
             assert db.query(User).all() == []
-        # The API still serves unauthenticated auth routes.
-        assert client.get("/health").status_code == 200
+            assert db.get(BootstrapState, 1).token == token
+        assert second.get("/api/auth/claim-owner", params={"token": token}).json()["valid"] is True
 
 
-def test_development_env_creates_dev_admin() -> None:
-    app = create_app(Settings(env="development", database_url="sqlite://"))
+def test_claim_creates_the_owner_and_consumes_the_token(tmp_path) -> None:
+    url = f"sqlite:///{tmp_path}/kflow.db"
+    app = create_app(Settings(**{**BASE_SETTINGS, "database_url": url}))
     with TestClient(app) as client:
-        from kflow_api.config import DEV_BOOTSTRAP_EMAIL, DEV_BOOTSTRAP_PASSWORD
+        token = _claim_token(app)
+        response = claim_owner(client, token)
+        assert response.status_code == 200, response.text
+        assert response.json()["user"]["role"] == "Owner"
+        # The claim response is a live session.
+        assert client.get("/api/auth/me").json()["user"]["role"] == "Owner"
 
-        login = client.post(
-            "/api/auth/login",
-            json={"email": DEV_BOOTSTRAP_EMAIL, "password": DEV_BOOTSTRAP_PASSWORD},
-        )
-        assert login.status_code == 200
-        assert login.json()["user"]["role"] == "Admin"
+        # The token is gone: the same link can never claim again.
+        from kflow_db import BootstrapState
+
+        with app.state.session_factory() as db:
+            assert db.get(BootstrapState, 1) is None
+        assert client.get("/api/auth/claim-owner", params={"token": token}).json()["valid"] is False
+        again = claim_owner(client, token, email="second@example.com")
+        assert again.status_code == 410
+
+    # A restart against the claimed database never reprints a token.
+    app = create_app(Settings(**{**BASE_SETTINGS, "database_url": url}))
+    with TestClient(app):
+        from kflow_db import BootstrapState
+
+        with app.state.session_factory() as db:
+            assert db.get(BootstrapState, 1) is None
+
+
+def test_a_fresh_database_gets_a_fresh_token(tmp_path) -> None:
+    """Deleting the DB file (or pointing elsewhere) starts the whole flow over."""
+    first = f"sqlite:///{tmp_path}/one.db"
+    second = f"sqlite:///{tmp_path}/two.db"
+    app = create_app(Settings(**{**BASE_SETTINGS, "database_url": first}))
+    token_one = _claim_token(app)
+    app = create_app(Settings(**{**BASE_SETTINGS, "database_url": second}))
+    token_two = _claim_token(app)
+    assert token_one != token_two
+
+
+def test_create_app_with_empty_db_still_serves_public_routes() -> None:
+    app = create_app(Settings(**BASE_SETTINGS))
+    with TestClient(app) as client:
+        assert client.get("/health").status_code == 200
+        assert client.post("/api/auth/forgot-password", json={"email": "x@example.com"}).status_code == 200
+
+
+def test_fixed_bootstrap_token_is_honoured(tmp_path) -> None:
+    """Operators can pin the claim token (automated setups)."""
+    url = f"sqlite:///{tmp_path}/kflow.db"
+    app = create_app(Settings(**{**BASE_SETTINGS, "database_url": url, "bootstrap_token": "fixed-token-0123456789"}))
+    with TestClient(app) as client:
+        assert _claim_token(app) == "fixed-token-0123456789"
+        assert client.get("/api/auth/claim-owner", params={"token": "fixed-token-0123456789"}).json()["valid"] is True
 
 
 def test_sqlite_parent_directory_is_created(tmp_path) -> None:

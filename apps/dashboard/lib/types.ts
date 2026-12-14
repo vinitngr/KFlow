@@ -193,14 +193,56 @@ export interface Settings {
   welcome: boolean;
 }
 
-export interface MemberDraft {
-  name: string;
+/* ----- Real team wire types (from the FastAPI API) ----- */
+
+export type TeamRole = "Owner" | "Admin" | "Manager" | "Member";
+export type TeamStatus = "active" | "pending" | "disabled";
+
+export interface TeamMember {
+  id: string;
   email: string;
-  role: string;
-  skills: string[];
-  cap: number | string;
-  status: "active" | "inactive";
-  away: string;
+  name: string;
+  role: TeamRole;
+  hue: string | null;
+  status: TeamStatus;
+  /** Personal presence — the member's own escalation switch. */
+  available: boolean;
+  tags: string[];
+  capacity: number;
+  rating: number;
+  avgPickupSeconds: number | null;
+  handledTotal: number;
+  isActive: boolean;
+  invitedByName: string | null;
+  invitedAt: string | null;
+  lastLoginAt: string | null;
+  createdAt: string;
+}
+
+export interface TeamInviteInput {
+  email: string;
+  name: string;
+  role: TeamRole;
+  tags: string[];
+  capacity: number;
+}
+
+export interface TeamPatchInput {
+  role?: TeamRole;
+  status?: TeamStatus;
+  /** Self-service only: flip your own availability. */
+  available?: boolean;
+  tags?: string[];
+  capacity?: number;
+}
+
+/** Result of an invite or resend: the setup link exists either way; dev-only
+ * builds also echo it so admins can copy it directly. */
+export interface TeamInviteResult {
+  ok: boolean;
+  setupUrl: string | null;
+  emailSent: boolean;
+  emailDetail: string;
 }
 
 /* ----- Real admin-settings wire types (from the FastAPI API) ----- */
@@ -285,11 +327,7 @@ export type ModalState =
   | { k: "refund"; id: string }
   | { k: "demand"; id: string }
   | { k: "course"; id: string }
-  | { k: "member"; id: string }
   | { k: "group"; id: string }
   | null;
 
-export type FormState =
-  | { k: "course"; draft: CourseDraft }
-  | { k: "member"; id: string; draft: MemberDraft }
-  | null;
+export type FormState = { k: "course"; draft: CourseDraft } | null;

@@ -98,7 +98,7 @@ export function EmailTab({
           <input
             className={settingsInput}
             value={doc.email.fromAddress ?? ""}
-            placeholder="team@kipps.ai"
+            placeholder="you@yourdomain.com"
             disabled={!canEdit}
             onChange={(e) => update({ ...doc.email, fromAddress: e.target.value })}
           />

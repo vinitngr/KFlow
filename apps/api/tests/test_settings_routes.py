@@ -5,7 +5,7 @@ import re
 import pytest
 from fastapi.testclient import TestClient
 
-ADMIN_EMAIL = "admin@example.com"
+from tests.conftest import ADMIN_EMAIL, ADMIN_PASSWORD
 ADMIN_PASSWORD = "correct-horse-battery"
 
 MEMBER_EMAIL = "settings-member@example.com"
@@ -16,7 +16,7 @@ MEMBER_PASSWORD = "member-password-1"
 def member_client(admin_client: TestClient) -> TestClient:
     """A signed-in non-admin, created through the real invite flow."""
     invite = admin_client.post(
-        "/api/admin/users",
+        "/api/admin/team",
         json={"email": MEMBER_EMAIL, "name": "Member Person", "role": "Member"},
     )
     assert invite.status_code == 200, invite.text

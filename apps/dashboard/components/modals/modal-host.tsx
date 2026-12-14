@@ -6,7 +6,6 @@ import { ChatModal } from "./chat-modal";
 import { RefundModal } from "./refund-modal";
 import { DemandModal } from "./demand-modal";
 import { CourseModal } from "./course-modal";
-import { MemberModal } from "./member-modal";
 
 export function ModalHost() {
   const { modal, closeModal } = useKFlow();
@@ -36,7 +35,6 @@ export function ModalHost() {
         {modal.k === "refund" ? <RefundModal id={modal.id} /> : null}
         {modal.k === "demand" ? <DemandModal id={modal.id} /> : null}
         {modal.k === "course" ? <CourseModal id={modal.id} /> : null}
-        {modal.k === "member" ? <MemberModal id={modal.id} /> : null}
       </div>
     </div>
   );

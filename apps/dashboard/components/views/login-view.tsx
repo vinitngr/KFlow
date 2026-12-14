@@ -41,7 +41,7 @@ export function LoginView({ next }: { next: string }) {
           <input
             id="email"
             type="email"
-            autoComplete="email"
+            autoComplete="username"
             value={email}
             onChange={(e) => { setEmail(e.target.value); clearError(); }}
             placeholder="you@company.com"

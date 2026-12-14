@@ -34,7 +34,7 @@ export interface ToastItem {
   sub?: string;
 }
 
-type ModalKind = "chat" | "refund" | "demand" | "course" | "member";
+type ModalKind = "chat" | "refund" | "demand" | "course";
 
 interface KFlowContext {
   data: Data;
@@ -92,11 +92,7 @@ interface KFlowContext {
   saveCourse: () => void;
 
   toggleMember: (id: string) => void;
-  editMember: (id: string) => void;
-  saveMember: () => void;
-  removeMember: (id: string) => void;
   fset: (k: string, v: unknown) => void;
-  ftoggle: (v: string) => void;
 
   setSla: (tag: string, val: number) => void;
   addRule: (tag: string, sla: number) => void;
@@ -829,93 +825,11 @@ export function KFlowProvider({ children }: { children: ReactNode }) {
     }
   };
 
-  const editMember = (id: string) => {
-    const d = dataRef.current;
-    const m = d.team.find((x) => x.id === id);
-    const draft = m
-      ? { name: m.name, email: m.email, role: m.role, skills: [...m.skills], cap: m.cap, status: m.status, away: m.away }
-      : { name: "", email: "", role: "Support", skills: [], cap: 6, status: "active" as const, away: "" };
-    setConfirm(false);
-    setForm({ k: "member", id, draft });
-    setModal({ k: "member", id });
-  };
-
-  const saveMember = () => {
-    if (!form || form.k !== "member") return;
-    const d = form.draft;
-    if (!d.name.trim() || !/^\S+@\S+\.\S+$/.test(d.email)) {
-      toast("Add a name and a valid email.", "Escalations are sent there.");
-      return;
-    }
-    if (!d.skills.length) {
-      toast("Pick at least one skill.", "Routing needs it to know what to send.");
-      return;
-    }
-    const current = dataRef.current;
-    if (form.id === "new") {
-      const hues = ["#0C66E4", "#6E5DC6", "#1F845A", "#B65C02", "#C9372C", "#42526E"];
-      const member: Member = {
-        id: `M${current.team.length + 1 + Math.floor(Math.random() * 90)}`,
-        name: d.name.trim(),
-        email: d.email.trim(),
-        role: d.role,
-        skills: d.skills,
-        status: d.status,
-        away: d.status === "active" ? "" : d.away,
-        cap: Number(d.cap) || 5,
-        rating: 0,
-        resp: "n/a",
-        done: 0,
-        hue: hues[current.team.length % hues.length],
-      };
-      commit({ ...current, team: [...current.team, member] });
-      toast(`${member.name} added`, "Invite email sent. They are in the routing pool now.");
-    } else {
-      const member = current.team.find((x) => x.id === form.id);
-      if (!member) return;
-      commit({
-        ...current,
-        team: replace(current.team, {
-          ...member,
-          name: d.name.trim(),
-          email: d.email.trim(),
-          role: d.role,
-          skills: d.skills,
-          cap: Number(d.cap) || 5,
-          status: d.status,
-          away: d.status === "active" ? "" : d.away,
-        }),
-      });
-      toast(`Saved ${d.name.trim()}`);
-    }
-    setForm(null);
-    closeModal();
-  };
-
-  const removeMember = (id: string) => {
-    const d = dataRef.current;
-    const m = d.team.find((x) => x.id === id);
-    commit({ ...d, team: d.team.filter((x) => x.id !== id) });
-    toast(`${m?.name ?? "Member"} removed`);
-    setForm(null);
-    closeModal();
-  };
-
   const fset = (k: string, v: unknown) => {
     setForm((prev) => {
       if (!prev) return prev;
       if (prev.k === "course") return { ...prev, draft: { ...prev.draft, [k]: v } } as FormState;
       return { ...prev, draft: { ...prev.draft, [k]: v } } as FormState;
-    });
-  };
-
-  const ftoggle = (v: string) => {
-    setForm((prev) => {
-      if (!prev || prev.k !== "member") return prev;
-      const skills = prev.draft.skills.includes(v)
-        ? prev.draft.skills.filter((x) => x !== v)
-        : [...prev.draft.skills, v];
-      return { ...prev, draft: { ...prev.draft, skills } };
     });
   };
 
@@ -1160,11 +1074,7 @@ export function KFlowProvider({ children }: { children: ReactNode }) {
     openNewCourse,
     saveCourse,
     toggleMember,
-    editMember,
-    saveMember,
-    removeMember,
     fset,
-    ftoggle,
     setSla,
     addRule,
     removeRule,

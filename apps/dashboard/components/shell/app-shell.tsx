@@ -25,6 +25,9 @@ export function Sidebar() {
   };
 
   const self = data.team.find((m) => m.name === me);
+  // Real presence comes from the session; the mock row is only a fallback for
+  // views that still run on demo data.
+  const available = user?.available ?? self?.status === "active";
   const live = [
     ...data.chats
       .filter((c) => c.status === "ACTIVE")
@@ -118,12 +121,6 @@ export function Sidebar() {
       </div>
 
       <div className="flex-none border-t border-white/10 px-3.5 pt-3.5 pb-3">
-        {self && self.status !== "active" ? (
-          <div className="mb-2 flex items-center gap-2 rounded-lg bg-amber/15 px-2.5 py-1.5 text-[11px] font-medium text-amber">
-            <span className="h-1.5 w-1.5 flex-none rounded-full bg-amber" />
-            You’re skipped by escalation right now
-          </div>
-        ) : null}
         <div className="flex w-full items-center gap-2.5 rounded-[10px] p-2 text-left">
           <span className="relative">
             <span
@@ -135,7 +132,7 @@ export function Sidebar() {
             <span
               className={cn(
                 "absolute -right-0.5 -bottom-0.5 h-2.5 w-2.5 rounded-full border-2 border-nav",
-                self && self.status === "active" ? "bg-live" : "bg-amber"
+                available ? "bg-live" : "bg-amber"
               )}
             />
           </span>
@@ -146,10 +143,10 @@ export function Sidebar() {
           <span
             className={cn(
               "ml-auto flex-none rounded-full px-1.5 py-px text-[9.5px] font-semibold tracking-wide uppercase",
-              self && self.status === "active" ? "bg-live/15 text-live" : "bg-amber/15 text-amber"
+              available ? "bg-live/15 text-live" : "bg-amber/15 text-amber"
             )}
           >
-            {self && self.status === "active" ? "Active" : "Inactive"}
+            {available ? "Active" : "Inactive"}
           </span>
         </div>
       </div>
@@ -172,21 +169,51 @@ export function ToastHost() {
 }
 
 function SelfStatus() {
-  const { data, me, toggleMember } = useKFlow();
-  const self = data.team.find((m) => m.name === me);
-  if (!self) return null;
-  const active = self.status === "active";
+  const { user, refresh } = useAuth();
+  const { toast } = useKFlow();
+  const [busy, setBusy] = useState(false);
+
+  if (!user) return null;
+  const available = user.available ?? true;
+  const userId = user.id;
+
+  async function toggle() {
+    if (busy) return;
+    setBusy(true);
+    try {
+      const response = await fetch(`/api/admin/team/${userId}`, {
+        method: "PATCH",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ available: !available }),
+      });
+      if (!response.ok) {
+        toast("Could not change your availability", "Try again in a moment.");
+        return;
+      }
+      await refresh(); // /me now carries the new presence
+      toast(
+        available ? "You're inactive" : "You're active",
+        available ? "Escalations will skip you until you switch back." : "Back in the routing pool"
+      );
+    } catch {
+      toast("Could not reach the KFlow API.", undefined);
+    } finally {
+      setBusy(false);
+    }
+  }
+
   return (
     <button
-      onClick={() => toggleMember(self.id)}
-      title={active ? "You're in the routing pool — click to go inactive" : "You're skipped by escalation — click to go active"}
+      onClick={() => void toggle()}
+      disabled={busy}
+      title={available ? "You're in the routing pool — click to go inactive" : "You're skipped by escalation — click to go active"}
       className={cn(
         "flex h-7 items-center gap-1.5 rounded-full border px-2.5 text-[11.5px] font-medium shadow-sm transition-colors",
-        active ? "border-line bg-card text-ink-2 hover:border-line-2" : "border-warn/40 bg-warn-bg text-warn"
+        available ? "border-line bg-card text-ink-2 hover:border-line-2" : "border-warn/40 bg-warn-bg text-warn"
       )}
     >
-      <span className={cn("h-1.5 w-1.5 rounded-full", active ? "bg-success" : "bg-amber")} />
-      {active ? "Active" : "Inactive"}
+      <span className={cn("h-1.5 w-1.5 rounded-full", available ? "bg-success" : "bg-amber")} />
+      {available ? "Active" : "Inactive"}
     </button>
   );
 }

@@ -11,13 +11,6 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 REPO_ROOT = Path(__file__).resolve().parents[4]
 ENV_FILE = REPO_ROOT / ".env"
 
-# Development-only fallback credentials. They let the first `just api` boot
-# create an admin with zero configuration. Never used in production: set
-# KFLOW_BOOTSTRAP_EMAIL / KFLOW_BOOTSTRAP_PASSWORD there instead. Rotate or
-# remove these before the first real deployment.
-DEV_BOOTSTRAP_EMAIL = "admin@kflow.dev"
-DEV_BOOTSTRAP_PASSWORD = "kflow-dev-2026"
-
 
 class Settings(BaseSettings):
     """Server-only configuration. Never expose these values to the dashboard."""
@@ -39,7 +32,7 @@ class Settings(BaseSettings):
 
     # Workspace seeds. The DB row is the source of truth after first boot;
     # these only fill the row the very first time.
-    workspace_name: str = "Kipps.ai"
+    workspace_name: str = "Kflow"
     # Empty by default: never invent a recipient domain. Set a real inbox in
     # Settings → General (or KFLOW_SUPPORT_EMAIL) before anything falls back to it.
     support_email: str = ""
@@ -66,11 +59,10 @@ class Settings(BaseSettings):
     kipps_inbox_url: str = "https://app.kipps.ai/inbox"
     api_public_url: str = "http://localhost:8000"
 
-    # Optional first-run account. Leave blank in committed env files.
-    bootstrap_email: str = ""
-    bootstrap_password: str = ""
-    bootstrap_name: str = "Admin"
-    bootstrap_role: str = "Admin"
+    # Optional: a fixed first-run claim token (Rancher-style bootstrap).
+    # Leave empty and the server generates a random one when the workspace
+    # has no Owner yet. The URL is printed to the API log on boot.
+    bootstrap_token: str = ""
 
     @property
     def is_production(self) -> bool:
@@ -87,21 +79,20 @@ class Settings(BaseSettings):
         return "json" if self.is_production else "dev"
 
     @property
-    def resolved_bootstrap_email(self) -> str:
-        """Email of the first-run admin; falls back to dev constants in development only."""
-        if self.bootstrap_email:
-            return self.bootstrap_email
-        return DEV_BOOTSTRAP_EMAIL if self.is_development else ""
+    def resolved_database_url(self) -> str:
+        """Anchor relative SQLite paths at the repo root, like ENV_FILE.
 
-    @property
-    def resolved_bootstrap_password(self) -> str:
-        if self.bootstrap_password:
-            return self.bootstrap_password
-        return DEV_BOOTSTRAP_PASSWORD if self.is_development else ""
-
-    @property
-    def uses_dev_bootstrap(self) -> bool:
-        return not self.bootstrap_email and self.is_development
+        `just api` cds into apps/api, so a bare `./data/kflow.db` would land
+        somewhere else depending on where the server was launched. Root-anchored
+        keeps one database per checkout no matter the CWD. Absolute paths,
+        `sqlite://` (memory) and non-SQLite URLs pass through untouched.
+        """
+        url = self.database_url
+        if url.startswith("sqlite:///"):
+            path = url.removeprefix("sqlite:///")
+            if path and not path.startswith("/"):
+                return f"sqlite:///{REPO_ROOT / path}"
+        return url
 
     @property
     def secure_cookie(self) -> bool:

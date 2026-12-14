@@ -9,6 +9,7 @@ import { apiErrorMessage } from "@/lib/api-error";
 import { Avatar, Button, Pill } from "@/components/ui/primitives";
 import { Field, SettingRow, SettingsBody, SettingsCard, SettingsHead, settingsInput } from "@/components/ui/settings";
 import { cn } from "@/lib/cn";
+import { canManageTeam } from "@/lib/roles";
 
 const fmtDate = (iso: string | null | undefined) =>
   iso
@@ -134,7 +135,7 @@ export function AccountTab() {
           <div className="min-w-0">
             <div className="flex items-center gap-2">
               <b className="truncate text-[14px] font-semibold text-ink">{user.name}</b>
-              <Pill tone={user.role.toLowerCase() === "admin" ? "brand" : "neutral"}>{user.role}</Pill>
+              <Pill tone={canManageTeam(user.role) ? "brand" : "neutral"}>{user.role}</Pill>
               <Pill tone={user.isActive === false ? "warn" : "success"}>{user.isActive === false ? "Inactive" : "Active"}</Pill>
             </div>
             <small className="block truncate text-[12px] text-mute">{user.email}</small>

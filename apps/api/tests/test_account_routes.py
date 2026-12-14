@@ -5,6 +5,8 @@ import re
 import pytest
 from fastapi.testclient import TestClient
 
+from tests.conftest import ADMIN_EMAIL, ADMIN_PASSWORD
+
 MEMBER_EMAIL = "account-member@example.com"
 MEMBER_PASSWORD = "member-password-1"
 
@@ -12,7 +14,7 @@ MEMBER_PASSWORD = "member-password-1"
 @pytest.fixture()
 def member_client(admin_client: TestClient) -> TestClient:
     invite = admin_client.post(
-        "/api/admin/users",
+        "/api/admin/team",
         json={"email": MEMBER_EMAIL, "name": "Member Person", "role": "Member"},
     )
     assert invite.status_code == 200, invite.text
@@ -82,7 +84,7 @@ def test_revoke_one_session(client: TestClient, member_client: TestClient) -> No
 def test_cannot_revoke_someone_elses_session(client: TestClient, member_client: TestClient) -> None:
     # Sign in as the admin to discover one of THEIR session ids…
     admin_login = client.post(
-        "/api/auth/login", json={"email": "admin@example.com", "password": "correct-horse-battery"}
+        "/api/auth/login", json={"email": ADMIN_EMAIL, "password": ADMIN_PASSWORD}
     )
     assert admin_login.status_code == 200
     admin_sessions = client.get("/api/auth/sessions").json()["sessions"]
@@ -96,7 +98,7 @@ def test_cannot_revoke_someone_elses_session(client: TestClient, member_client: 
     assert response.status_code == 404
 
     # The admin's session is untouched: signing in as admin still works.
-    client.post("/api/auth/login", json={"email": "admin@example.com", "password": "correct-horse-battery"})
+    client.post("/api/auth/login", json={"email": ADMIN_EMAIL, "password": ADMIN_PASSWORD})
     still_there = client.get("/api/auth/sessions").json()["sessions"]
     assert admin_session_id in {s["id"] for s in still_there}
 
@@ -105,7 +107,7 @@ def test_revoke_others_keeps_the_current_session(admin_client: TestClient) -> No
     # A second login creates a second session; revoke-others keeps only this one.
     admin_client.post(
         "/api/auth/login",
-        json={"email": "admin@example.com", "password": "correct-horse-battery"},
+        json={"email": ADMIN_EMAIL, "password": ADMIN_PASSWORD},
     )
     response = admin_client.post("/api/auth/sessions/revoke-others")
     assert response.status_code == 200

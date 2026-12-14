@@ -44,7 +44,7 @@ export function Avatar({ name, hue, size = "md", className }: { name: string; hu
   );
 }
 
-type Variant = "default" | "pri" | "grn" | "ghost";
+type Variant = "default" | "pri" | "grn" | "ghost" | "danger";
 type Size = "md" | "sm";
 
 const variants: Record<Variant, string> = {
@@ -52,6 +52,7 @@ const variants: Record<Variant, string> = {
   pri: "bg-brand text-page hover:bg-brand-dark",
   grn: "bg-success text-page hover:bg-success-strong",
   ghost: "bg-transparent text-danger hover:bg-danger-bg",
+  danger: "bg-danger text-page hover:opacity-90",
 };
 
 const sizes: Record<Size, string> = {

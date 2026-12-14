@@ -60,8 +60,9 @@ python3 -m venv .venv
 
 Open <http://localhost:3000>. The dashboard proxies `/api/*` to the FastAPI
 service on port 8000 (`KFLOW_API_URL`) and locks pages behind the session
-cookie. First boot auto-creates the dev admin: `admin@kflow.dev` /
-`kflow-dev-2026` (override with `KFLOW_BOOTSTRAP_*`; see `docs/development.md`).
+cookie. First boot on a fresh database prints a one-time setup URL to the API
+log — open it, pick your email + password, and that account becomes the
+workspace Owner (Rancher-style; see `docs/development.md`).
 
 The Kipps integration endpoints are still designed-first; see
 `docs/kipps/tools-api.md`.

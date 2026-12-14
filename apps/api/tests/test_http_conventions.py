@@ -37,8 +37,7 @@ def test_unhandled_exception_returns_internal_error_envelope() -> None:
     settings = Settings(
         env="test",
         database_url="sqlite://",
-        bootstrap_email="",
-        bootstrap_password="",
+        bootstrap_token="",
     )
     app = create_app(settings)
 

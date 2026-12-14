@@ -4,6 +4,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useAuth } from "@/hooks/use-auth";
 import { useSettings, type SettingsSection } from "@/hooks/use-settings";
 import { useKFlow } from "@/hooks/use-kflow";
+import { canManageTeam } from "@/lib/roles";
 import { Icon } from "@/components/ui/icons";
 import { Button } from "@/components/ui/primitives";
 import { cn } from "@/lib/cn";
@@ -80,7 +81,8 @@ export function SettingsView() {
   const param = searchParams.get("tab");
   // "Soon" tabs have no page yet — they resolve to General.
   const active = (TABS.find((t) => t.id === param && !t.soon)?.id ?? "general") as TabId;
-  const canEdit = user?.role?.toLowerCase() === "admin";
+  // Owner and admin may edit; manager and member are read-only (same rule the API enforces).
+  const canEdit = canManageTeam(user?.role ?? "");
   const section = SAVEABLE[active];
 
   const setTab = (id: TabId) => router.replace(`/admin/settings?tab=${id}`, { scroll: false });

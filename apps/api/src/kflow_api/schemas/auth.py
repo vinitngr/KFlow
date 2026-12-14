@@ -28,6 +28,17 @@ class UpdateProfileRequest(BaseModel):
     name: str = Field(min_length=1, max_length=120)
 
 
+class ClaimOwnerRequest(BaseModel):
+    token: str = Field(min_length=16, max_length=256)
+    email: EmailStr
+    name: str = Field(min_length=1, max_length=120)
+    password: str = Field(min_length=8, max_length=128)
+
+
+class ClaimOwnerStatusResponse(BaseModel):
+    valid: bool
+
+
 class UserOut(BaseModel):
     id: str
     email: EmailStr
@@ -36,6 +47,7 @@ class UserOut(BaseModel):
     hue: str | None = None
     # Populated on /api/auth/me; login keeps the minimal shape.
     isActive: bool | None = None
+    available: bool | None = None
     createdAt: datetime | None = None
     updatedAt: datetime | None = None
     lastLoginAt: datetime | None = None
