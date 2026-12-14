@@ -1,0 +1,104 @@
+# Kipps discovery log
+
+The single place to record what we learn about Kipps' API. Update this **before**
+changing the client or any contract doc.
+
+## Rules
+
+1. A fact is `verified` only when it comes from Kipps documentation, a Kipps
+   engineer, or a real sandbox response we captured.
+2. Anything else is `TBD` or `assumed`. Never silently promote an assumption.
+3. Every verified entry needs: date, source, and the doc that was updated.
+4. Do not paste real tokens, phone numbers, or customer data. Redact.
+5. When a fact changes, mark the old row `deprecated` and add a new one.
+
+## Status legend
+
+| Status | Meaning |
+| --- | --- |
+| `verified` | Confirmed by Kipps or a real sandbox response |
+| `assumed` | Our working assumption; not confirmed |
+| `TBD` | Unknown; do not implement |
+| `deprecated` | Was true, no longer |
+
+## What we know (from the user)
+
+These are the only confirmed facts about the integration:
+
+| # | Fact | Source | Date |
+| --- | --- | --- | --- |
+| 1 | Kipps owns WhatsApp + conversational AI | user | 2026-12-14 |
+| 2 | Kipps has its own API | user | 2026-12-14 |
+| 3 | Kipps calls our tools as an intermediate AI layer | user | 2026-12-14 |
+| 4 | We expose our own endpoint; Kipps passes a credential in a header | user | 2026-12-14 |
+| 5 | We have a Kipps API token to call Kipps | user | 2026-12-14 |
+| 6 | Single organisation, no multi-tenancy | user | 2026-12-14 |
+
+Everything below is **not** confirmed unless a row says `verified`.
+
+## Open questions / TBD
+
+| # | Area | Question | Status |
+| --- | --- | --- | --- |
+| 1 | Base URL | Sandbox and production origins | TBD |
+| 2 | Versioning | Path/header/date versioning | TBD |
+| 3 | Auth | Token header, scopes, expiry, rotation | TBD |
+| 4 | Workspace | How workspace is identified | TBD |
+| 5 | Sender | How phone number id is identified | TBD |
+| 6 | Send text | Method, path, body, response | TBD |
+| 7 | Send template | Name/language/variables/components | TBD |
+| 8 | Send media | Link vs upload, kinds, limits | TBD |
+| 9 | Idempotency | Header/field and retention | TBD |
+| 10 | Errors | Envelope, codes, retryable set | TBD |
+| 11 | Rate limits | Limits, headers, backoff | TBD |
+| 12 | Conversations | List/get/mark-read | TBD |
+| 13 | Voice | Place call + lifecycle | TBD |
+| 14 | Events | Names, payloads, signature, retries | TBD |
+| 15 | Templates | Who creates/approves | TBD |
+| 16 | Delivery status | Values and source | TBD |
+
+## Verified endpoints
+
+| Date | Area | Method + path | What we learned | Source | Doc updated |
+| --- | --- | --- | --- | --- | --- |
+| — | — | — | No verified Kipps endpoint yet | — | — |
+
+## Verified payload fields
+
+| Date | Endpoint/event | Field | Meaning | Source | Doc updated |
+| --- | --- | --- | --- | --- | --- |
+| — | — | — | — | — | — |
+
+## Assumptions currently in docs
+
+These are clearly marked as assumptions in the docs. Remove each row when the
+fact becomes verified or the assumption is dropped.
+
+| Assumption | Where | Status |
+| --- | --- | --- |
+| Tool auth can use `x-kipps-tool-key` or HMAC | `authentication.md` | ours (proposed to Kipps) |
+| Event id can be `x-kipps-event-id` | `events-api.md` | ours (proposed) |
+| One workspace per deployment | `README.md` | confirmed by user (single org) |
+| Kipps can call our HTTP endpoint | `tools-api.md` | confirmed by user |
+| Kipps will send events | `events-api.md` | TBD |
+
+## Template for a new discovery
+
+```md
+| 2026-12-14 | Send text | `POST /...` | Request field `...` is required; response returns `...` | Kipps docs vX / sandbox call | `client-api.md`, `sending-messages.md` |
+```
+
+## Template for a new question
+
+```md
+| 17 | Send text | Does the API accept a client message id? | TBD |
+```
+
+## Next actions
+
+- [ ] Ask Kipps for the full API reference (base URLs, auth, send, errors).
+- [ ] Ask for sandbox credentials and a test workspace.
+- [ ] Ask for event/webhook docs and a sample delivery.
+- [ ] Ask for template management and approval flow.
+- [ ] Capture one real sandbox send response (redacted) and mark it verified.
+- [ ] Update `client-api.md` only after the above.

@@ -1,0 +1,180 @@
+# Sending messages (our flow)
+
+> **Kipps' send API is TBD.**
+>
+> This file defines **our** send flow and **our** internal endpoint. It does not
+> invent Kipps' request or response JSON. The adapter that turns our request into
+> a Kipps call will be written only after Kipps provides the real contract.
+
+## Who sends
+
+KFlow never talks to WhatsApp directly. KFlow asks Kipps to send. All sends are
+server-side and use the Kipps API token.
+
+## Our flow
+
+```
+Admin UI / tool / broadcast
+        │
+        ▼
+POST /api/kipps/messages          (our endpoint)
+        │
+        ▼
+validate + auth + idempotency
+        │
+        ▼
+KippsClient.sendText / sendTemplate
+        │
+        ▼
+Kipps API                          (TBD: method, path, body)
+        │
+        ▼
+WhatsApp
+```
+
+The Kipps adapter lives in `packages/kipps-client/` and is called by the FastAPI
+API. No dashboard component and no route may call Kipps directly.
+
+## Text or template?
+
+This is our product decision, not a claim about Kipps' API.
+
+| Situation | Use |
+| --- | --- |
+| Reply inside an active conversation | text |
+| Business-initiated message / broadcast | template |
+| Status update outside an active thread | template |
+| One-off answer right after the learner messages | text |
+| Invoice/certificate/syllabus file | media (via Kipps, TBD) |
+| Urgent, learner prefers a call | voice call (TBD), then text fallback |
+
+WhatsApp generally requires an approved template for business-initiated
+messages. Confirm how Kipps enforces this before relying on it.
+
+## Our internal endpoint
+
+`POST /api/kipps/messages`
+
+This is **our** API. It is used by the admin panel, broadcasts, and tools. It is
+not Kipps' API.
+
+### Auth
+
+Server-side credential (`KIPPS_TOOL_KEY` / HMAC). See
+[`authentication.md`](./authentication.md).
+
+### Request — text
+
+```json
+{
+  "to": "+919812345678",
+  "kind": "text",
+  "text": "Hi Rohan, your refund is approved and processing.",
+  "conversationId": "CH-2101",
+  "idempotencyKey": "chat:CH-2101:msg_01"
+}
+```
+
+### Request — template
+
+```json
+{
+  "to": "+919812345678",
+  "kind": "template",
+  "template": {
+    "name": "refund_status_update",
+    "language": "en",
+    "variables": ["Rohan", "RFD-1042", "₹6,499"]
+  },
+  "conversationId": "CH-2101",
+  "idempotencyKey": "refund:RFD-1042:processing"
+}
+```
+
+| Field | Required | Notes |
+| --- | --- | --- |
+| `to` | yes | WhatsApp number |
+| `kind` | yes | `text` or `template` |
+| `text` | for text | Message body |
+| `template.name` | for template | Approved template name |
+| `template.language` | for template | Template language code |
+| `template.variables` | no | Positional body variables |
+| `conversationId` | no | Link the message to a KFlow chat |
+| `idempotencyKey` | strongly recommended | Prevent duplicate sends |
+
+### Success response (our envelope)
+
+```json
+{
+  "ok": true,
+  "requestId": "req_...",
+  "message": {
+    "accepted": true,
+    "reference": "provider-reference-if-any",
+    "conversationId": "CH-2101"
+  }
+}
+```
+
+`accepted` means KFlow successfully handed the request to Kipps. It does **not**
+mean delivered. Delivery status comes from Kipps events (shape TBD).
+
+### Error response (our envelope)
+
+```json
+{
+  "ok": false,
+  "error": {
+    "code": "CONFIG_ERROR",
+    "message": "Kipps API token is missing. Set KIPPS_API_TOKEN.",
+    "requestId": "req_..."
+  }
+}
+```
+
+## What we need from Kipps to send
+
+Record the answers in [`discovery-log.md`](./discovery-log.md).
+
+1. Send endpoint: method and full path.
+2. Text message body and response.
+3. Template message body: template name, language, variable/component mapping.
+4. Whether templates are managed in Kipps, Meta, or both.
+5. How the workspace and sender phone number are identified.
+6. Required/optional headers.
+7. Response fields we can store (provider message id, status, conversation id).
+8. Error envelope and codes.
+9. Idempotency support and header name.
+10. Rate limits and retry guidance.
+11. Media send contract (link vs upload).
+12. Delivery status events.
+
+## Until Kipps confirms
+
+- Do not write an adapter with guessed paths or payloads.
+- The endpoint can exist behind a feature flag and return
+  `CONFIG_ERROR` / "not configured" for outbound calls.
+- Tests use a fake transport, not invented Kipps JSON.
+- UI copy should say "Kipps integration pending" rather than pretending a send
+  succeeded.
+
+## Idempotency (our requirement)
+
+Suggested keys:
+
+| Action | Key |
+| --- | --- |
+| Refund status update | `refund:<refundId>:<status>` |
+| Broadcast | `broadcast:<groupId>:<timestamp>` |
+| Admin reply | `chat:<chatId>:<clientMessageId>` |
+| Voice fallback | `call:<callId>:fallback` |
+
+Whether Kipps dedupes on the key is TBD. If it does not, KFlow must keep its own
+sent log.
+
+## Safety
+
+- Do not include full card numbers, tokens, or secrets in messages.
+- Use first names and the minimum necessary order/refund detail.
+- Respect opt-outs and WhatsApp policy.
+- Never expose the Kipps token or raw upstream errors to the learner.

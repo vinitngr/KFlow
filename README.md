@@ -1,36 +1,108 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# KFlow
 
-## Getting Started
+KFlow is the internal operations layer for a WhatsApp-first edtech business.
+It sits behind **Kipps.ai**, which owns the WhatsApp conversation and the
+conversational AI.
 
-First, run the development server:
+- **Kipps.ai** receives learner messages, replies, understands intent, and
+  calls KFlow when it needs a real business action.
+- **KFlow** owns courses, orders, refunds, unmet-course demand, team routing,
+  escalation, broadcasts, and the admin panel.
+- **Single organisation.** No multi-tenancy, no tenant ids. One deployment,
+  one team workspace.
+
+## What is in the app today
+
+The Next.js UI is a working demo backed by client-side mock data:
+
+- Overview dashboard
+- Conversations inbox with escalation, locks, replies, and voice calls
+- Refund review board with a checklist and customer messaging
+- Demand signals and waitlists
+- Courses, learner progress, files/RAG knowledge
+- Broadcasts to audience groups
+- Team, activity log, escalation rules, settings
+
+The server integration is planned and documented first:
+
+- FastAPI service for the tool API and admin API (`apps/api`)
+- Kipps REST client (`packages/kipps-client`, Kipps' API **TBD**)
+- Webhook/event ingestion
+- Persistent store and tests
+
+See `docs/README.md` for the full map.
+
+## Stack
+
+- **Dashboard:** Next.js 16 (App Router), React 19, TypeScript (strict),
+  Tailwind CSS 4. UI only — no business logic or Kipps calls.
+- **API:** FastAPI (Python). Owns the tool API, admin API, jobs, and the Kipps
+  integration. Scaffold not built yet.
+- **Shared packages:** pure rules (`packages/core`), Kipps wrapper
+  (`packages/kipps-client`), persistence (`packages/db`), shared contracts
+  (`packages/shared`).
+- **Package manager (dashboard):** Bun (`bun@1.2.10`).
+
+## Quick start
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+cd apps/dashboard
+bun install
+bun run dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Open <http://localhost:3000>.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+No Kipps credentials are required to browse the demo UI. The integration
+endpoints will need the environment variables in `.env.example`.
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+The FastAPI app in `apps/api` is not scaffolded yet; see `docs/architecture.md`
+for the planned shape.
 
-## Learn More
+## Project structure
 
-To learn more about Next.js, take a look at the following resources:
+```
+kflow/
+├─ apps/
+│  ├─ dashboard/      Next.js dashboard (UI only)
+│  └─ api/            FastAPI: routes/tools, routes/admin, jobs, plugins
+├─ packages/
+│  ├─ kipps-client/   typed wrapper around Kipps' API
+│  ├─ core/           pure business rules (policy, routing, state machines)
+│  ├─ db/             persistence schema, migrations, seed
+│  └─ shared/         shared wire schemas/types
+├─ docs/              architecture, diagrams, contracts, setup
+├─ kipps-config/      system prompt, function JSON, templates, KB docs
+├─ scripts/           first-hour API test, demo reset, demo clock
+├─ .env.example
+└─ README.md
+```
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+Empty/new folders carry a `.gitkeep` until they are built out. The target
+structure and dependency rules are in `docs/architecture.md`.
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+## Documentation
 
-## Deploy on Vercel
+- `docs/architecture.md` — layers, data flow, target folders
+- `docs/diagrams/` — diagrams (empty for now)
+- `docs/tool-contracts.md` — index of tool contracts
+- `docs/kipps-setup.md` — how to configure the Kipps side
+- `docs/development.md` — setup, conventions, how to add tools
+- `docs/domain/edtech.md` — the edtech domain model and policies
+- `docs/refactor-plan.md` — safe migration/decoupling order
+- `docs/kipps/README.md` — Kipps integration overview
+- `docs/kipps/tools-api.md` — the API Kipps calls on us
+- `docs/kipps/sending-messages.md` — our send flow; Kipps request shape TBD
+- `docs/kipps/client-api.md` — outbound Kipps integration; TBD until they
+  provide the real API
+- `docs/kipps/events-api.md` — our event receiver; Kipps payloads TBD
+- `docs/kipps/discovery-log.md` — verified vs assumed Kipps behaviour
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+## Status
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+Demo UI: working. Server integration: documented, not implemented yet.
+
+**Do not invent Kipps' API.** We know Kipps has an API and we hold a token, but
+their endpoint paths, payloads, and responses are not documented yet. Our
+inbound tool/event contracts are ours and are specified; everything outbound
+stays `TBD` in the discovery log until Kipps confirms it.

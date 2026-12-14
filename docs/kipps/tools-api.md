@@ -1,0 +1,526 @@
+# KFlow tool API (Kipps → KFlow)
+
+This is **our** API. Kipps calls it when the AI needs a business action.
+
+> Status: **contract planned, not implemented yet.** Treat the shapes below as
+> the agreed design to implement and test. Update this file before changing a
+> tool.
+>
+> Only **our inbound contract** is specified here. Tools that need to call
+> Kipps on the way out (`send_whatsapp_message`) cannot be implemented until
+> Kipps' outbound API is confirmed; see
+> [`discovery-log.md`](./discovery-log.md).
+
+## Endpoints
+
+| Method | Path | Purpose |
+| --- | --- | --- |
+| `GET` | `/api/kipps/tools` | Tool manifest (names, descriptions, input schemas) |
+| `POST` | `/api/kipps/tools` | Execute one tool |
+
+The paths are the public contract. They are served by the FastAPI app in
+`apps/api`; each tool gets a file under `apps/api/routes/tools/`, and pure rules
+live in `packages/core/`. The Next.js dashboard does not serve these routes.
+
+Auth: every request needs `x-kipps-tool-key`, a bearer key, or an HMAC
+signature. See [`authentication.md`](./authentication.md).
+
+## Execute request
+
+Preferred envelope:
+
+```json
+{
+  "tool": "lookup_order",
+  "callId": "call_01J...",
+  "arguments": {
+    "orderId": "#ORD-8821"
+  }
+}
+```
+
+Compatibility aliases:
+
+- `name` is accepted instead of `tool`.
+- `arguments` may be a JSON string instead of an object.
+- `callId` is optional but recommended for tracing.
+
+| Field | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `tool` | string | yes | One of the manifest names |
+| `callId` | string | no | Echoed back for correlation |
+| `arguments` | object \| JSON string | no | Defaults to `{}` |
+
+Reject unknown top-level fields? No — accept and ignore them so Kipps can add
+metadata, but validate `arguments` against the tool schema.
+
+## Success response
+
+```json
+{
+  "ok": true,
+  "tool": "lookup_order",
+  "callId": "call_01J...",
+  "requestId": "req_...",
+  "durationMs": 18,
+  "result": {
+    "summary": "Order #ORD-8821 belongs to Rohan Kulkarni for Go for Backend.",
+    "data": {
+      "order": { "id": "#ORD-8821" },
+      "refund": null
+    }
+  }
+}
+```
+
+- `result.summary` is safe to show to the AI / learner.
+- `result.data` is structured business data.
+- `requestId` is also returned in the `x-request-id` header.
+
+## Error response
+
+```json
+{
+  "ok": false,
+  "error": {
+    "code": "VALIDATION_ERROR",
+    "message": "Tool input did not match the schema",
+    "requestId": "req_...",
+    "details": [
+      { "path": "input.orderId", "message": "is required" }
+    ]
+  }
+}
+```
+
+| HTTP | Code | When |
+| --- | --- | --- |
+| 400 | `BAD_REQUEST` | Malformed JSON or envelope |
+| 401 | `UNAUTHORIZED` | Bad/missing credentials |
+| 404 | `NOT_FOUND` | Tool name or business record not found |
+| 409 | `CONFLICT` | Duplicate active refund, duplicate side effect |
+| 422 | `VALIDATION_ERROR` | Input failed the schema |
+| 429 | `RATE_LIMITED` | Too many calls (planned) |
+| 502 | `UPSTREAM_ERROR` | Kipps API call failed from a tool |
+| 503 | `CONFIG_ERROR` | Required server config missing |
+| 504 | `UPSTREAM_TIMEOUT` | Kipps API timeout |
+
+## Manifest
+
+`GET /api/kipps/tools` returns the same schema objects used for validation:
+
+```json
+{
+  "ok": true,
+  "version": "1",
+  "tools": [
+    {
+      "name": "lookup_order",
+      "description": "Find an order by id, email, or phone and include refund state.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "orderId": { "type": "string", "description": "Order id, e.g. #ORD-8821" },
+          "email": { "type": "string" },
+          "phone": { "type": "string" }
+        }
+      }
+    }
+  ]
+}
+```
+
+Use this endpoint to register tools in Kipps instead of copying schemas by
+hand. Do not include secrets or internal policy constants in descriptions.
+
+## Tool catalog
+
+| Tool | Purpose | Mutates |
+| --- | --- | --- |
+| `lookup_order` | Find order + course progress + refund state | no |
+| `get_refund_status` | Read a refund claim and its timeline | no |
+| `create_refund_request` | Evaluate policy and create a claim | yes |
+| `search_courses` | Find courses by topic/category/mode | no |
+| `join_waitlist` | Add a learner to a waitlist and record demand | yes |
+| `escalate_conversation` | Route a conversation to the best teammate | yes |
+| `send_whatsapp_message` | Send text/template through Kipps | yes (external) |
+
+---
+
+## `lookup_order`
+
+Find an order by id, email, or phone. Includes course progress and the latest
+refund, so the AI can answer without another call.
+
+**Input**
+
+```json
+{
+  "orderId": "#ORD-8821",
+  "email": "rohan.k@studioarch.in",
+  "phone": "+9198..."
+}
+```
+
+At least one identifier is required. If multiple orders match, return the most
+recent and include `matches` (max 5) so the AI can ask which one.
+
+**Output**
+
+```json
+{
+  "summary": "Order #ORD-8821: Go for Backend, paid ₹6,499, 18% complete.",
+  "data": {
+    "order": {
+      "id": "#ORD-8821",
+      "learnerName": "Rohan Kulkarni",
+      "email": "rohan.k@studioarch.in",
+      "phone": "+91...",
+      "courseId": "CRS-02",
+      "courseTitle": "Go for Backend",
+      "amount": 6499,
+      "currency": "INR",
+      "status": "paid",
+      "purchasedAt": "2025-11-29T...",
+      "progressPct": 18
+    },
+    "refund": null,
+    "matches": []
+  }
+}
+```
+
+Errors: `NOT_FOUND` if nothing matches; `VALIDATION_ERROR` if no identifier.
+
+---
+
+## `get_refund_status`
+
+**Input**
+
+```json
+{ "refundId": "RFD-1042" }
+```
+
+or
+
+```json
+{ "orderId": "#ORD-8821" }
+```
+
+**Output**
+
+```json
+{
+  "summary": "Refund RFD-1042 is in AI triage, confidence 91%.",
+  "data": {
+    "refund": {
+      "id": "RFD-1042",
+      "orderId": "#ORD-8821",
+      "status": "AI_TRIAGE",
+      "amount": 6499,
+      "currency": "INR",
+      "confidence": 91,
+      "createdAt": "2025-12-02T...",
+      "checklist": [
+        { "label": "Order and payment verified", "done": false }
+      ],
+      "timeline": [
+        { "at": "2025-12-02T...", "event": "created", "by": "AI" }
+      ]
+    }
+  }
+}
+```
+
+Status values: `AI_TRIAGE`, `MANUAL_REVIEW`, `IN_PROCESS`, `COMPLETED`.
+Rejected claims are returned with `status: "REJECTED"` and a reason.
+
+---
+
+## `create_refund_request`
+
+Evaluates policy and creates a refund claim. Idempotent per order: if an active
+claim already exists, return `CONFLICT` with the existing claim.
+
+**Input**
+
+```json
+{
+  "orderId": "#ORD-8821",
+  "category": "Not as described",
+  "reason": "The gRPC module listed in the syllabus is missing.",
+  "requestedAmount": 6499,
+  "notes": "Learner completed 2 of 10 modules.",
+  "conversationId": "CH-2101",
+  "idempotencyKey": "refund:ORD-8821:v1"
+}
+```
+
+| Field | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `orderId` | string | yes | |
+| `category` | enum | yes | `Not as described`, `Duplicate charge`, `Cohort change`, `Access issue` |
+| `reason` | string | yes | Learner-facing explanation |
+| `requestedAmount` | number | no | Defaults to the order amount |
+| `notes` | string | no | Internal context |
+| `conversationId` | string | no | Links the claim to the chat |
+| `idempotencyKey` | string | no | Strongly recommended |
+
+**Policy (defaults, verify with the operator)**
+
+- Claim must be inside the refund window (7 days).
+- Progress at/below the limit (20%) can auto-triage.
+- Amount at/above the high-value gate (₹10,000) goes to `MANUAL_REVIEW`.
+- Progress above the limit goes to `MANUAL_REVIEW`.
+- Duplicate active claim → `CONFLICT`.
+
+**Output**
+
+```json
+{
+  "summary": "Refund RFD-1042 created in AI triage for ₹6,499.",
+  "data": {
+    "refundId": "RFD-1042",
+    "status": "AI_TRIAGE",
+    "decision": {
+      "eligible": true,
+      "autoTriage": true,
+      "reasons": [
+        "Day 3 of the 7-day window",
+        "Progress 18% is within the 20% limit"
+      ],
+      "nextStep": "A refund owner will verify payment and approve."
+    }
+  }
+}
+```
+
+If policy says no, do **not** create a claim; return `ok: true` with
+`decision.eligible: false` and reasons, so the AI can explain the policy.
+Only use `CONFLICT` for an existing claim.
+
+---
+
+## `search_courses`
+
+**Input**
+
+```json
+{
+  "query": "kubernetes",
+  "category": "Tech",
+  "mode": "Online",
+  "status": "Live",
+  "limit": 5
+}
+```
+
+All fields optional. `query` matches title, description, and tags. `limit`
+defaults to 5, max 20.
+
+**Output**
+
+```json
+{
+  "summary": "No Kubernetes course. Closest: Go for Backend.",
+  "data": {
+    "matches": [
+      {
+        "id": "CRS-02",
+        "title": "Go for Backend",
+        "category": "Tech",
+        "mode": "Remote live",
+        "price": 6499,
+        "status": "Live",
+        "url": "https://app.kipps.ai/inbox"
+      }
+    ],
+    "demand": {
+      "id": "DM-01",
+      "topic": "Kubernetes for developers",
+      "status": "detected"
+    }
+  }
+}
+```
+
+If nothing matches, return an empty list plus a matching demand signal when one
+exists. Do not create demand here; use `join_waitlist`.
+
+---
+
+## `join_waitlist`
+
+Adds a learner to a waitlist and records/increments a demand signal. Idempotent
+per phone + topic.
+
+**Input**
+
+```json
+{
+  "learnerName": "Kabir Mehta",
+  "phone": "+9195...",
+  "email": "kabir@finledger.in",
+  "topic": "Kubernetes for developers",
+  "preferredMode": "Online",
+  "source": "AI conversation CH-2105",
+  "conversationId": "CH-2105"
+}
+```
+
+**Output**
+
+```json
+{
+  "summary": "Kabir Mehta added to the Kubernetes waitlist (24 asks).",
+  "data": {
+    "demandId": "DM-01",
+    "topic": "Kubernetes for developers",
+    "asks": 24,
+    "waitlistCount": 24,
+    "created": false,
+    "group": { "id": "GR-01", "name": "Kubernetes waitlist" }
+  }
+}
+```
+
+`created: false` means the learner was already on the waitlist; no duplicate is
+added.
+
+---
+
+## `escalate_conversation`
+
+Routes a conversation to the best teammate using skills, capacity, rating, and
+already-tried members.
+
+**Input**
+
+```json
+{
+  "conversationId": "CH-2101",
+  "tags": ["Refund", "Course support"],
+  "priority": "High",
+  "summary": "Learner wants a full refund; gRPC module is missing.",
+  "learnerName": "Rohan Kulkarni",
+  "excludeMembers": ["Vinit N."],
+  "reason": "High-value refund needs a person"
+}
+```
+
+`tags` defaults to the conversation's tags. `priority` defaults to the
+conversation's priority.
+
+**Output**
+
+```json
+{
+  "summary": "Escalated CH-2101 to Vinit N.; SLA 15 min.",
+  "data": {
+    "conversationId": "CH-2101",
+    "assignedTo": "Vinit N.",
+    "assignedEmail": "vinit@kflow.app",
+    "slaMinutes": 15,
+    "alternatives": [
+      { "name": "Priya S.", "score": 72, "reason": "No capacity" }
+    ],
+    "escalationId": "ESC-..."
+  }
+}
+```
+
+If nobody is available, return `ok: true` with `assignedTo: null` and
+`queue: "unassigned"`, plus alternatives and reasons. Kipps should tell the
+learner a person will follow up.
+
+---
+
+## `send_whatsapp_message`
+
+**Blocked on Kipps.** This tool exists so a KFlow tool or admin action can
+trigger an outbound message without duplicating the Kipps client. The request
+and response shown here are **our tool contract**; the actual Kipps call is
+`TBD`.
+
+Prefer templates for business-initiated messages. Confirm how Kipps enforces
+this before shipping.
+
+**Text input**
+
+```json
+{
+  "to": "+9198...",
+  "kind": "text",
+  "text": "Hi Rohan, your refund is approved and processing.",
+  "conversationId": "CH-2101",
+  "idempotencyKey": "msg:RFD-1042:approved"
+}
+```
+
+**Template input**
+
+```json
+{
+  "to": "+9198...",
+  "kind": "template",
+  "template": "refund_status_update",
+  "language": "en",
+  "variables": ["Rohan", "RFD-1042"],
+  "idempotencyKey": "msg:RFD-1042:processing"
+}
+```
+
+**Output (our normalized result)**
+
+```json
+{
+  "summary": "Message accepted by KFlow for delivery.",
+  "data": {
+    "accepted": true,
+    "reference": "provider-reference-if-any",
+    "conversationId": "CH-2101"
+  }
+}
+```
+
+`accepted` means KFlow accepted the request, not that Kipps delivered it.
+Delivery status depends on Kipps' event contract (TBD).
+
+Errors: `CONFIG_ERROR` if required Kipps config is missing; `UPSTREAM_ERROR` /
+`UPSTREAM_TIMEOUT` from Kipps once the adapter exists. See
+[`sending-messages.md`](./sending-messages.md).
+
+---
+
+## Cross-cutting behaviour
+
+### Idempotency
+
+- `create_refund_request`: idempotent per order + active claim.
+- `join_waitlist`: idempotent per phone + topic.
+- `send_whatsapp_message`: use `idempotencyKey`. We will pass it to Kipps;
+  whether Kipps honors it is **TBD**.
+- `escalate_conversation`: repeated calls may re-email; pass `excludeMembers`.
+
+### Timeouts and retries
+
+- Kipps should time out tool calls after ~15s and retry only on `5xx`/timeout.
+- Retries must reuse the same `callId` and `idempotencyKey` when present.
+- KFlow should return quickly; slow upstream sends belong in a queue later.
+
+### Rate limits
+
+Planned: per workspace, and per tool for expensive operations. Return `429`
+with `Retry-After`. Not implemented yet.
+
+### Versioning
+
+`/api/kipps/tools` is v1. Breaking changes get `/api/kipps/tools/v2`; additive
+fields are safe.
+
+### Human approval
+
+`create_refund_request` never settles money. It creates a claim for the team.
+Above the high-value gate, a person must approve. No tool should move money
+directly.

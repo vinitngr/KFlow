@@ -1,0 +1,48 @@
+# KFlow documentation
+
+Two audiences, two tracks. Keep them separate.
+
+## For the KFlow team (us)
+
+- [`architecture.md`](./architecture.md) — system context, monorepo layers,
+  dependency rules, target folder structure, file-size policy.
+- [`diagrams/`](./diagrams/) — architecture and flow diagrams (empty for now).
+- [`tool-contracts.md`](./tool-contracts.md) — index of every Kipps-callable
+  tool and where its contract lives.
+- [`kipps-setup.md`](./kipps-setup.md) — configuring the Kipps side (prompt,
+  function JSON, templates, KB).
+- [`development.md`](./development.md) — local setup, dashboard and FastAPI
+  commands, conventions, how to add a tool or a Kipps call, testing strategy.
+- [`domain/edtech.md`](./domain/edtech.md) — the business domain: learners,
+  orders, courses, refunds, demand, routing, escalation, policies.
+- [`refactor-plan.md`](./refactor-plan.md) — how to decouple the demo UI, move
+  logic into the FastAPI API, and split the oversized files.
+
+## For the Kipps integration (both teams)
+
+- [`kipps/README.md`](./kipps/README.md) — who owns what, the two directions of
+  traffic, endpoint map, environment variables.
+- [`kipps/authentication.md`](./kipps/authentication.md) — inbound key/HMAC
+  verification and outbound bearer auth.
+- [`kipps/tools-api.md`](./kipps/tools-api.md) — the tool API Kipps calls on
+  KFlow (request/response contracts and tool catalog).
+- [`kipps/sending-messages.md`](./kipps/sending-messages.md) — our send flow and
+  internal endpoint; Kipps request/response **TBD**.
+- [`kipps/client-api.md`](./kipps/client-api.md) — outbound Kipps integration;
+  **TBD until Kipps provides the real API**.
+- [`kipps/events-api.md`](./kipps/events-api.md) — our inbound event receiver;
+  Kipps payloads **TBD**.
+- [`kipps/discovery-log.md`](./kipps/discovery-log.md) — the single place to
+  record newly discovered Kipps endpoints, fields, and behaviour.
+
+## Documentation rules
+
+1. Separate **verified** facts from **assumed** contracts. Mark assumptions.
+2. One topic per file. Sending messages does not belong in the tool API doc.
+3. Every endpoint doc includes: purpose, auth, request, success response,
+   error responses, and at least one example.
+4. When behaviour is discovered, update `kipps/discovery-log.md` first, then
+   the affected contract doc.
+5. Link instead of duplicating. If two docs need the same example, keep it in
+   the most specific doc and link to it.
+6. Remove or correct stale docs in the same change that changes behaviour.
