@@ -1,0 +1,228 @@
+export type ChatStatus = "AI" | "ESCALATED" | "ACTIVE" | "RESOLVED";
+export type Sentiment = "neg" | "neu" | "pos";
+export type Priority = "Urgent" | "High" | "Normal";
+export type RefundStatus = "AI_TRIAGE" | "MANUAL_REVIEW" | "IN_PROCESS" | "COMPLETED";
+export type DemandStatus = "detected" | "considering" | "building" | "live";
+export type LogType = "email" | "whatsapp" | "broadcast" | "voice" | "escalation";
+
+export type EscalationState = "waiting" | "picked" | "none";
+
+export type Sig = [text: string, warn?: number];
+export type Bubble = [role: "cu" | "ai" | "tm", text: string];
+export type ChatLink = { k: "refund" | "demand"; id: string };
+
+export interface Chat {
+  id: string;
+  name: string;
+  phone: string;
+  title: string;
+  summary: string;
+  tags: string[];
+  intent: string;
+  sent: Sentiment;
+  priority: Priority;
+  status: ChatStatus;
+  conf: number;
+  course: string;
+  order: string;
+  lang: string;
+  ts: number;
+  owner: string | null;
+  lock: { at: number } | null;
+  notified: { to: string; at: number } | null;
+  sig: Sig[];
+  links: ChatLink[];
+  tr: Bubble[];
+  resolvedBy?: string;
+  tried?: string[];
+}
+
+export interface Member {
+  id: string;
+  name: string;
+  email: string;
+  role: string;
+  skills: string[];
+  status: "active" | "inactive";
+  away: string;
+  cap: number;
+  rating: number;
+  resp: string;
+  done: number;
+  hue: string;
+}
+
+export interface ChecklistItem {
+  t: string;
+  done: boolean;
+}
+
+export interface Refund {
+  id: string;
+  order: string;
+  title: string;
+  name: string;
+  email: string;
+  date: string;
+  pay: string;
+  cat: string;
+  amt: number;
+  prog: number;
+  st: RefundStatus;
+  conf: number;
+  ts: number;
+  lock: { by: string; at: number } | null;
+  chat: string | null;
+  sig: Sig[];
+  chk: ChecklistItem[];
+}
+
+export interface Demand {
+  id: string;
+  topic: string;
+  cat: string;
+  mode: string;
+  asks: number;
+  trend: number;
+  wait: number;
+  price: number;
+  status: DemandStatus;
+  spark: number[];
+  course: string | null;
+  quotes: string[];
+  ai: string;
+}
+
+export interface CourseFile {
+  id: string;
+  name: string;
+  kind: string;
+  size: string;
+  chunks: number;
+  status: "indexed" | "pending";
+}
+
+export interface Course {
+  id: string;
+  title: string;
+  cat: string;
+  mode: string;
+  price: number;
+  status: "Live" | "Draft";
+  enrolled: number;
+  prog: number;
+  comp: number;
+  rating: number;
+  modules: number;
+  drop: { m: number; name: string };
+  dist: number[];
+  stalled: number;
+  demand?: string | null;
+  files?: CourseFile[];
+}
+
+export interface LogEntry {
+  type: LogType;
+  to: string;
+  subj: string;
+  msg: string;
+  ts: number;
+  ref?: string;
+  dur?: string;
+  sla?: number;
+  state?: EscalationState;
+}
+
+export type GroupKind = "waitlist" | "cohort" | "refund" | "segment" | "manual";
+
+export interface AudienceMember {
+  id: string;
+  name: string;
+  phone: string;
+  email?: string;
+  source: string;
+}
+
+export interface AudienceGroup {
+  id: string;
+  name: string;
+  desc: string;
+  kind: GroupKind;
+  auto: boolean;
+  source: string;
+  members: AudienceMember[];
+  ts: number;
+}
+
+export interface Rule {
+  tag: string;
+  sla: number;
+}
+
+export interface Smtp {
+  host: string;
+  port: number;
+  user: string;
+  pass: string;
+  from: string;
+  secure: boolean;
+}
+
+export interface VoiceSettings {
+  enabled: boolean;
+  agentVoice: string;
+  callerId: string;
+  ringTimeout: number;
+  fallback: boolean;
+}
+
+export interface Settings {
+  workspace: string;
+  supportEmail: string;
+  theme: "system" | "light" | "dark";
+  kipps: string;
+  webhook: string;
+  apiKey: string;
+  smtp: Smtp;
+  voice: VoiceSettings;
+  auto: number;
+  high: number;
+  windowDays: number;
+  progressLimit: number;
+  reroute: boolean;
+  welcome: boolean;
+}
+
+export interface MemberDraft {
+  name: string;
+  email: string;
+  role: string;
+  skills: string[];
+  cap: number | string;
+  status: "active" | "inactive";
+  away: string;
+}
+
+export interface CourseDraft {
+  title: string;
+  cat: string;
+  mode: string;
+  price: number | string;
+  modules: number | string;
+  desc: string;
+  demand: string | null;
+}
+
+export type ModalState =
+  | { k: "chat"; id: string }
+  | { k: "refund"; id: string }
+  | { k: "demand"; id: string }
+  | { k: "course"; id: string }
+  | { k: "member"; id: string }
+  | { k: "group"; id: string }
+  | null;
+
+export type FormState =
+  | { k: "course"; draft: CourseDraft }
+  | { k: "member"; id: string; draft: MemberDraft }
+  | null;

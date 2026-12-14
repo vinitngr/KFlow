@@ -1,0 +1,64 @@
+import type { SVGProps } from "react";
+
+type IconName =
+  | "grid" | "chat" | "refund" | "demand" | "course" | "team" | "routing" | "activity" | "settings"
+  | "check" | "bang" | "lock" | "mail" | "bot" | "broadcast" | "call" | "mic";
+
+export function Icon({ name, size = 16, strokeWidth = 1.5, ...props }: SVGProps<SVGSVGElement> & { name: IconName; size?: number; strokeWidth?: number }) {
+  const common = {
+    width: size,
+    height: size,
+    viewBox: "0 0 16 16",
+    fill: "none",
+    stroke: "currentColor",
+    strokeWidth,
+    strokeLinecap: "round" as const,
+    strokeLinejoin: "round" as const,
+    ...props,
+  };
+
+  switch (name) {
+    case "grid":
+      return <svg {...common}><rect x="2" y="2" width="5" height="5" rx="1" /><rect x="9" y="2" width="5" height="5" rx="1" /><rect x="2" y="9" width="5" height="5" rx="1" /><rect x="9" y="9" width="5" height="5" rx="1" /></svg>;
+    case "chat":
+      return <svg {...common}><path d="M2.5 3.5h11v7h-6l-3 2.5v-2.5h-2z" /></svg>;
+    case "refund":
+      return <svg {...common}><path d="M3 8a5 5 0 109-2.8M12 2.5v3h-3" /></svg>;
+    case "demand":
+      return <svg {...common}><path d="M2 13l4-5 3 2 5-7M10 3h4v4" /></svg>;
+    case "course":
+      return <svg {...common}><path d="M1.5 6L8 3l6.5 3L8 9zM4 7.5V11c1 1.2 2.5 1.8 4 1.8s3-.6 4-1.8V7.5" /></svg>;
+    case "team":
+      return <svg {...common}><circle cx="6" cy="5.5" r="2.5" /><path d="M1.5 13c.4-2.4 2.2-3.7 4.5-3.7s4.1 1.3 4.5 3.7M11 3.5a2.3 2.3 0 010 4.5M12.5 13c-.1-1.5-.7-2.6-1.7-3.3" /></svg>;
+    case "routing":
+      return <svg {...common}><circle cx="3.5" cy="4" r="1.5" /><circle cx="12.5" cy="12" r="1.5" /><path d="M5 4h4a2.5 2.5 0 010 5H7a2.5 2.5 0 000 5h4" /></svg>;
+    case "activity":
+      return <svg {...common}><path d="M2 8h3l2-5 2 10 2-5h3" /></svg>;
+    case "settings":
+      return <svg {...common}><circle cx="8" cy="8" r="2" /><path d="M8 1.5v2M8 12.5v2M1.5 8h2M12.5 8h2M3.4 3.4l1.4 1.4M11.2 11.2l1.4 1.4M3.4 12.6l1.4-1.4M11.2 4.8l1.4-1.4" /></svg>;
+    case "check":
+      return <svg {...common}><path d="M3.5 8.5l3 3 6-6.5" /></svg>;
+    case "bang":
+      return <svg {...common}><path d="M8 3.5v5M8 12v.5" /></svg>;
+    case "lock":
+      return <svg {...common}><rect x="3.5" y="7" width="9" height="6.5" rx="1.5" /><path d="M5.5 7V5a2.5 2.5 0 015 0v2" /></svg>;
+    case "mail":
+      return <svg {...common}><rect x="2" y="3.5" width="12" height="9" rx="1.5" /><path d="M2.5 4.5L8 9l5.5-4.5" /></svg>;
+    case "bot":
+      return <svg {...common}><rect x="3" y="5" width="10" height="7.5" rx="2" /><path d="M8 2.5V5M6 8.5v.5M10 8.5v.5" /></svg>;
+    case "broadcast":
+      return <svg {...common}><path d="M2.5 6.5v3h2l3.5 3V3.5l-3.5 3z" /><path d="M11 5.5a4 4 0 010 5" /></svg>;
+    case "call":
+      return <svg {...common}><path d="M3.5 2.5h2l1 3-1.3 1a8 8 0 004.3 4.3l1-1.3 3 1v2c0 .6-.5 1-1 1A11.5 11.5 0 012.5 3.5c0-.5.4-1 1-1z" /></svg>;
+    case "mic":
+      return <svg {...common}><rect x="6.5" y="2" width="3" height="7" rx="1.5" /><path d="M4 6.5a4 4 0 008 0M8 10.5V13M6 13h4" /></svg>;
+  }
+}
+
+export function Check({ size = 10 }: { size?: number }) {
+  return <Icon name="check" size={size} strokeWidth={2.4} />;
+}
+
+export function Bang({ size = 10 }: { size?: number }) {
+  return <Icon name="bang" size={size} strokeWidth={2.4} />;
+}

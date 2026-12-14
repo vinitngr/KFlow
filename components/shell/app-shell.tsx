@@ -1,0 +1,288 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import Link from "next/link";
+import { usePathname, useRouter } from "next/navigation";
+import { useKFlow } from "@/hooks/use-kflow";
+import { useAuth } from "@/hooks/use-auth";
+import { NAV } from "@/lib/nav";
+import { cn } from "@/lib/cn";
+import { ini, mAgo } from "@/lib/utils";
+import { Icon } from "@/components/ui/icons";
+import { CallHost } from "./call-host";
+
+export function Sidebar() {
+  const pathname = usePathname();
+  const { data, me, cycleUser, goAndOpen, toggleMember } = useKFlow();
+
+  const counts = {
+    chats: data.chats.filter((c) => c.status === "ESCALATED").length,
+    refunds: data.tickets.filter((t) => t.st !== "COMPLETED").length,
+    demand: data.demand.filter((d) => d.status === "detected").length,
+  };
+
+  const member = data.team.find((m) => m.name === me);
+  const self = data.team.find((m) => m.name === me);
+  const live = [
+    ...data.chats
+      .filter((c) => c.status === "ACTIVE")
+      .map((c) => ({ k: "chat" as const, id: c.id, by: c.owner ?? "", at: c.lock?.at ?? c.ts, v: "/chats" })),
+    ...data.tickets
+      .filter((t) => t.lock)
+      .map((t) => ({ k: "refund" as const, id: t.id, by: t.lock!.by, at: t.lock!.at, v: "/refunds" })),
+  ];
+
+  return (
+    <aside className="flex h-screen w-[248px] flex-none flex-col overflow-hidden bg-nav text-nav-2">
+      <div className="scrollbar-none flex min-h-0 flex-1 flex-col overflow-y-auto px-3.5 pt-5">
+        <div className="flex items-center gap-2.5 px-2 pb-[18px] text-[15px] font-semibold tracking-[-0.01em] text-white">
+          <span className="grid h-7 w-7 place-items-center rounded-lg bg-gradient-to-br from-[#388bff] to-[#0c66e4]">
+            <Icon name="check" size={14} strokeWidth={2} />
+          </span>
+          <span>
+            KFlow
+            <small className="-mt-0.5 block text-[10.5px] font-medium tracking-normal text-[#7f93b5]">
+              Ops layer for Kipps.ai
+            </small>
+          </span>
+        </div>
+
+        <div>
+          {NAV.map((group) => (
+            <div key={group.label}>
+              <div className="px-2.5 pt-3.5 pb-1.5 text-[10.5px] font-semibold tracking-[0.09em] text-[#5e7396] uppercase">
+                {group.label}
+              </div>
+              {group.items.map((item) => {
+                const on = item.href === "/" ? pathname === "/" : pathname.startsWith(item.href);
+                const count = item.badge ? counts[item.badge] : 0;
+                return (
+                  <Link
+                    key={item.key}
+                    href={item.href}
+                    className={cn(
+                      "relative mb-px flex w-full items-center gap-[11px] rounded-lg px-2.5 py-2 text-[13.5px] font-medium transition-colors",
+                      on
+                        ? "bg-[#388bff]/15 text-white before:absolute before:top-2 before:-left-3.5 before:bottom-2 before:w-[3px] before:rounded-r-[3px] before:bg-[#4c9aff]"
+                        : "text-nav-2 hover:bg-white/5 hover:text-white"
+                    )}
+                  >
+                    <Icon name={item.icon as Parameters<typeof Icon>[0]["name"]} />
+                    {item.label}
+                    {item.badge && count > 0 ? (
+                      <span
+                        className={cn(
+                          "ml-auto font-mono text-[11px] font-medium",
+                          item.badge === "chats" ? "rounded-full bg-amber px-1.5 text-[#2b1a00]" : on ? "text-[#b7d3ff]" : "text-[#7f93b5]"
+                        )}
+                      >
+                        {count}
+                      </span>
+                    ) : null}
+                  </Link>
+                );
+              })}
+            </div>
+          ))}
+        </div>
+
+        <div className="mt-2.5 flex-1">
+          <div className="px-2.5 pt-3.5 pb-1.5 text-[10.5px] font-semibold tracking-[0.09em] text-[#5e7396] uppercase">
+            Live now
+          </div>
+          {live.length ? (
+            live.map((item) => (
+              <button
+                key={item.k + item.id}
+                onClick={() => goAndOpen(item.v, item.k, item.id)}
+                className="flex w-full items-start gap-2.5 rounded-lg px-2.5 py-[7px] text-left text-xs hover:bg-white/5"
+              >
+                <span className={cn("mt-1.5 h-[7px] w-[7px] flex-none rounded-full", item.by === me ? "bg-live" : "bg-amber")} />
+                <span>
+                  <b className="block text-[12.5px] font-medium text-[#e6eefb]">{item.id}</b>
+                  <span className="text-[#7f93b5]">
+                    {item.by === me ? "You" : item.by} · {mAgo(item.at)}m
+                  </span>
+                </span>
+              </button>
+            ))
+          ) : (
+            <div className="px-2.5 py-1.5 text-xs text-[#5e7396]">No one is working on anything</div>
+          )}
+        </div>
+      </div>
+
+      <div className="flex-none border-t border-white/10 px-3.5 pt-3.5 pb-3">
+        {self && self.status !== "active" ? (
+          <div className="mb-2 flex items-center gap-2 rounded-lg bg-amber/15 px-2.5 py-1.5 text-[11px] font-medium text-amber">
+            <span className="h-1.5 w-1.5 flex-none rounded-full bg-amber" />
+            You're skipped by escalation right now
+          </div>
+        ) : null}
+        <button
+          onClick={cycleUser}
+          title="Switch user (demo)"
+          className="flex w-full items-center gap-2.5 rounded-[10px] p-2 text-left hover:bg-white/5"
+        >
+          <span className="relative">
+            <span className="grid h-8 w-8 place-items-center rounded-full bg-[#1e3a66] text-xs font-semibold text-[#cfe0ff]">
+              {ini(me)}
+            </span>
+            <span
+              className={cn(
+                "absolute -right-0.5 -bottom-0.5 h-2.5 w-2.5 rounded-full border-2 border-nav",
+                self && self.status === "active" ? "bg-live" : "bg-amber"
+              )}
+            />
+          </span>
+          <span>
+            <b className="block text-[13px] leading-tight font-medium text-white">{me}</b>
+            <small className="text-[11px] text-[#7f93b5]">{member?.role ?? "Team"}</small>
+          </span>
+          <span className="ml-auto flex flex-col items-end gap-1">
+            <span className={cn("rounded-full px-1.5 py-px text-[9.5px] font-semibold tracking-wide uppercase", self && self.status === "active" ? "bg-live/15 text-live" : "bg-amber/15 text-amber")}>
+              {self && self.status === "active" ? "Active" : "Inactive"}
+            </span>
+            <span className="rounded-md border border-white/15 px-1.5 py-0.5 text-[10.5px] text-[#7f93b5]">Switch</span>
+          </span>
+        </button>
+      </div>
+    </aside>
+  );
+}
+
+export function ToastHost() {
+  const { toasts } = useKFlow();
+  return (
+    <div className="fixed right-5 bottom-5 z-[60] grid max-w-[360px] gap-2">
+      {toasts.map((t) => (
+        <div key={t.id} className="animate-[pop_.16s_ease-out] rounded-lg bg-nav px-3.5 py-[11px] text-[12.5px] text-white shadow-toast">
+          {t.msg}
+          {t.sub ? <small className="mt-0.5 block text-[11.5px] text-nav-2">{t.sub}</small> : null}
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function SelfStatus() {
+  const { data, me, toggleMember } = useKFlow();
+  const self = data.team.find((m) => m.name === me);
+  if (!self) return null;
+  const active = self.status === "active";
+  return (
+    <button
+      onClick={() => toggleMember(self.id)}
+      title={active ? "You're in the routing pool — click to go inactive" : "You're skipped by escalation — click to go active"}
+      className={cn(
+        "flex h-7 items-center gap-1.5 rounded-full border px-2.5 text-[11.5px] font-medium shadow-sm transition-colors",
+        active ? "border-line bg-card text-ink-2 hover:border-line-2" : "border-warn/40 bg-warn-bg text-warn"
+      )}
+    >
+      <span className={cn("h-1.5 w-1.5 rounded-full", active ? "bg-success" : "bg-amber")} />
+      {active ? "Active" : "Inactive"}
+    </button>
+  );
+}
+
+function ProfileMenu() {
+  const router = useRouter();
+  const { user, signOut } = useAuth();
+  const { data, me } = useKFlow();
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const onDown = (e: MouseEvent) => {
+      if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false);
+    };
+    document.addEventListener("mousedown", onDown);
+    return () => document.removeEventListener("mousedown", onDown);
+  }, [open]);
+
+  const member = data.team.find((m) => m.name === me);
+
+  return (
+    <div ref={ref} className="relative">
+      <button
+        onClick={() => setOpen((o) => !o)}
+        aria-label="Account menu"
+        aria-expanded={open}
+        className={cn(
+          "grid h-7 w-7 place-items-center rounded-full border bg-card text-[10.5px] font-semibold shadow-sm transition-colors",
+          open ? "border-brand ring-2 ring-brand-bg" : "border-line hover:border-line-2"
+        )}
+      >
+        <span style={{ color: user?.hue ?? member?.hue ?? "#42526E" }}>{ini(user?.name ?? me)}</span>
+      </button>
+
+      {open ? (
+        <div className="absolute top-[calc(100%+8px)] right-0 w-[244px] animate-[pop_.12s_ease-out] overflow-hidden rounded-xl border border-line bg-card shadow-modal">
+          <div className="flex items-center gap-2.5 px-3.5 py-3">
+            <span className="grid h-8 w-8 flex-none place-items-center rounded-full text-[11px] font-semibold text-white" style={{ background: user?.hue ?? member?.hue ?? "#42526E" }}>
+              {ini(user?.name ?? me)}
+            </span>
+            <span className="min-w-0">
+              <b className="block truncate text-[13px] font-semibold">{user?.name ?? me}</b>
+              <small className="block text-[11.5px] text-mute">{user?.role ?? member?.role ?? "Team"}</small>
+            </span>
+            {user ? <span className="ml-auto rounded-full bg-success-bg px-1.5 py-px text-[9px] font-semibold tracking-wide text-success uppercase">Signed in</span> : null}
+          </div>
+
+          <div className="border-t border-line px-3.5 py-2.5">
+            {user ? (
+              <span className="block truncate font-mono text-[11.5px] text-mute" title={user.email}>{user.email}</span>
+            ) : (
+              <span className="text-[11.5px] text-mute">Not signed in — admin pages are locked.</span>
+            )}
+          </div>
+
+          <div className="border-t border-line p-1.5">
+            {user ? (
+              <button
+                onClick={() => {
+                  setOpen(false);
+                  signOut();
+                  router.push("/login");
+                }}
+                className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[12.5px] font-medium text-ink-2 hover:bg-col"
+              >
+                <Icon name="lock" size={12} />
+                Sign out
+              </button>
+            ) : (
+              <Link
+                href="/login"
+                onClick={() => setOpen(false)}
+                className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-[12.5px] font-medium text-ink-2 hover:bg-col"
+              >
+                <Icon name="lock" size={12} />
+                Sign in
+              </Link>
+            )}
+          </div>
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+export function AppShell({ children }: { children: React.ReactNode }) {
+  return (
+    <>
+      <div className="flex h-full w-full">
+        <Sidebar />
+        <main className="h-screen min-w-0 flex-1 overflow-auto">
+          <div className="fixed top-[14px] right-6 z-30 flex items-center gap-2">
+            <SelfStatus />
+            <ProfileMenu />
+          </div>
+          {children}
+        </main>
+      </div>
+      <ToastHost />
+      <CallHost />
+    </>
+  );
+}
