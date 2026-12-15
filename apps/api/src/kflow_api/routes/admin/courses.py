@@ -1,0 +1,65 @@
+"""Course list, create, detail, and publish.
+
+Session-authenticated dashboard routes. Mutations require an admin; every
+signed-in member can read. Logic lives in `services/courses.py`.
+"""
+
+from __future__ import annotations
+
+from fastapi import APIRouter, Depends, status
+from sqlalchemy.orm import Session
+
+from kflow_api.plugins.auth import get_current_user
+from kflow_api.plugins.dependencies import get_db, require_admin
+from kflow_api.schemas.course_inputs import CourseCreateRequest
+from kflow_api.schemas.course_outputs import CourseDetailResponse, CourseListResponse
+from kflow_api.services import courses as course_service
+from kflow_api.services.auth import AuthenticatedUser
+from kflow_api.services.course_serializers import course_detail_out, course_out
+
+router = APIRouter(tags=["courses"])
+
+
+@router.get("/courses", response_model=CourseListResponse)
+def list_courses(
+    viewer: AuthenticatedUser = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> CourseListResponse:
+    """Course cards for the dashboard list (no per-learner join)."""
+    return CourseListResponse(
+        courses=[
+            course_out(db, course, include_learners=False)
+            for course in course_service.list_courses(db)
+        ]
+    )
+
+
+@router.post("/courses", response_model=CourseDetailResponse, status_code=status.HTTP_201_CREATED)
+def create_course(
+    payload: CourseCreateRequest,
+    actor: AuthenticatedUser = Depends(require_admin),
+    db: Session = Depends(get_db),
+) -> CourseDetailResponse:
+    """Create the course aggregate: batches, syllabus, demo policy, assets."""
+    return course_detail_out(db, course_service.create_course(db, payload))
+
+
+@router.get("/courses/{course_id}", response_model=CourseDetailResponse)
+def get_course(
+    course_id: str,
+    viewer: AuthenticatedUser = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> CourseDetailResponse:
+    """Full aggregate: batches, syllabus, files, learners, demo joiners."""
+    return course_detail_out(db, course_service.course_or_404(db, course_id))
+
+
+@router.post("/courses/{course_id}/publish", response_model=CourseDetailResponse)
+def publish_course(
+    course_id: str,
+    actor: AuthenticatedUser = Depends(require_admin),
+    db: Session = Depends(get_db),
+) -> CourseDetailResponse:
+    """Draft → Live. Publishing an already-live course is a no-op."""
+    course = course_service.publish_course(db, course_service.course_or_404(db, course_id))
+    return course_detail_out(db, course)

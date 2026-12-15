@@ -19,12 +19,8 @@ from kflow_db import (
 )
 from sqlalchemy.orm import Session
 
-from kflow_api.services.courses import (
-    course_detail_out,
-    course_out,
-    next_batch_id,
-    next_course_id,
-)
+from kflow_api.services.course_serializers import course_detail_out, course_out
+from kflow_api.services.courses import next_batch_id, next_course_id
 
 
 @pytest.fixture()

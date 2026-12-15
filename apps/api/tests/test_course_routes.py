@@ -1,0 +1,206 @@
+from __future__ import annotations
+
+from fastapi.testclient import TestClient
+
+from tests.course_fixtures import course_payload, create_course, login_as_member
+
+# --- Auth ------------------------------------------------------------------
+
+
+def test_course_routes_require_a_session(client: TestClient) -> None:
+    assert client.get("/api/admin/courses").status_code == 401
+    assert client.post("/api/admin/courses", json=course_payload()).status_code == 401
+
+
+def test_member_can_read_but_not_mutate_courses(
+    admin_client: TestClient, client: TestClient
+) -> None:
+    create_course(admin_client)
+    login_as_member(admin_client, client)
+
+    assert client.get("/api/admin/courses").status_code == 200
+    assert client.post("/api/admin/courses", json=course_payload()).status_code == 403
+
+
+# --- Create / list / detail -------------------------------------------------
+
+
+def test_create_course_builds_the_whole_aggregate(admin_client: TestClient) -> None:
+    course = create_course(admin_client)
+
+    assert course["id"] == "CRS-01"
+    assert course["status"] == "Draft"
+    assert course["cat"] == "Tech"
+    assert course["durationWeeks"] == 6
+    # Batch ids are readable and scoped to the course.
+    assert course["batches"][0]["id"] == "CRS-01-B1"
+    assert course["batches"][0]["schedule"]["days"] == [1, 3, 5]
+    assert course["batches"][0]["mentor"] == "Aarav Mehta"
+    # Syllabus is ordered from zero.
+    assert course["syllabus"][0]["order"] == 0
+    assert course["syllabus"][0]["title"] == "Foundations & setup"
+    # Demo policy and asset metadata are stored on the course.
+    assert course["demo"]["enabled"] is True
+    assert course["demo"]["maxPerLearner"] == 1
+    assert course["files"][0]["name"] == "Course-syllabus.pdf"
+    assert course["learners"] == []
+
+
+def test_create_course_with_publish_flag_goes_live(admin_client: TestClient) -> None:
+    assert create_course(admin_client, publish=True)["status"] == "Live"
+
+
+def test_second_course_gets_the_next_id(admin_client: TestClient) -> None:
+    create_course(admin_client)
+    assert create_course(admin_client)["id"] == "CRS-02"
+
+
+def test_list_then_detail(admin_client: TestClient) -> None:
+    created = create_course(admin_client, publish=True)
+
+    listing = admin_client.get("/api/admin/courses")
+    assert listing.status_code == 200
+    courses = listing.json()["courses"]
+    assert [item["id"] for item in courses] == [created["id"]]
+    # List responses skip the per-learner join.
+    assert courses[0]["learners"] == []
+    assert courses[0]["batches"][0]["id"] == "CRS-01-B1"
+
+    detail = admin_client.get(f"/api/admin/courses/{created['id']}")
+    assert detail.status_code == 200
+    assert detail.json()["course"]["id"] == created["id"]
+
+
+def test_unknown_course_is_a_typed_404(admin_client: TestClient) -> None:
+    response = admin_client.get("/api/admin/courses/CRS-99")
+    assert response.status_code == 404
+    assert response.json()["error"]["code"] == "NOT_FOUND"
+
+
+# --- Publish ----------------------------------------------------------------
+
+
+def test_publish_transitions_and_is_idempotent(admin_client: TestClient) -> None:
+    course = create_course(admin_client)
+    assert course["status"] == "Draft"
+
+    first = admin_client.post(f"/api/admin/courses/{course['id']}/publish")
+    assert first.status_code == 200
+    assert first.json()["course"]["status"] == "Live"
+
+    second = admin_client.post(f"/api/admin/courses/{course['id']}/publish")
+    assert second.status_code == 200
+    assert second.json()["course"]["status"] == "Live"
+
+
+# --- Batches and holidays ---------------------------------------------------
+
+
+def test_add_and_patch_a_batch(admin_client: TestClient) -> None:
+    course = create_course(admin_client)
+    path = f"/api/admin/courses/{course['id']}"
+
+    added = admin_client.post(
+        f"{path}/batches",
+        json={
+            "name": "Weekend Cohort",
+            "capacity": 20,
+            "mentor": "Noor Khan",
+            "schedule": {
+                "startDate": "2027-01-02",
+                "endDate": "2027-02-13",
+                "days": [0, 6],
+                "startTime": "11:00",
+                "durationMinutes": 90,
+                "timezone": "Asia/Kolkata",
+                "holidays": [],
+            },
+        },
+    )
+    assert added.status_code == 201, added.text
+    batch = added.json()["batch"]
+    assert batch["id"] == "CRS-01-B2"
+    assert batch["status"] == "enrolling"
+
+    patched = admin_client.patch(f"{path}/batches/{batch['id']}", json={"capacity": 24, "status": "active"})
+    assert patched.status_code == 200, patched.text
+    assert patched.json()["batch"]["capacity"] == 24
+    assert patched.json()["batch"]["status"] == "active"
+
+
+def test_holidays_add_and_remove(admin_client: TestClient) -> None:
+    course = create_course(admin_client)
+    batch_id = course["batches"][0]["id"]
+    path = f"/api/admin/courses/{course['id']}/batches/{batch_id}"
+
+    added = admin_client.post(f"{path}/holidays", json={"date": "2026-12-25", "label": "Christmas"})
+    assert added.status_code == 201, added.text
+    assert added.json()["batch"]["schedule"]["holidays"] == [
+        {"date": "2026-12-25", "label": "Christmas"}
+    ]
+
+    duplicate = admin_client.post(f"{path}/holidays", json={"date": "2026-12-25", "label": "Again"})
+    assert duplicate.status_code == 409
+
+    removed = admin_client.delete(f"{path}/holidays/2026-12-25")
+    assert removed.status_code == 200
+    assert removed.json()["batch"]["schedule"]["holidays"] == []
+
+    missing = admin_client.delete(f"{path}/holidays/2026-12-25")
+    assert missing.status_code == 404
+
+
+def test_batch_must_belong_to_the_course(admin_client: TestClient) -> None:
+    first = create_course(admin_client)
+    second = create_course(admin_client)
+
+    response = admin_client.patch(
+        f"/api/admin/courses/{first['id']}/batches/{second['batches'][0]['id']}",
+        json={"capacity": 10},
+    )
+    assert response.status_code == 404
+
+
+# --- Syllabus and assets ----------------------------------------------------
+
+
+def test_syllabus_append_and_delete_reindexes(admin_client: TestClient) -> None:
+    course = create_course(admin_client)
+    path = f"/api/admin/courses/{course['id']}/syllabus"
+
+    appended = admin_client.post(
+        path,
+        json={"title": "Automation", "summary": "Flows", "topics": ["Triggers"], "sessions": 3, "status": "draft"},
+    )
+    assert appended.status_code == 201, appended.text
+    modules = appended.json()["modules"]
+    assert [module["order"] for module in modules] == [0, 1]
+    assert modules[1]["title"] == "Automation"
+
+    deleted = admin_client.delete(f"{path}/{modules[0]['id']}")
+    assert deleted.status_code == 200
+    remaining = deleted.json()["modules"]
+    assert len(remaining) == 1
+    assert remaining[0]["order"] == 0
+    assert remaining[0]["title"] == "Automation"
+
+
+def test_asset_add_and_delete(admin_client: TestClient) -> None:
+    course = create_course(admin_client)
+    path = f"/api/admin/courses/{course['id']}/files"
+
+    added = admin_client.post(path, json={"name": "notes.pdf", "kind": "Notes", "size": "1.2 MB"})
+    assert added.status_code == 201, added.text
+    asset = added.json()["asset"]
+    assert asset["name"] == "notes.pdf"
+    # Nothing is indexed yet.
+    assert asset["chunks"] == 0
+    assert asset["status"] == "pending"
+
+    removed = admin_client.delete(f"{path}/{asset['id']}")
+    assert removed.status_code == 200
+    assert removed.json()["removedId"] == asset["id"]
+
+    detail = admin_client.get(f"/api/admin/courses/{course['id']}")
+    names = [item["name"] for item in detail.json()["course"]["files"]]
+    assert "notes.pdf" not in names

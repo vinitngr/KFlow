@@ -183,5 +183,14 @@ class DemoJoinerResponse(OkResponse):
     joiner: DemoJoinerOut
 
 
-class AttendanceResponse(OkResponse):
+class LearnerResponse(OkResponse):
     learner: CourseLearnerOut
+
+
+class AttendanceSyncResponse(OkResponse):
+    """Result of a manual Meet import attempt. `detail` explains that the real
+    integration is still TBD, so an empty sync is never mistaken for data."""
+
+    syncedAt: datetime | None = None
+    detail: str
+    course: CourseOut
