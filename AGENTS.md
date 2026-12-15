@@ -152,8 +152,21 @@ Follow these unless the user explicitly overrides them.
   tool API already use them). Map to Python `snake_case` at the boundary if the
   API chooses Pythonic models; do not leak two wire shapes.
 - Types: dashboard UI types live in `apps/dashboard/lib/types.ts`; shared wire
-  contracts live in `packages/shared/`; Kipps wire types stay next to
-  `packages/kipps-client/`.
+  contracts live in `packages/shared/`; Kipps-owned wire models live only in
+  `packages/kipps-client/schemas/`.
+- **Schema homes** — one owner per shape, never copy a shape across homes:
+
+  | Shape | Home |
+  | --- | --- |
+  | Kipps-owned payloads (what we send Kipps, what Kipps returns, webhook/event bodies) | `packages/kipps-client/schemas/` |
+  | Our inbound contracts (tool input/output, event receiver) that Kipps calls | `apps/api/src/kflow_api/schemas/` |
+  | Dashboard ⇄ API wire types | `packages/shared/` (stack still TBD) |
+  | Artifacts pasted into Kipps (system prompt, function JSON, templates) | `kipps-config/` |
+
+  Rules: no Kipps field name appears outside `packages/kipps-client/`; no Kipps
+  payload dict is hand-written in a route, service, job, or test; a Kipps wire
+  model is added only after `docs/kipps/discovery-log.md` marks it `verified`.
+  The full rule set is in `packages/kipps-client/README.md`.
 - Comments explain **why**, not what. Document assumptions and trade-offs.
 
 ## Planned folder structure
@@ -173,7 +186,7 @@ kflow/
 │     ├─ jobs/               # reminders, nudges, sweeper, polling
 │     └─ plugins/            # auth (shared key/HMAC), logging, errors
 ├─ packages/
-│  ├─ kipps-client/          # typed wrapper: send, templates, conversations
+│  ├─ kipps-client/          # only Kipps boundary: transport + schemas/
 │  ├─ core/                  # PURE rules: policy, state machines,
 │  │                         # matching, 24h window, caps, routing
 │  ├─ db/                    # persistence schema, migrations, seed
@@ -242,7 +255,8 @@ Only start after Kipps' real API is confirmed.
 1. Record the endpoint, request, response, and errors in
    `docs/kipps/discovery-log.md` with status `verified` and the source.
 2. Update `docs/kipps/client-api.md` to match the verified contract.
-3. Add the wire type/model next to `packages/kipps-client/`.
+3. Add the wire model to `packages/kipps-client/schemas/` — one flat module per
+   payload family (e.g. `messages.py`, `events.py`, `common.py`).
 4. Add a mapper if the payload is non-trivial.
 5. Add a method to the Kipps client. Do not call Kipps elsewhere.
 6. Test with a fake transport based on the verified shape.
@@ -267,5 +281,7 @@ Only start after Kipps' real API is confirmed.
 - Do not call Kipps from the dashboard or from any route/job directly; use
   `packages/kipps-client`.
 - Do not treat unverified Kipps shapes as facts.
+- Do not inline Kipps request/response shapes in a route, service, job, or test;
+  define them under `packages/kipps-client/schemas/` after verification.
 - Do not create another global data store outside `packages/db`.
 - Do not commit `.env` files or real credentials.

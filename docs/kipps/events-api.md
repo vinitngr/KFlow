@@ -3,7 +3,9 @@
 > **Our endpoint is defined. Kipps' event payloads are TBD.**
 >
 > This file does not invent Kipps' webhook JSON. It defines the endpoint we own,
-> the internal events we need, and the questions to ask Kipps.
+> the internal events we need, and the questions to ask Kipps. Verified Kipps
+> payload models live in `packages/kipps-client/schemas/`; our ack and internal
+> event shapes live in `apps/api/src/kflow_api/schemas/`.
 
 ## Endpoint (ours)
 

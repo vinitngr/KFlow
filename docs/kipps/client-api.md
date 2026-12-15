@@ -8,6 +8,20 @@
 > records what we need and the internal interface we will build once the real
 > API is known.
 
+## Where the wire schemas live
+
+Kipps-owned payloads are defined **only** in `packages/kipps-client/schemas/`
+(flat — no subfolders). One module per payload family once verified:
+
+- `common.py` — envelope, auth, and error shapes shared by sends and events
+- `messages.py` — outbound sends: text, template, media
+- `events.py` — inbound webhook/event payloads from Kipps
+
+Our inbound contract — the tools and event receiver Kipps calls — stays in
+`apps/api/src/kflow_api/schemas/`. Do not put a Kipps-owned shape there, and do
+not inline one in a route or service. The folder stays empty until this file
+records the shape as verified.
+
 ## What we know
 
 - Kipps has its own API.
