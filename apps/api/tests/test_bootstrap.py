@@ -117,3 +117,33 @@ def test_sqlite_parent_directory_is_created(tmp_path) -> None:
     app = create_app(Settings(env="test", database_url=url))
     with TestClient(app) as client:
         assert client.get("/health").status_code == 200
+
+
+def test_sqlite_migration_adds_course_demo_columns(tmp_path) -> None:
+    """Dev databases created before the demo policy existed are patched at boot."""
+    from sqlalchemy import create_engine, text
+
+    url = f"sqlite:///{tmp_path}/kflow.db"
+    engine = create_engine(url)
+    with engine.begin() as conn:
+        conn.execute(text("CREATE TABLE courses (id VARCHAR(36) PRIMARY KEY)"))
+        conn.execute(text("CREATE TABLE demo_joiners (id VARCHAR(36) PRIMARY KEY)"))
+    engine.dispose()
+
+    create_app(Settings(**{**BASE_SETTINGS, "database_url": url}))
+
+    engine = create_engine(url)
+    with engine.connect() as conn:
+        course_columns = {row[1] for row in conn.execute(text("PRAGMA table_info(courses)"))}
+        joiner_columns = {row[1] for row in conn.execute(text("PRAGMA table_info(demo_joiners)"))}
+    engine.dispose()
+
+    assert {
+        "demo_enabled",
+        "demo_max_per_learner",
+        "demo_capacity",
+        "demo_meet_url",
+        "demo_next_session",
+        "last_meet_sync_at",
+    } <= course_columns
+    assert "note" in joiner_columns

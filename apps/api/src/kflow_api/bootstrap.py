@@ -136,6 +136,21 @@ def _bootstrap_settings(session_factory, settings: Settings) -> None:
             logger.info("Seeded the Kipps API key from the KIPPS_TOOL_KEY environment variable")
 
 
+def _ensure_columns(conn, table: str, columns: dict[str, str]) -> None:
+    """Add any missing columns to an existing SQLite table.
+
+    `PRAGMA table_info` returns nothing for a table that does not exist yet —
+    in that case `create_all` has already built it from the current models, so
+    there is nothing to patch."""
+    existing = {row[1] for row in conn.execute(sqlalchemy_text(f"PRAGMA table_info({table})"))}
+    if not existing:
+        return
+    for name, ddl in columns.items():
+        if name not in existing:
+            conn.execute(sqlalchemy_text(f"ALTER TABLE {table} ADD COLUMN {name} {ddl}"))
+    conn.commit()
+
+
 def _migrate_sqlite(engine) -> None:
     """Tiny pragma-based migrations for dev SQLite databases.
 
@@ -145,14 +160,22 @@ def _migrate_sqlite(engine) -> None:
     if engine.dialect.name != "sqlite":
         return
     with engine.connect() as conn:
-        columns = {row[1] for row in conn.execute(sqlalchemy_text("PRAGMA table_info(team_profiles)"))}
-        if columns and "available" not in columns:
-            conn.execute(
-                sqlalchemy_text(
-                    "ALTER TABLE team_profiles ADD COLUMN available BOOLEAN NOT NULL DEFAULT 1"
-                )
-            )
-            conn.commit()
+        _ensure_columns(conn, "team_profiles", {"available": "BOOLEAN NOT NULL DEFAULT 1"})
+        # Demo policy was added after the first course schema; dev databases
+        # created before it need the columns backfilled.
+        _ensure_columns(
+            conn,
+            "courses",
+            {
+                "demo_enabled": "BOOLEAN NOT NULL DEFAULT 0",
+                "demo_max_per_learner": "INTEGER NOT NULL DEFAULT 1",
+                "demo_capacity": "INTEGER NOT NULL DEFAULT 0",
+                "demo_meet_url": "VARCHAR(500)",
+                "demo_next_session": "DATETIME",
+                "last_meet_sync_at": "DATETIME",
+            },
+        )
+        _ensure_columns(conn, "demo_joiners", {"note": "TEXT"})
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:

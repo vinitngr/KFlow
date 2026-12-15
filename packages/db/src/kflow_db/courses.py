@@ -4,6 +4,7 @@ from datetime import datetime
 from uuid import uuid4
 
 from sqlalchemy import (
+    Boolean,
     Date,
     DateTime,
     ForeignKey,
@@ -75,6 +76,16 @@ class Course(Base):
     # Optional link to the demand signal that created this course. Kept as a
     # plain string until the demand module gets its own table.
     demand_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
+    # Demo-class policy. Demo joiners are prospects, not enrollments, so the
+    # cap, capacity and Meet link live on the course the agent quotes from.
+    demo_enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    demo_max_per_learner: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
+    demo_capacity: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    demo_meet_url: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    demo_next_session: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    # When a Meet join log was last imported. Written by the manual sync stub
+    # until the real Meet contract is confirmed.
+    last_meet_sync_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=utcnow, onupdate=utcnow)
 
@@ -246,6 +257,8 @@ class DemoJoiner(Base):
     phone: Mapped[str] = mapped_column(String(40), nullable=False)
     email: Mapped[str | None] = mapped_column(String(320), nullable=True)
     source: Mapped[str | None] = mapped_column(String(80), nullable=True)
+    # Free-text note from the WhatsApp flow or the admin (e.g. "asked about EMI").
+    note: Mapped[str | None] = mapped_column(Text, nullable=True)
     requested_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=utcnow)
     preferred_batch_id: Mapped[str | None] = mapped_column(
         ForeignKey("course_batches.id", ondelete="SET NULL"), index=True, nullable=True
