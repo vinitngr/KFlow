@@ -17,6 +17,7 @@ export function Sidebar() {
   const { data, me, goAndOpen } = useKFlow();
   const { user, workspace } = useAuth();
   const [logoFailed, setLogoFailed] = useState(false);
+  const [collapsed, setCollapsed] = useState(false);
 
   const counts = {
     chats: data.chats.filter((c) => c.status === "ESCALATED").length,
@@ -38,29 +39,50 @@ export function Sidebar() {
   ];
 
   return (
-    <aside className="flex h-screen w-[248px] flex-none flex-col overflow-hidden bg-nav text-nav-2">
+    <aside className={cn("flex h-screen flex-none flex-col overflow-hidden bg-nav text-nav-2", collapsed ? "w-[72px]" : "w-[248px]")}>
       <div className="scrollbar-none flex min-h-0 flex-1 flex-col overflow-y-auto px-3.5 pt-5">
-        <div className="flex items-center gap-2.5 px-2 pb-[18px] text-[15px] font-semibold tracking-[-0.01em] text-white">
-          {workspace?.logoUrl && !logoFailed ? (
-            // eslint-disable-next-line @next/next/no-img-element -- workspace-uploaded logo, not an optimization target
-            <img
-              src={workspace.logoUrl}
-              alt=""
-              className="h-[30px] w-[30px] object-contain"
-              onError={() => setLogoFailed(true)}
-            />
-          ) : (
-            <KFlowLogo size={30} className="text-white" />
-          )}
-          <span>{workspace?.name ?? "KFlow"}</span>
+        <div className={cn("px-2 pb-[18px]", collapsed ? "flex flex-col items-center gap-1.5" : "flex items-center justify-between gap-2.5")}>
+          <div className={cn("flex items-center gap-2.5 text-[15px] font-semibold tracking-[-0.01em] text-white", collapsed && "justify-center")}>
+            {workspace?.logoUrl && !logoFailed ? (
+              // eslint-disable-next-line @next/next/no-img-element -- workspace-uploaded logo, not an optimization target
+              <img
+                src={workspace.logoUrl}
+                alt=""
+                className="h-[30px] w-[30px] flex-none object-contain"
+                onError={() => setLogoFailed(true)}
+              />
+            ) : (
+              <KFlowLogo size={30} className="flex-none text-white" />
+            )}
+            {!collapsed && <span className="truncate">{workspace?.name ?? "KFlow"}</span>}
+          </div>
+          <button
+            onClick={() => setCollapsed(!collapsed)}
+            aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+            title={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+            className={cn(
+              "flex h-7 w-7 flex-none items-center justify-center rounded-lg text-white/60 transition-colors hover:bg-white/10 hover:text-white",
+              collapsed && "mx-auto",
+            )}
+          >
+            {collapsed ? (
+              <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><path d="m4 12 4-4-4-4" /></svg>
+            ) : (
+              <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><path d="m12 4-4 4 4 4" /></svg>
+            )}
+          </button>
         </div>
 
         <div>
           {NAV.map((group) => (
             <div key={group.label}>
-              <div className="px-2.5 pt-3.5 pb-1.5 text-[10.5px] font-semibold tracking-[0.09em] text-[#5e7396] uppercase">
-                {group.label}
-              </div>
+              {!collapsed ? (
+                <div className="px-2.5 pt-3.5 pb-1.5 text-[10.5px] font-semibold tracking-[0.09em] text-[#5e7396] uppercase">
+                  {group.label}
+                </div>
+              ) : (
+                <div className="mx-2.5 mt-3 mb-2 border-t border-white/10 first:mt-0" />
+              )}
               {group.items.map((item) => {
                 const on = item.href === "/" ? pathname === "/" : pathname.startsWith(item.href);
                 const count = item.badge ? counts[item.badge] : 0;
@@ -68,16 +90,18 @@ export function Sidebar() {
                   <Link
                     key={item.key}
                     href={item.href}
+                    title={collapsed ? item.label : undefined}
                     className={cn(
-                      "relative mb-px flex w-full items-center gap-[11px] rounded-lg px-2.5 py-2 text-[13.5px] font-medium transition-colors",
+                      "relative mb-px flex w-full items-center rounded-lg text-[13.5px] font-medium transition-colors",
+                      collapsed ? "justify-center py-2.5" : "gap-[11px] px-2.5 py-2",
                       on
                         ? "bg-[#388bff]/15 text-white before:absolute before:top-2 before:-left-3.5 before:bottom-2 before:w-[3px] before:rounded-r-[3px] before:bg-[#4c9aff]"
                         : "text-nav-2 hover:bg-white/5 hover:text-white"
                     )}
                   >
                     <Icon name={item.icon as Parameters<typeof Icon>[0]["name"]} />
-                    {item.label}
-                    {item.badge && count > 0 ? (
+                    {!collapsed && <span>{item.label}</span>}
+                    {!collapsed && item.badge && count > 0 ? (
                       <span
                         className={cn(
                           "ml-auto font-mono text-[11px] font-medium",
@@ -95,34 +119,47 @@ export function Sidebar() {
         </div>
 
         <div className="mt-2.5 flex-1">
-          <div className="px-2.5 pt-3.5 pb-1.5 text-[10.5px] font-semibold tracking-[0.09em] text-[#5e7396] uppercase">
-            Live now
-          </div>
+          {!collapsed ? (
+            <div className="px-2.5 pt-3.5 pb-1.5 text-[10.5px] font-semibold tracking-[0.09em] text-[#5e7396] uppercase">
+              Live now
+            </div>
+          ) : (
+            <div className="mx-2.5 mt-3 mb-2 border-t border-white/10" />
+          )}
           {live.length ? (
             live.map((item) => (
               <button
                 key={item.k + item.id}
                 onClick={() => goAndOpen(item.v, item.k, item.id)}
-                className="flex w-full items-start gap-2.5 rounded-lg px-2.5 py-[7px] text-left text-xs hover:bg-white/5"
+                title={collapsed ? `${item.id} · ${item.by === me ? "You" : item.by}` : undefined}
+                className={cn(
+                  "flex w-full items-start rounded-lg text-left text-xs hover:bg-white/5",
+                  collapsed ? "justify-center py-2" : "gap-2.5 px-2.5 py-[7px]"
+                )}
               >
-                <span className={cn("mt-1.5 h-[7px] w-[7px] flex-none rounded-full", item.by === me ? "bg-live" : "bg-amber")} />
-                <span>
-                  <b className="block text-[12.5px] font-medium text-[#e6eefb]">{item.id}</b>
-                  <span className="text-[#7f93b5]">
-                    {item.by === me ? "You" : item.by} · {mAgo(item.at)}m
+                <span className={cn("h-[7px] w-[7px] flex-none rounded-full", item.by === me ? "bg-live" : "bg-amber", !collapsed && "mt-1.5")} />
+                {!collapsed && (
+                  <span>
+                    <b className="block text-[12.5px] font-medium text-[#e6eefb]">{item.id}</b>
+                    <span className="text-[#7f93b5]">
+                      {item.by === me ? "You" : item.by} · {mAgo(item.at)}m
+                    </span>
                   </span>
-                </span>
+                )}
               </button>
             ))
           ) : (
-            <div className="px-2.5 py-1.5 text-xs text-[#5e7396]">No one is working on anything</div>
+            !collapsed && <div className="px-2.5 py-1.5 text-xs text-[#5e7396]">No one is working on anything</div>
           )}
         </div>
       </div>
 
-      <div className="flex-none border-t border-white/10 px-3.5 pt-3.5 pb-3">
-        <div className="flex w-full items-center gap-2.5 rounded-[10px] p-2 text-left">
-          <span className="relative">
+      <div className={cn("flex-none border-t border-white/10 pt-3.5 pb-3", collapsed ? "px-2" : "px-3.5")}>
+        <div
+          className={cn("flex w-full items-center rounded-[10px] p-2 text-left", collapsed ? "justify-center" : "gap-2.5")}
+          title={collapsed ? `${user?.name ?? me} · ${user?.role ?? self?.role ?? "Team"}` : undefined}
+        >
+          <span className="relative flex-none">
             <span
               className="grid h-8 w-8 place-items-center rounded-full text-xs font-semibold text-white"
               style={{ background: user?.hue ?? self?.hue ?? "#1e3a66" }}
@@ -136,18 +173,22 @@ export function Sidebar() {
               )}
             />
           </span>
-          <span className="min-w-0">
-            <b className="block truncate text-[13px] leading-tight font-medium text-white">{user?.name ?? me}</b>
-            <small className="block truncate text-[11px] text-[#7f93b5]">{user?.role ?? self?.role ?? "Team"}</small>
-          </span>
-          <span
-            className={cn(
-              "ml-auto flex-none rounded-full px-1.5 py-px text-[9.5px] font-semibold tracking-wide uppercase",
-              available ? "bg-live/15 text-live" : "bg-amber/15 text-amber"
-            )}
-          >
-            {available ? "Active" : "Inactive"}
-          </span>
+          {!collapsed && (
+            <>
+              <span className="min-w-0">
+                <b className="block truncate text-[13px] leading-tight font-medium text-white">{user?.name ?? me}</b>
+                <small className="block truncate text-[11px] text-[#7f93b5]">{user?.role ?? self?.role ?? "Team"}</small>
+              </span>
+              <span
+                className={cn(
+                  "ml-auto flex-none rounded-full px-1.5 py-px text-[9.5px] font-semibold tracking-wide uppercase",
+                  available ? "bg-live/15 text-live" : "bg-amber/15 text-amber"
+                )}
+              >
+                {available ? "Active" : "Inactive"}
+              </span>
+            </>
+          )}
         </div>
       </div>
     </aside>

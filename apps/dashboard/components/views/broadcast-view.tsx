@@ -2,50 +2,100 @@
 
 import { useState } from "react";
 import { useKFlow } from "@/hooks/use-kflow";
-import type { GroupKind } from "@/lib/types";
-import { Button, Chip, Kpi, Panel, PanelTitle, Pill } from "@/components/ui/primitives";
+import type { AudienceGroup } from "@/lib/types";
+import { Button, Kpi, Panel, PanelTitle, Pill } from "@/components/ui/primitives";
 import { ago, sum } from "@/lib/utils";
+import { cn } from "@/lib/cn";
+import { ComposePanel } from "./broadcast/compose-panel";
+import { KIND_LABEL, KIND_TONE, type MergeMode, type PreviewRecipient } from "./broadcast/broadcast-data";
+import { NewGroupModal } from "./broadcast/new-group-modal";
+import { AddPersonModal } from "./broadcast/add-person-modal";
 
-const KIND_TONE: Record<GroupKind, "brand" | "accent" | "danger" | "warn" | "neutral"> = {
-  waitlist: "brand",
-  cohort: "accent",
-  refund: "danger",
-  segment: "warn",
-  manual: "neutral",
+const MODE_HINT: Record<MergeMode, string> = {
+  union: "Everyone who is in at least one picked pool, deduped by phone.",
+  intersect: "Only people who are in every picked pool.",
 };
 
-const KIND_LABEL: Record<GroupKind, string> = {
-  waitlist: "Waitlist",
-  cohort: "Cohort",
-  refund: "Refund",
-  segment: "Segment",
-  manual: "Manual",
-};
+interface PersonRef {
+  name: string;
+  phone: string;
+  email?: string;
+  source: string;
+  pools: AudienceGroup[];
+  refs: { pool: string; id: string }[];
+}
+
+const th = "bg-col px-3 py-2.5 text-left text-[11px] font-semibold tracking-[0.06em] text-mute uppercase";
+
+/** Union/intersect as a segmented control. */
+function Segmented({ value, onChange }: { value: MergeMode; onChange: (m: MergeMode) => void }) {
+  return (
+    <div className="inline-flex flex-none rounded-lg border border-line-2 bg-col p-[3px]">
+      {(["union", "intersect"] as MergeMode[]).map((m) => (
+        <button
+          key={m}
+          onClick={() => onChange(m)}
+          className={cn(
+            "h-[26px] rounded-[6px] px-3 text-[12px] font-medium transition-colors",
+            value === m ? "bg-card text-ink shadow-sm" : "text-mute hover:text-ink",
+          )}
+        >
+          {m === "union" ? "Union" : "Intersect"}
+        </button>
+      ))}
+    </div>
+  );
+}
 
 export function BroadcastView() {
-  const { data, sendBroadcast, createGroup, addPerson, removePerson } = useKFlow();
+  const { data, sendBroadcast, removePerson } = useKFlow();
 
   const [selected, setSelected] = useState<string[]>([]);
-  const [subject, setSubject] = useState("");
-  const [message, setMessage] = useState("");
-  const [showNew, setShowNew] = useState(false);
-  const [newName, setNewName] = useState("");
-  const [newDesc, setNewDesc] = useState("");
-  const [newKind, setNewKind] = useState<GroupKind>("manual");
-  const [personName, setPersonName] = useState("");
-  const [personPhone, setPersonPhone] = useState("");
-  const [targetGroup, setTargetGroup] = useState("");
+  const [mode, setMode] = useState<MergeMode>("union");
+  const [showNewGroup, setShowNewGroup] = useState(false);
+  const [showAddPerson, setShowAddPerson] = useState(false);
+  const [addPersonPool, setAddPersonPool] = useState("");
 
   const totalPeople = sum(data.groups.map((g) => g.members.length));
   const autoCount = data.groups.filter((g) => g.auto).length;
-  const lastBroadcast = data.log.filter((l) => l.type === "broadcast")[0];
+  const lastBroadcast = data.log.find((l) => l.type === "broadcast");
   const picked = data.groups.filter((g) => selected.includes(g.id));
-  const pickedPeople = sum(picked.map((g) => g.members.length));
+
+  // Resolve recipients across the picked pools with union/intersect semantics.
+  const people: PersonRef[] = [];
+  const byPhone = new Map<string, PersonRef>();
+  for (const g of picked) {
+    for (const m of g.members) {
+      let p = byPhone.get(m.phone);
+      if (!p) {
+        p = { name: m.name, phone: m.phone, email: m.email, source: m.source, pools: [], refs: [] };
+        byPhone.set(m.phone, p);
+        people.push(p);
+      }
+      p.pools.push(g);
+      p.refs.push({ pool: g.id, id: m.id });
+    }
+  }
+  const recipients =
+    mode === "intersect" && picked.length > 1 ? people.filter((p) => p.refs.length === picked.length) : people;
+
+  const previewRecipient: PreviewRecipient | null = recipients[0]
+    ? {
+        name: recipients[0].name,
+        phone: recipients[0].phone,
+        email: recipients[0].email,
+        source: recipients[0].source,
+        poolName: recipients[0].pools[0]?.name ?? "",
+        poolKind: KIND_LABEL[recipients[0].pools[0]?.kind ?? "manual"],
+      }
+    : null;
 
   const toggle = (id: string) =>
     setSelected((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
 
-  const memberRows = picked.flatMap((g) => g.members.map((m) => ({ g, m })));
+  const removeFromPools = (p: PersonRef) => {
+    for (const r of p.refs) removePerson(r.pool, r.id);
+  };
 
   return (
     <>
@@ -53,157 +103,189 @@ export function BroadcastView() {
         <div className="text-xs text-mute">Growth / Broadcast</div>
         <h1 className="mt-0.5 mb-1 text-2xl font-semibold tracking-[-0.02em]">Broadcast</h1>
         <div className="text-[13px] text-mute">
-          Pools of people kept fresh automatically — by AI, the refund board or cohorts. Send to everyone, one group, or any mix.
+          Pick pools, combine them, choose a template, and queue the send. Delivery over WhatsApp starts once Kipps is
+          connected.
         </div>
       </header>
 
       <div className="px-8 pt-5 pb-11">
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
           <Kpi label="People in pools" value={totalPeople.toLocaleString("en-IN")} detail="deduped at send time" />
-          <Kpi label="Groups" value={data.groups.length} detail={`${autoCount} maintained automatically`} />
-          <Kpi label="Selected now" value={pickedPeople} detail={`${picked.length} group${picked.length === 1 ? "" : "s"} picked`} detailClass="text-success" />
-          <Kpi label="Last broadcast" value={lastBroadcast ? ago(lastBroadcast.ts) : "—"} detail={lastBroadcast?.subj ?? "nothing sent yet"} />
+          <Kpi label="Pools" value={data.groups.length} detail={`${autoCount} maintained automatically`} />
+          <Kpi
+            label="Selected now"
+            value={recipients.length}
+            detail={`${picked.length} pool${picked.length === 1 ? "" : "s"} picked · ${mode}`}
+            detailClass="text-success"
+          />
+          <Kpi
+            label="Last broadcast"
+            value={lastBroadcast ? ago(lastBroadcast.ts) : "—"}
+            detail={lastBroadcast?.subj ?? "nothing sent yet"}
+          />
         </div>
 
-        <div className="mt-3.5 grid items-start gap-3.5 lg:grid-cols-[1.15fr_1fr]">
-          <Panel>
-            <div className="flex items-center">
-              <PanelTitle title="Groups" sub="AI and the internal system keep these pools updated; you can pull people out any time" />
-              <Button size="sm" className="ml-auto" onClick={() => setShowNew((v) => !v)}>+ New group</Button>
-            </div>
-
-            {showNew ? (
-              <div className="mb-3 rounded-lg border border-dashed border-line-2 p-3">
-                <div className="grid gap-3">
-                  <input className="h-9 rounded-md border border-line-2 px-2.5 text-[13px] outline-none focus:border-brand focus:ring-2 focus:ring-brand-bg" placeholder="Group name e.g. January cohort leads" value={newName} onChange={(e) => setNewName(e.target.value)} />
-                  <input className="h-9 rounded-md border border-line-2 px-2.5 text-[13px] outline-none focus:border-brand focus:ring-2 focus:ring-brand-bg" placeholder="What is it for?" value={newDesc} onChange={(e) => setNewDesc(e.target.value)} />
-                  <div className="flex items-center gap-2">
-                    {(["manual", "waitlist", "cohort", "refund", "segment"] as GroupKind[]).map((k) => (
-                      <Chip key={k} active={newKind === k} onClick={() => setNewKind(k)}>{KIND_LABEL[k]}</Chip>
-                    ))}
-                  </div>
-                  <div className="flex justify-end gap-2">
-                    <Button size="sm" onClick={() => setShowNew(false)}>Cancel</Button>
-                    <Button size="sm" variant="pri" onClick={() => { createGroup(newName, newDesc, newKind); setNewName(""); setNewDesc(""); setShowNew(false); }}>Create group</Button>
-                  </div>
-                </div>
-              </div>
-            ) : null}
-
-            <table className="w-full border-collapse overflow-hidden rounded-lg border border-line">
-              <thead>
-                <tr>
-                  <th className="w-9 bg-col px-3 py-2.5">
-                    <input
-                      type="checkbox"
-                      className="h-[15px] w-[15px] accent-brand"
-                      checked={selected.length === data.groups.length && data.groups.length > 0}
-                      onChange={(e) => setSelected(e.target.checked ? data.groups.map((g) => g.id) : [])}
-                      aria-label="Select all groups"
-                    />
-                  </th>
-                  <th className="bg-col px-3 py-2.5 text-left text-[11px] font-semibold tracking-[0.06em] text-mute uppercase">Group</th>
-                  <th className="bg-col px-3 py-2.5 text-left text-[11px] font-semibold tracking-[0.06em] text-mute uppercase">Kept by</th>
-                  <th className="bg-col px-3 py-2.5 text-right text-[11px] font-semibold tracking-[0.06em] text-mute uppercase">People</th>
-                </tr>
-              </thead>
-              <tbody>
-                {data.groups.map((g) => (
-                  <tr key={g.id} onClick={() => toggle(g.id)} className={`cursor-pointer border-t border-line ${selected.includes(g.id) ? "bg-brand-bg/40" : "hover:bg-col/60"}`}>
-                    <td className="px-3 py-2.5" onClick={(e) => e.stopPropagation()}>
-                      <input type="checkbox" className="h-[15px] w-[15px] accent-brand" checked={selected.includes(g.id)} onChange={() => toggle(g.id)} aria-label={`Select ${g.name}`} />
-                    </td>
-                    <td className="px-3 py-2.5 align-top">
-                      <b className="text-[13px] font-semibold">{g.name}</b>
-                      <div className="mt-0.5 text-xs text-mute">{g.desc}</div>
-                    </td>
-                    <td className="px-3 py-2.5 align-top">
-                      <Pill tone={KIND_TONE[g.kind]}>{KIND_LABEL[g.kind]}</Pill>
-                      <div className="mt-1 text-[11px] text-mute">{g.auto ? g.source : `${g.source} · ${ago(g.ts)}`}</div>
-                    </td>
-                    <td className="px-3 py-2.5 text-right align-top text-[13px] font-medium tabular-nums">{g.members.length}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </Panel>
-
+        <div className="mt-3.5 grid items-start gap-3.5 lg:grid-cols-[1.05fr_1fr]">
           <div className="grid gap-3.5">
             <Panel>
-              <PanelTitle title="Compose" sub="Goes out as WhatsApp + email when the backend is connected" />
-              <div className="grid gap-3">
-                <div className="flex flex-wrap gap-1.5">
-                  {picked.length ? (
-                    picked.map((g) => (
-                      <Chip key={g.id} active onClick={() => toggle(g.id)}>
-                        {g.name} · {g.members.length} ×
-                      </Chip>
-                    ))
-                  ) : (
-                    <span className="text-xs text-mute">No group picked yet — tick one or more groups on the left.</span>
-                  )}
-                </div>
-                <input className="h-9 rounded-md border border-line-2 px-2.5 text-[13px] outline-none focus:border-brand focus:ring-2 focus:ring-brand-bg" placeholder="Subject e.g. Kubernetes course is live" value={subject} onChange={(e) => setSubject(e.target.value)} />
-                <textarea className="h-[110px] resize-y rounded-md border border-line-2 px-2.5 py-2 text-[13px] outline-none focus:border-brand focus:ring-2 focus:ring-brand-bg" placeholder={'Hi {name}, ...'} value={message} onChange={(e) => setMessage(e.target.value)} />
-                <div className="flex items-center gap-2">
-                  <span className="text-xs text-mute">{pickedPeople ? `Will be personalised for ${pickedPeople} people` : "Pick a group first"}</span>
-                  <Button variant="pri" className="ml-auto" onClick={() => { sendBroadcast(selected, subject, message); setSubject(""); setMessage(""); }}>Send broadcast</Button>
-                </div>
+              <div className="flex items-start justify-between gap-3">
+                <PanelTitle title="Audience pools" sub="Pick one or more pools on the left to build the recipient list." />
+                <Button size="sm" className="flex-none" onClick={() => setShowNewGroup(true)}>
+                  + New pool
+                </Button>
               </div>
+
+              <div className="mb-2.5 flex flex-wrap items-center gap-2.5 rounded-lg bg-col/60 px-2.5 py-2">
+                <Segmented value={mode} onChange={setMode} />
+                <span className="min-w-0 text-[11.5px] text-mute">
+                  {mode === "intersect" && picked.length <= 1
+                    ? "Pick 2+ pools — intersect keeps only people present in all of them."
+                    : MODE_HINT[mode]}
+                </span>
+                <span className="ml-auto flex-none font-mono text-[11.5px] font-semibold text-ink-2">
+                  {recipients.length} people
+                </span>
+              </div>
+
+              <table className="w-full border-collapse overflow-hidden rounded-lg border border-line">
+                <thead>
+                  <tr>
+                    <th className={cn(th, "w-9 pr-0")}>
+                      <input
+                        type="checkbox"
+                        className="h-[15px] w-[15px] accent-brand"
+                        checked={selected.length === data.groups.length && data.groups.length > 0}
+                        onChange={(e) => setSelected(e.target.checked ? data.groups.map((g) => g.id) : [])}
+                        aria-label="Select all pools"
+                      />
+                    </th>
+                    <th className={th}>Pool</th>
+                    <th className={th}>Kept by</th>
+                    <th className={cn(th, "text-right")}>People</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {data.groups.map((g) => {
+                    const on = selected.includes(g.id);
+                    return (
+                      <tr
+                        key={g.id}
+                        onClick={() => toggle(g.id)}
+                        className={cn(
+                          "cursor-pointer border-t border-line transition-colors",
+                          on ? "bg-brand-bg/40" : "hover:bg-col/60",
+                        )}
+                      >
+                        <td className="px-3 py-2.5" onClick={(e) => e.stopPropagation()}>
+                          <input
+                            type="checkbox"
+                            className="h-[15px] w-[15px] accent-brand"
+                            checked={on}
+                            onChange={() => toggle(g.id)}
+                            aria-label={`Select ${g.name}`}
+                          />
+                        </td>
+                        <td className="px-3 py-2.5 align-top">
+                          <b className="text-[13px] font-semibold">{g.name}</b>
+                          <div className="mt-0.5 text-xs text-mute">{g.desc}</div>
+                        </td>
+                        <td className="px-3 py-2.5 align-top">
+                          <Pill tone={KIND_TONE[g.kind]}>{KIND_LABEL[g.kind]}</Pill>
+                          <div className="mt-1 text-[11px] text-mute">
+                            {g.auto ? g.source : `${g.source} · ${ago(g.ts)}`}
+                          </div>
+                        </td>
+                        <td className="px-3 py-2.5 text-right align-top text-[13px] font-medium tabular-nums">
+                          {g.members.length}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
             </Panel>
 
             <Panel>
               <PanelTitle
-                title="People in the picked pools"
-                sub={picked.length ? `${memberRows.length} people · remove anyone you don't want to message` : "Pick a group to see who is in it"}
+                title="Recipients"
+                sub={
+                  picked.length
+                    ? `${recipients.length} of ${totalPeople} people match (${mode}).`
+                    : "Pick a pool above to see exactly who gets the message."
+                }
               />
               {picked.length ? (
                 <>
                   <table className="w-full border-collapse overflow-hidden rounded-lg border border-line">
                     <thead>
                       <tr>
-                        <th className="bg-col px-3 py-2 text-left text-[11px] font-semibold tracking-[0.06em] text-mute uppercase">Person</th>
-                        <th className="bg-col px-3 py-2 text-left text-[11px] font-semibold tracking-[0.06em] text-mute uppercase">Pool</th>
-                        <th className="bg-col px-3 py-2 text-left text-[11px] font-semibold tracking-[0.06em] text-mute uppercase">Why they’re here</th>
-                        <th className="bg-col px-3 py-2" />
+                        <th className={th}>Person</th>
+                        <th className={th}>In pools</th>
+                        <th className={cn(th, "w-20 text-right")}></th>
                       </tr>
                     </thead>
                     <tbody>
-                      {memberRows.slice(0, 30).map(({ g, m }) => (
-                        <tr key={g.id + m.id} className="border-t border-line">
+                      {recipients.slice(0, 25).map((p) => (
+                        <tr key={p.phone} className="border-t border-line">
                           <td className="px-3 py-2">
-                            <b className="text-[13px] font-medium">{m.name}</b>
-                            <div className="font-mono text-[11px] text-mute">{m.phone}</div>
+                            <b className="text-[13px] font-medium">{p.name}</b>
+                            <div className="font-mono text-[11px] text-mute">{p.phone}</div>
                           </td>
-                          <td className="px-3 py-2 text-xs text-mute">{g.name}</td>
-                          <td className="px-3 py-2 text-xs text-mute">{m.source}</td>
+                          <td className="px-3 py-2 text-xs text-mute">
+                            <span title={p.pools.map((g) => g.name).join(" · ")}>
+                              {p.pools.length > 1 ? `${p.pools[0].name} +${p.pools.length - 1}` : p.pools[0].name}
+                            </span>
+                          </td>
                           <td className="px-3 py-2 text-right">
-                            <Button size="sm" variant="ghost" onClick={() => removePerson(g.id, m.id)}>Remove</Button>
+                            <Button size="sm" variant="ghost" onClick={() => removeFromPools(p)}>
+                              Remove
+                            </Button>
                           </td>
                         </tr>
                       ))}
                     </tbody>
                   </table>
-                  {memberRows.length > 30 ? (
-                    <div className="pt-2 text-center text-xs text-mute">+{memberRows.length - 30} more people in these pools</div>
+                  {recipients.length > 25 ? (
+                    <div className="pt-2 text-center text-xs text-mute">
+                      +{recipients.length - 25} more people in these pools
+                    </div>
                   ) : null}
                 </>
-              ) : null}
+              ) : (
+                <div className="rounded-lg border border-dashed border-line-2 px-3 py-6 text-center">
+                  <div className="text-[13px] font-medium text-ink-2">No pool picked yet</div>
+                  <div className="mt-1 text-xs text-mute">{MODE_HINT[mode]}</div>
+                </div>
+              )}
 
-              <div className="mt-3 flex items-center gap-2 border-t border-line pt-3">
-                <select className="h-[30px] rounded-md border border-line-2 bg-card px-2 text-[12.5px] outline-none focus:border-brand focus:ring-2 focus:ring-brand-bg" value={targetGroup || data.groups[0]?.id || ""} onChange={(e) => setTargetGroup(e.target.value)}>
-                  {data.groups.map((g) => (
-                    <option key={g.id} value={g.id}>{g.name}</option>
-                  ))}
-                </select>
-                <input className="h-[30px] w-32 rounded-md border border-line-2 px-2 text-[12.5px] outline-none focus:border-brand focus:ring-2 focus:ring-brand-bg" placeholder="Name" value={personName} onChange={(e) => setPersonName(e.target.value)} />
-                <input className="h-[30px] w-36 rounded-md border border-line-2 px-2 text-[12.5px] outline-none focus:border-brand focus:ring-2 focus:ring-brand-bg" placeholder="+91 …" value={personPhone} onChange={(e) => setPersonPhone(e.target.value)} />
-                <Button size="sm" className="ml-auto" onClick={() => { addPerson(targetGroup || data.groups[0]?.id || "", personName, personPhone); setPersonName(""); setPersonPhone(""); }}>Add person</Button>
+              <div className="mt-3 flex items-center gap-2.5 border-t border-line pt-3">
+                <Button
+                  size="sm"
+                  onClick={() => {
+                    setAddPersonPool(picked[0]?.id ?? data.groups[0]?.id ?? "");
+                    setShowAddPerson(true);
+                  }}
+                >
+                  + Add person
+                </Button>
+                <span className="text-[11px] text-mute">Adds someone to a pool so future broadcasts reach them.</span>
               </div>
             </Panel>
           </div>
+
+          <ComposePanel
+            recipient={previewRecipient}
+            recipientCount={recipients.length}
+            mode={mode}
+            onSend={(subject, body) => sendBroadcast(selected, subject, body)}
+          />
         </div>
       </div>
+
+      {showNewGroup ? <NewGroupModal onClose={() => setShowNewGroup(false)} /> : null}
+      {showAddPerson ? (
+        <AddPersonModal defaultPool={addPersonPool} onClose={() => setShowAddPerson(false)} />
+      ) : null}
     </>
   );
 }

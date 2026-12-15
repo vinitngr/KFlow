@@ -2,7 +2,6 @@
 
 /** Shared overlay for course sub-forms (add batch, module, asset…). */
 import type { ReactNode } from "react";
-import { cn } from "@/lib/cn";
 
 export function CourseModal({
   label,
@@ -51,11 +50,5 @@ export function CourseModal({
   );
 }
 
-/** Field styling shared by the course modals (matches member-modal). */
-export const modalInputCls =
-  "h-9 rounded-md border border-line-2 px-2.5 text-[13px] outline-none focus:border-brand focus:ring-2 focus:ring-brand-bg";
-export const modalTextareaCls = cn(
-  "min-h-[64px] rounded-md border border-line-2 px-2.5 py-2 text-[13px] outline-none",
-  "focus:border-brand focus:ring-2 focus:ring-brand-bg",
-);
-export const modalLabelCls = "text-xs font-semibold text-ink-2";
+/** Field styling lives in ui/modal so every popup shares one definition. */
+export { modalInputCls, modalTextareaCls, modalLabelCls } from "@/components/ui/modal";
