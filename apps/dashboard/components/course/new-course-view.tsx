@@ -437,8 +437,12 @@ export function NewCourseView({ demandId }: { demandId: string | null }) {
           <Link href="/courses" className="mr-auto text-[13px] text-mute hover:text-ink">
             Cancel
           </Link>
-          <Button onClick={() => form.submit(false)}>Save as draft</Button>
-          <Button variant="pri" onClick={() => form.submit(true)}>Publish course live</Button>
+          <Button onClick={() => form.submit(false)} disabled={form.submitting}>
+            {form.submitting ? "Saving…" : "Save as draft"}
+          </Button>
+          <Button variant="pri" onClick={() => form.submit(true)} disabled={form.submitting}>
+            {form.submitting ? "Saving…" : "Publish course live"}
+          </Button>
         </div>
       </div>
     </>

@@ -159,6 +159,10 @@ class CourseDetailResponse(OkResponse):
     course: CourseOut
 
 
+class CourseDeletedResponse(OkResponse):
+    removedId: str
+
+
 class BatchResponse(OkResponse):
     batch: CourseBatchOut
 

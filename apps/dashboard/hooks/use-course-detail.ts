@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo } from "react";
+import { useEffect, useMemo } from "react";
 import { useKFlow } from "@/hooks/use-kflow";
 import {
   attendanceStats,
@@ -31,9 +31,18 @@ export function useCourseDetail(
   batchFilter: string,
   chartMode: "daily" | "weekly",
 ): CourseDetailModel {
-  const { cById } = useKFlow();
+  const { cById, courseActions } = useKFlow();
   const course = cById(courseId);
   const today = todayISO();
+
+  // The list endpoint omits the learner join; the detail page needs learners
+  // and their attendance, so fetch the full aggregate once per course.
+  const { refreshCourse } = courseActions;
+  useEffect(() => {
+    void refreshCourse(courseId);
+    // refreshCourse is a fresh closure each render; re-running on it would loop.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [courseId]);
 
   return useMemo(() => {
     if (!course) {

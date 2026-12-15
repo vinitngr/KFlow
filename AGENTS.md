@@ -55,12 +55,13 @@ We **do not know** Kipps' real outbound API yet. The user will provide it.
 
 | Area | Status |
 | --- | --- |
-| Next.js dashboard (`apps/dashboard`) | Working, client-side demo data |
-| Admin/team pages | Working against demo data |
-| FastAPI API (`apps/api`) | Scaffolded: email/password auth, sessions, invite + reset flows, structured logging, tests |
-| Kipps tool API | Designed in docs, not implemented yet |
+| Next.js dashboard (`apps/dashboard`) | Working; courses read/write the API, other domains still demo data |
+| Admin/team pages | Working against the real API |
+| Course admin + contacts API | Implemented: `/api/admin/courses*`, `/api/admin/contacts` (session auth, admin-only mutations) |
+| FastAPI API (`apps/api`) | Email/password auth, sessions, invite + reset flows, courses, structured logging, tests |
+| Kipps tool API | Course lookup tools implemented (`/api/tools/courses*`, API key); other tools designed in docs |
 | Kipps REST client | **TBD — waiting for Kipps' real API** |
-| Persistence (`packages/db`) | SQLAlchemy models for auth (SQLite); demo dashboard still in-memory |
+| Persistence (`packages/db`) | SQLAlchemy models for auth + courses (SQLite); other dashboard domains in-memory |
 | Tests | API: pytest suite. Dashboard: none yet |
 | CI | `.github/workflows/ci.yml`: API tests + dashboard typecheck/build |
 | Multi-tenancy | Explicitly out of scope |

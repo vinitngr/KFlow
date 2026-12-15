@@ -853,7 +853,7 @@ export function KFlowProvider({ children }: { children: ReactNode }) {
     return () => clearInterval(timer);
   }, [me]);
 
-  const courseActions = useCourseSlice({ dataRef, commit, toast, me });
+  const courseActions = useCourseSlice({ dataRef, commit, toast });
 
   const value: KFlowContext = {
     data,

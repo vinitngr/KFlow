@@ -1,7 +1,11 @@
 # Course Admin API (Target Contract)
 
-> **Status:** Designed / **not implemented in `apps/api` yet**.  
-> The Next.js dashboard currently runs these flows against local mock state (`apps/dashboard/hooks/kflow/use-course-slice.ts`). When the FastAPI course routes are implemented, wire them to the contracts below.
+> **Status: implemented in `apps/api`, wired to the dashboard.** The routes live
+> under `apps/api/src/kflow_api/routes/admin/` and the dashboard calls them
+> through `apps/dashboard/lib/course-api.ts`. Fields below match
+> `schemas/course_outputs.py`; anything marked **TBD** here has no backend yet
+> because it needs the Kipps outbound API (broadcast, nudges) or a confirmed
+> Google Meet import contract.
 
 ## Interactive API Docs (`/docs`)
 
@@ -92,19 +96,28 @@ Query/body flag `publish: boolean` (optional, default `false`) determines whethe
 
 ---
 
-### 2. Get Course Detail
+### 2. List & Get Course
 
-`GET /api/admin/courses/{courseId}`
+- `GET /api/admin/courses` — course cards for the catalog. Aggregates
+  (`enrolled`, `prog`, `comp`, `stalled`, `modules`) are computed; `learners`
+  stays empty so list responses avoid the per-contact join.
+- `GET /api/admin/courses/{courseId}` — the full aggregate: metadata,
+  `batches[]`, `syllabus[]`, `files[]`, `learners[]` (with `attendance` map by
+  `YYYY-MM-DD`), `demo` policy, and `demoJoiners[]`.
 
-Returns the full `Course` aggregate: metadata, `batches[]`, `syllabus[]`, `files[]`, `learners[]` (with `attendance` map by `YYYY-MM-DD`), `demo` policy, and `demoJoiners[]`.
+Both require a signed-in session; any member may read.
 
 ---
 
-### 3. Publish Course
+### 3. Publish & Delete Course
 
-`POST /api/admin/courses/{courseId}/publish`
-
-Transitions a `Draft` course to `Live`. If linked to a `demandId`, marks the demand item launched and triggers waitlist notification.
+- `POST /api/admin/courses/{courseId}/publish` — transitions a `Draft` course to
+  `Live`; publishing again is a no-op. The linked `demandId` stays a plain
+  reference until the demand module has tables. **Waitlist notification is TBD**
+  (needs Kipps outbound).
+- `DELETE /api/admin/courses/{courseId}` — deletes the course, its batches,
+  syllabus, files, demo joiners, enrollments and attendance. **Contacts are not
+  deleted**: a person may be enrolled elsewhere. Admin only.
 
 ---
 
@@ -119,8 +132,17 @@ Transitions a `Draft` course to `Live`. If linked to a `demandId`, marks the dem
 
 ### 5. Learners, Batch Assignment & Meet Attendance
 
+- `POST /api/admin/courses/{courseId}/learners` — enroll a learner by
+  `{ name, phone, email?, batchId?, source? }`. The contact is reused when the
+  phone already exists; one enrollment per (contact, course).
 - `PATCH /api/admin/courses/{courseId}/learners/{learnerId}/batch` — Assign or reassign a learner's cohort: `{ "batchId": "CRS-01-B1" }` (or `null`).
-- `POST /api/admin/courses/{courseId}/batches/{batchId}/sync-attendance` — Sync Google Meet join logs for the latest scheduled session and mark `present` / `absent` on each enrolled learner's `attendance[YYYY-MM-DD]` map.
+- `POST /api/admin/courses/{courseId}/batches/{batchId}/attendance` — mark one
+  learner for one day: `{ learnerId, date, mark: present|absent|excused }`.
+  The learner must be assigned to that batch (400 otherwise).
+- `POST /api/admin/courses/{courseId}/batches/{batchId}/sync-attendance` —
+  **stub.** Records `lastMeetSyncAt` and returns a `detail` saying the import is
+  not configured. It marks nobody. Real Google Meet join-log import is **TBD**
+  until a confirmed Meet contract exists.
 
 ---
 
@@ -133,19 +155,44 @@ Transitions a `Draft` course to `Live`. If linked to a `demandId`, marks the dem
 
 ---
 
-### 7. Bulk Course Broadcast & Nudge (WhatsApp)
+### 7. Bulk Course Broadcast & Nudge (WhatsApp) — TBD
 
+Not implemented. Sending needs the Kipps outbound contract
+(`packages/kipps-client/`), which is still unverified, so the dashboard shows a
+"not connected yet" toast and sends nothing.
+
+Planned (do not implement from this sketch):
 - `POST /api/admin/courses/{courseId}/broadcast`
-  - Request: `{ "audience": "all" | "<batchId>", "subject": "Tonight's Meet link", "message": "..." }`
+  - Request: `{ "audience": "all" | "<batchId>", "subject": "...", "message": "..." }`
   - Idempotency key recommended (`Idempotency-Key` header).
-  - Outbound WhatsApp delivery delegates to `packages/kipps-client/` (**wire shape TBD**).
-- `POST /api/admin/courses/{courseId}/nudge-stalled` — Send a check-in nudge to stalled learners.
+- `POST /api/admin/courses/{courseId}/nudge-stalled` — check-in nudge to
+  stalled learners.
 
 ---
 
 ### 8. Demo Class Policy & Joiner Register
 
 - `PATCH /api/admin/courses/{courseId}/demo` — Update `enabled`, `maxPerLearner`, `capacity`, `meetUrl`, `nextSession`.
+- `POST /api/admin/courses/{courseId}/demo/joiners` — register a prospect
+  (`name`, `phone`, `email?`, `source?`, `note?`, `preferredBatchId?`). Returns
+  409 when demo classes are disabled for the course.
 - `POST /api/admin/courses/{courseId}/demo/joiners/{joinerId}/decision`
   - Request: `{ "action": "approve" | "waitlist" | "reject" | "mark_attended", "batchId": "CRS-01-B1" }`
   - Enforces/surfaces `maxPerLearner` demo cap before admitting repeat demo joiners.
+  - `approve` only changes the joiner's status. Enrolling is a separate
+    `POST /learners` call; the dashboard composes the two so an approved demo
+    attendee shows up in the learner list.
+
+---
+
+### 9. Contacts
+
+One `contacts` row per person, shared by chat, orders, demos and manual entry.
+Course membership is read from enrollments, never stored on the contact.
+
+- `GET /api/admin/contacts?search=&limit=&offset=` — search name/phone/email.
+- `POST /api/admin/contacts` — `{ name, phone, email?, source? }`; 409 when the
+  phone already exists.
+- `GET /api/admin/contacts/{contactId}` — contact plus lightweight enrollment
+  references (course title, batch name, status, progress).
+

@@ -175,6 +175,18 @@ def publish_course(db: Session, course: Course) -> Course:
     return course
 
 
+def delete_course(db: Session, course: Course) -> str:
+    """Delete a course and everything that hangs off it.
+
+    Batches, syllabus, assets, demo joiners, enrollments and their attendance
+    cascade with the row. Contacts survive: a person is workspace data, not
+    course data, and may be enrolled elsewhere."""
+    course_id = course.id
+    db.delete(course)
+    db.commit()
+    return course_id
+
+
 def add_batch(
     db: Session,
     course_id: str,

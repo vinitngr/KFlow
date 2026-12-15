@@ -67,6 +67,7 @@ export function useNewCourseForm(demandId: string | null) {
   const [assets, setAssets] = useState<{ name: string; kind: string }[]>([
     { name: "Course-syllabus.pdf", kind: "PDF" },
   ]);
+  const [submitting, setSubmitting] = useState(false);
 
   function addBatch() {
     setBatches((prev) => [...prev, makeDefaultBatch(today, durationWeeks, prev.length)]);
@@ -124,7 +125,8 @@ export function useNewCourseForm(demandId: string | null) {
     setAssets((prev) => prev.filter((_, i) => i !== idx));
   }
 
-  function submit(publish: boolean) {
+  async function submit(publish: boolean) {
+    if (submitting) return;
     const payload: CourseCreatePayload = {
       title: title.trim() || "Untitled course",
       category,
@@ -143,12 +145,20 @@ export function useNewCourseForm(demandId: string | null) {
       assets,
       demandId: demand?.id ?? null,
     };
-    const created = courseActions.createCourse(payload, publish);
-    router.push(`/courses/${created.id}`);
+    setSubmitting(true);
+    try {
+      const created = await courseActions.createCourse(payload, publish);
+      // The form stays on screen when the API rejects the payload; the toast
+      // carries the server's message.
+      if (created) router.push(`/courses/${created.id}`);
+    } finally {
+      setSubmitting(false);
+    }
   }
 
   return {
     demand,
+    submitting,
     title, setTitle,
     category, setCategory,
     mode, setMode,

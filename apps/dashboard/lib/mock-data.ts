@@ -11,7 +11,6 @@ import type {
   Settings,
 } from "./types";
 import { MIN, first } from "./utils";
-import { createMockCourses } from "./course-mock";
 
 /** The team member the mock data treats as "you". Before a real session is
     known, the seed persona stands in for it. */
@@ -555,7 +554,9 @@ export function createInitialData(now: number = PREVIEW_NOW, persona: SeedPerson
     { id: "DM-00", topic: "Freelancing starter", cat: "Non-tech", mode: "Online", asks: 46, trend: 0, wait: 46, price: 1999, status: "live", spark: [4, 5, 6, 7, 8, 8, 8], course: "CRS-06", quotes: ["How do I find clients?"], ai: "Launched last month. 46 waitlisted learners were notified, 31 enrolled." },
   ];
 
-  const courses = createMockCourses(now);
+  // Courses are server-owned now: the provider hydrates them from
+  // `/api/admin/courses`. `course-mock.ts` stays on disk as a reference seed.
+  const courses: Course[] = [];
 
   const groups: AudienceGroup[] = [
     {

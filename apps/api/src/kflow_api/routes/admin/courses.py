@@ -12,7 +12,11 @@ from sqlalchemy.orm import Session
 from kflow_api.plugins.auth import get_current_user
 from kflow_api.plugins.dependencies import get_db, require_admin
 from kflow_api.schemas.course_inputs import CourseCreateRequest
-from kflow_api.schemas.course_outputs import CourseDetailResponse, CourseListResponse
+from kflow_api.schemas.course_outputs import (
+    CourseDeletedResponse,
+    CourseDetailResponse,
+    CourseListResponse,
+)
 from kflow_api.services import courses as course_service
 from kflow_api.services.auth import AuthenticatedUser
 from kflow_api.services.course_serializers import course_detail_out, course_out
@@ -63,3 +67,17 @@ def publish_course(
     """Draft → Live. Publishing an already-live course is a no-op."""
     course = course_service.publish_course(db, course_service.course_or_404(db, course_id))
     return course_detail_out(db, course)
+
+
+@router.delete("/courses/{course_id}", response_model=CourseDeletedResponse)
+def delete_course(
+    course_id: str,
+    actor: AuthenticatedUser = Depends(require_admin),
+    db: Session = Depends(get_db),
+) -> CourseDeletedResponse:
+    """Remove a course and its batches, syllabus, files, joiners, enrollments.
+
+    Contacts are workspace data and are not deleted with the course.
+    """
+    course = course_service.course_or_404(db, course_id)
+    return CourseDeletedResponse(removedId=course_service.delete_course(db, course))

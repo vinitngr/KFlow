@@ -27,9 +27,17 @@ export function OverviewView() {
   const refVal = sum(openRef.map((t) => t.amt));
   const topD = [...data.demand].filter((d) => d.status !== "live").sort((a, b) => b.asks - a.asks).slice(0, 4);
   const lives = data.courses.filter((c) => c.status === "Live");
-  const low = [...lives].sort((a, b) => a.rating - b.rating)[0];
   const handsOn = sum(data.chats.filter((c) => c.status === "ACTIVE").map(() => 1));
   const avgProg = lives.length ? Math.round(sum(lives.map((c) => c.prog)) / lives.length) : 0;
+
+  // Courses are server-owned and a fresh workspace has none yet.
+  function liveInsight(): [string, string, string, string] {
+    const low = [...lives].sort((a, b) => a.rating - b.rating)[0];
+    const icon: [string, string, string] = ["★", "var(--color-accent-bg)", "var(--color-accent)"];
+    return low
+      ? [...icon, `${low.title} has the lowest rating (${low.rating.toFixed(1)}) and the biggest drop at module ${low.drop.m}. A fix there would also cut refunds.`]
+      : [...icon, "No live course yet. Publish one to start tracking completion, ratings, and drop-off here."];
+  }
   const gaps = SKILLS.filter((s) => !data.team.some((m) => m.status === "active" && m.skills.includes(s)));
 
   const insights: [string, string, string, string][] = [
@@ -52,7 +60,7 @@ export function OverviewView() {
       gaps.length ? "var(--color-danger)" : "var(--color-success)",
       gaps.length ? `No active teammate covers ${gaps.join(", ")}. Chats on these will fall back to the admin.` : "Every skill has at least one active teammate.",
     ],
-    ["★", "var(--color-accent-bg)", "var(--color-accent)", `${low.title} has the lowest rating (${low.rating.toFixed(1)}) and the biggest drop at module ${low.drop.m}. A fix there would also cut refunds.`],
+    liveInsight(),
   ];
 
   return (

@@ -45,7 +45,10 @@ export function CourseDetailView({ courseId }: { courseId: string }) {
       <div className="px-8 py-12">
         <div className="rounded-xl border border-line bg-card p-6 text-center">
           <h1 className="text-lg font-semibold">Course not found</h1>
-          <p className="mt-1 text-[13px] text-mute">No course matches ID {courseId} in the current mock workspace.</p>
+          <p className="mt-1 text-[13px] text-mute">
+            No course matches ID {courseId} in this workspace. It may still be loading, or it was
+            deleted.
+          </p>
           <div className="mt-4">
             <Link href="/courses" className="text-[13px] font-medium text-brand hover:underline">
               ← Back to courses
