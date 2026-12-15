@@ -235,26 +235,6 @@ export async function markAttendance(
   return toLearner(body.learner);
 }
 
-export interface AttendanceSyncResult {
-  course: Course;
-  detail: string;
-  syncedAt: string | null;
-}
-
-export async function syncAttendance(
-  courseId: string,
-  batchId: string,
-): Promise<AttendanceSyncResult> {
-  const body = await request<{
-    course: ApiCourse;
-    detail: string;
-    syncedAt: string | null;
-  }>(`/courses/${courseId}/batches/${batchId}/sync-attendance`, { method: "POST" });
-  return { course: toCourse(body.course), detail: body.detail, syncedAt: body.syncedAt };
-}
-
-/* ---------- Demo class ---------- */
-
 export type DemoPatch = Partial<
   Pick<CourseDemoSettings, "enabled" | "maxPerLearner" | "capacity" | "meetUrl" | "nextSession">
 >;

@@ -31,17 +31,11 @@ const ATTENDANCE_LABEL = {
 
 export function LearnersTab({ detail }: { detail: CourseDetailModel }) {
   const { courseActions } = useKFlow();
-  const { course, learners, learnerStats, batchFilter, today } = detail;
+  const { course, learners, learnerStats, today } = detail;
   const [query, setQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
-  const [syncBatchId, setSyncBatchId] = useState(
-    batchFilter !== "all" ? batchFilter : (course?.batches[0]?.id ?? ""),
-  );
 
   if (!course) return null;
-
-  const activeSyncBatchId =
-    batchFilter !== "all" ? batchFilter : (syncBatchId || course.batches[0]?.id || "");
 
   const filtered = learners.filter((l) => {
     if (statusFilter !== "all" && l.status !== statusFilter) return false;
@@ -56,38 +50,13 @@ export function LearnersTab({ detail }: { detail: CourseDetailModel }) {
     <div className="space-y-4">
       <AdminPanel
         title="Learners & daily attendance"
-        sub="Click any session cell to mark Present, Absent, or Excused. Sync Meet attendance is simulated for now."
+        sub="Click any session cell to mark Present, Absent, or Excused."
         aside={
-          <div className="flex flex-wrap items-center gap-2">
-            {course.batches.length > 0 ? (
-              <div className="flex items-center gap-1.5">
-                {batchFilter === "all" && course.batches.length > 1 ? (
-                  <select
-                    aria-label="Batch to sync"
-                    value={activeSyncBatchId}
-                    onChange={(e) => setSyncBatchId(e.target.value)}
-                    className={panelSelectSmClass}
-                  >
-                    {course.batches.map((b) => (
-                      <option key={b.id} value={b.id}>{b.name}</option>
-                    ))}
-                  </select>
-                ) : null}
-                <Button
-                  size="sm"
-                  variant="pri"
-                  onClick={() => activeSyncBatchId && courseActions.syncMeetAttendance(course.id, activeSyncBatchId)}
-                >
-                  Sync Meet attendance (mock)
-                </Button>
-              </div>
-            ) : null}
-            {stalledCount > 0 ? (
-              <Button size="sm" onClick={() => courseActions.nudge(course.id)}>
-                Nudge {stalledCount} stalled
-              </Button>
-            ) : null}
-          </div>
+          stalledCount > 0 ? (
+            <Button size="sm" onClick={() => courseActions.nudge(course.id)}>
+              Nudge {stalledCount} stalled
+            </Button>
+          ) : null
         }
       >
         <div className="mb-4 flex flex-wrap items-center gap-2.5">

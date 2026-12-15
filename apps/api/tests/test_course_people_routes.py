@@ -118,25 +118,6 @@ def test_attendance_requires_the_learner_in_the_batch(admin_client: TestClient) 
     assert response.status_code == 400
 
 
-def test_sync_attendance_is_an_honest_stub(admin_client: TestClient) -> None:
-    course = create_course(admin_client)
-    batch_id = course["batches"][0]["id"]
-    admin_client.post(
-        f"/api/admin/courses/{course['id']}/learners",
-        json={"name": "Asha Rao", "phone": "+919999999999", "batchId": batch_id},
-    )
-
-    response = admin_client.post(
-        f"/api/admin/courses/{course['id']}/batches/{batch_id}/sync-attendance"
-    )
-    assert response.status_code == 200, response.text
-    body = response.json()
-    assert "not configured" in body["detail"]
-    assert body["syncedAt"] is not None
-    # No marks were invented.
-    assert body["course"]["learners"][0]["attendance"] == {}
-
-
 # --- Demo classes -----------------------------------------------------------
 
 

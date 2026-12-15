@@ -139,10 +139,8 @@ Both require a signed-in session; any member may read.
 - `POST /api/admin/courses/{courseId}/batches/{batchId}/attendance` — mark one
   learner for one day: `{ learnerId, date, mark: present|absent|excused }`.
   The learner must be assigned to that batch (400 otherwise).
-- `POST /api/admin/courses/{courseId}/batches/{batchId}/sync-attendance` —
-  **stub.** Records `lastMeetSyncAt` and returns a `detail` saying the import is
-  not configured. It marks nobody. Real Google Meet join-log import is **TBD**
-  until a confirmed Meet contract exists.
+- **Google Meet attendance import — TBD, not implemented.** No endpoint exists;
+  the dashboard has no sync button. It waits on a confirmed Meet contract.
 
 ---
 

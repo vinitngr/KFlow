@@ -26,7 +26,6 @@ export interface PeopleActions {
     mark: AttendanceMark,
   ) => Promise<void>;
   toggleLearnerAttendance: (courseId: string, learnerId: string, date: string) => Promise<void>;
-  syncMeetAttendance: (courseId: string, batchId: string) => Promise<void>;
   approveDemoJoiner: (courseId: string, joinerId: string, batchId?: string | null) => Promise<void>;
   waitlistDemoJoiner: (courseId: string, joinerId: string) => Promise<void>;
   rejectDemoJoiner: (courseId: string, joinerId: string) => Promise<void>;
@@ -121,18 +120,6 @@ export function useCoursePeopleSlice({ dataRef, toast, applyCourse, patchCourse 
     const current = learner.attendance[date];
     const next = current ? MARKS[(MARKS.indexOf(current) + 1) % MARKS.length] : "present";
     await setLearnerAttendance(courseId, learnerId, date, next);
-  }
-
-  async function syncMeetAttendance(courseId: string, batchId: string): Promise<void> {
-    try {
-      const result = await api.syncAttendance(courseId, batchId);
-      applyCourse(result.course);
-      // The endpoint is honest: it records the attempt and marks nobody. Show
-      // the server's wording instead of inventing a "synced" toast.
-      toast("Attendance import is not configured", result.detail);
-    } catch (error) {
-      toast("Could not reach the attendance import", messageOf(error, "Try again in a moment."));
-    }
   }
 
   async function approveDemoJoiner(
@@ -247,7 +234,6 @@ export function useCoursePeopleSlice({ dataRef, toast, applyCourse, patchCourse 
     assignLearnerToBatch,
     setLearnerAttendance,
     toggleLearnerAttendance,
-    syncMeetAttendance,
     approveDemoJoiner,
     waitlistDemoJoiner,
     rejectDemoJoiner,

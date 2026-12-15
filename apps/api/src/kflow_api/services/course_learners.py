@@ -115,14 +115,3 @@ def upsert_attendance(
     db.commit()
     db.refresh(enrollment)
     return enrollment
-
-
-def sync_attendance_stub(db: Session, course: Course) -> Course:
-    """Placeholder for the Google Meet import.
-
-    The real Meet contract is not confirmed, so this only records that a sync
-    was attempted. It must not invent attendance marks."""
-    course.last_meet_sync_at = utcnow()
-    db.commit()
-    db.refresh(course)
-    return course
