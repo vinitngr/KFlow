@@ -1,11 +1,31 @@
-from .models import ApiKey, AuthSession, Base, BootstrapState, PasswordToken, TeamProfile, User, WorkspaceSettings, utcnow
+from .auth import AuthSession, PasswordToken, User
+from .base import Base, utcnow
+from .courses import (
+    Attendance,
+    Contact,
+    Course,
+    CourseAsset,
+    CourseBatch,
+    CourseSyllabus,
+    DemoJoiner,
+    Enrollment,
+)
 from .session import create_engine_from_url, create_session_factory
+from .workspace import ApiKey, BootstrapState, TeamProfile, WorkspaceSettings
 
 __all__ = [
     "ApiKey",
+    "Attendance",
     "AuthSession",
     "Base",
     "BootstrapState",
+    "Contact",
+    "Course",
+    "CourseAsset",
+    "CourseBatch",
+    "CourseSyllabus",
+    "DemoJoiner",
+    "Enrollment",
     "PasswordToken",
     "TeamProfile",
     "User",
