@@ -153,6 +153,7 @@ def create_course(db: Session, payload: CourseCreateRequest) -> Course:
                 course_id=course.id,
                 name=asset.name.strip(),
                 kind=asset.kind.strip(),
+                description=asset.description,
                 size=asset.size,
                 url=asset.url,
             )

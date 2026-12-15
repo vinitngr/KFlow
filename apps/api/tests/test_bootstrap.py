@@ -136,6 +136,7 @@ def test_sqlite_migration_adds_course_demo_columns(tmp_path) -> None:
     with engine.connect() as conn:
         course_columns = {row[1] for row in conn.execute(text("PRAGMA table_info(courses)"))}
         joiner_columns = {row[1] for row in conn.execute(text("PRAGMA table_info(demo_joiners)"))}
+        asset_columns = {row[1] for row in conn.execute(text("PRAGMA table_info(course_assets)"))}
     engine.dispose()
 
     assert {
@@ -147,3 +148,4 @@ def test_sqlite_migration_adds_course_demo_columns(tmp_path) -> None:
         "last_meet_sync_at",
     } <= course_columns
     assert "note" in joiner_columns
+    assert "description" in asset_columns

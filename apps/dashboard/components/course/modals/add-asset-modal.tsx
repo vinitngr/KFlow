@@ -7,6 +7,7 @@ import {
   CourseModal,
   modalInputCls,
   modalLabelCls,
+  modalTextareaCls,
 } from "@/components/course/course-modal";
 import { Button } from "@/components/ui/primitives";
 
@@ -17,6 +18,7 @@ export function AddAssetModal({ detail, onClose }: { detail: CourseDetailModel; 
   const { courseActions } = useKFlow();
   const { course } = detail;
   const [fileName, setFileName] = useState("");
+  const [description, setDescription] = useState("");
   const [fileKind, setFileKind] = useState("PDF");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -31,7 +33,7 @@ export function AddAssetModal({ detail, onClose }: { detail: CourseDetailModel; 
     }
     setBusy(true);
     setError(null);
-    const ok = await courseActions.addCourseFile(course.id, fileName, fileKind);
+    const ok = await courseActions.addCourseFile(course.id, fileName, fileKind, description);
     setBusy(false);
     if (ok) onClose();
   }
@@ -48,6 +50,15 @@ export function AddAssetModal({ detail, onClose }: { detail: CourseDetailModel; 
           <div className="grid gap-[5px]">
             <label className={modalLabelCls}>File name</label>
             <input value={fileName} onChange={(e) => setFileName(e.target.value)} placeholder="e.g. Week-2-cheatsheet.pdf" className={modalInputCls} />
+          </div>
+          <div className="grid gap-[5px]">
+            <label className={modalLabelCls}>What is it for?</label>
+            <textarea
+              value={description}
+              onChange={(e) => setDescription(e.target.value)}
+              placeholder='e.g. "Week 2 practice worksheet on joins — hand out after the live lab"'
+              className={modalTextareaCls}
+            />
           </div>
           <div className="grid gap-[5px]">
             <label className={modalLabelCls}>Kind</label>

@@ -176,6 +176,8 @@ def _migrate_sqlite(engine) -> None:
             },
         )
         _ensure_columns(conn, "demo_joiners", {"note": "TEXT"})
+        # Assets describe what they are for, not just a file name.
+        _ensure_columns(conn, "course_assets", {"description": "TEXT"})
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:

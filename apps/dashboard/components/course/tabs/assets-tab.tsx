@@ -59,6 +59,9 @@ export function AssetsTab({ detail }: { detail: CourseDetailModel }) {
                   <Lozenge tone="neutral">{file.kind}</Lozenge>
                   <div className="min-w-0 flex-1">
                     <div className="truncate font-medium text-ink">{file.name}</div>
+                    {file.description ? (
+                      <div className="text-[11.5px] text-ink-2">{file.description}</div>
+                    ) : null}
                     <div className="text-[11px] text-mute">{file.size} · {file.chunks} AI chunks</div>
                   </div>
                   {file.status === "pending" ? <Pill tone="warn">pending</Pill> : null}

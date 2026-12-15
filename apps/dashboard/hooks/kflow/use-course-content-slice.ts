@@ -16,7 +16,7 @@ type DataRef = { current: MockData };
 export interface ContentActions {
   /** Kipps outbound is not connected yet: this never sends anything. */
   nudge: (id: string) => void;
-  addCourseFile: (courseId: string, name: string, kind: string) => Promise<boolean>;
+  addCourseFile: (courseId: string, name: string, kind: string, description: string) => Promise<boolean>;
   removeCourseFile: (courseId: string, fileId: string) => Promise<void>;
   addSyllabusModule: (
     courseId: string,
@@ -34,14 +34,19 @@ interface ContentDeps {
 }
 
 export function useCourseContentSlice({ dataRef, toast, patchCourse }: ContentDeps): ContentActions {
-  async function addCourseFile(courseId: string, name: string, kind: string): Promise<boolean> {
+  async function addCourseFile(
+    courseId: string,
+    name: string,
+    kind: string,
+    description: string,
+  ): Promise<boolean> {
     const trimmed = name.trim();
     if (!trimmed) {
       toast("Pick a file name first");
       return false;
     }
     try {
-      const file = await api.addFile(courseId, trimmed, kind);
+      const file = await api.addFile(courseId, trimmed, kind, description);
       patchCourse(courseId, (course) => ({ ...course, files: [...(course.files ?? []), file] }));
       toast(`${file.name} added`, "Content indexing arrives with the knowledge base");
       return true;

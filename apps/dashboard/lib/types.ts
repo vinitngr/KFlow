@@ -97,6 +97,8 @@ export interface CourseFile {
   id: string;
   name: string;
   kind: string;
+  /** What the file is for — "Week 2 worksheet", "Refund policy". */
+  description: string;
   size: string;
   chunks: number;
   status: "indexed" | "pending";
@@ -262,7 +264,7 @@ export interface CourseCreatePayload {
   batches: CourseBatchInput[];
   syllabus: SyllabusModuleInput[];
   demo: CourseDemoInput;
-  assets: { name: string; kind: string }[];
+  assets: { name: string; kind: string; description?: string | null }[];
   demandId?: string | null;
 }
 

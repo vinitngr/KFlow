@@ -215,10 +215,19 @@ def test_asset_add_and_delete(admin_client: TestClient) -> None:
     course = create_course(admin_client)
     path = f"/api/admin/courses/{course['id']}/files"
 
-    added = admin_client.post(path, json={"name": "notes.pdf", "kind": "Notes", "size": "1.2 MB"})
+    added = admin_client.post(
+        path,
+        json={
+            "name": "notes.pdf",
+            "kind": "Notes",
+            "description": "Week 2 worksheet on joins",
+            "size": "1.2 MB",
+        },
+    )
     assert added.status_code == 201, added.text
     asset = added.json()["asset"]
     assert asset["name"] == "notes.pdf"
+    assert asset["description"] == "Week 2 worksheet on joins"
     # Nothing is indexed yet.
     assert asset["chunks"] == 0
     assert asset["status"] == "pending"

@@ -67,6 +67,7 @@ export interface ApiFile {
   id: string;
   name: string;
   kind: string;
+  description: string | null;
   size: string | null;
   chunks: number;
   status: string;
@@ -189,6 +190,7 @@ export function toFile(file: ApiFile): CourseFile {
     id: file.id,
     name: file.name,
     kind: file.kind,
+    description: text(file.description),
     size: text(file.size),
     chunks: file.chunks,
     status: file.status === "indexed" ? "indexed" : "pending",

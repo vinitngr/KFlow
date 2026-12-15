@@ -90,6 +90,7 @@ def asset_out(asset: CourseAsset) -> CourseAssetOut:
         id=asset.id,
         name=asset.name,
         kind=asset.kind,
+        description=asset.description,
         size=asset.size,
         chunks=int(extra.get("chunks") or 0),
         status=str(extra.get("status") or "pending"),

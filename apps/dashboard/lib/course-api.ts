@@ -173,10 +173,15 @@ export async function deleteModule(courseId: string, moduleId: string): Promise<
   return body.modules.map(toModule);
 }
 
-export async function addFile(courseId: string, name: string, kind: string): Promise<CourseFile> {
+export async function addFile(
+  courseId: string,
+  name: string,
+  kind: string,
+  description: string,
+): Promise<CourseFile> {
   const body = await request<{ asset: ApiFile }>(`/courses/${courseId}/files`, {
     method: "POST",
-    body: JSON.stringify({ name, kind }),
+    body: JSON.stringify({ name, kind, description: description.trim() || null }),
   });
   return toFile(body.asset);
 }

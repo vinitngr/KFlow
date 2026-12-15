@@ -104,6 +104,7 @@ class CourseAssetOut(BaseModel):
     id: str
     name: str
     kind: str
+    description: str | None = None
     size: str | None = None
     # No chunking/embedding pipeline yet; these read from `extra` so a future
     # knowledge base can fill them without a schema change.

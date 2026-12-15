@@ -41,6 +41,7 @@ const mkFiles = (items: [string, string, string, number][]): CourseFile[] =>
     id: `f${i + 1}-${name.replace(/\W/g, "").slice(0, 6)}`,
     name,
     kind,
+    description: "",
     size,
     chunks,
     status: "indexed" as const,

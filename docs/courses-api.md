@@ -85,7 +85,7 @@ Creates a course with initial batches, weekly schedule, syllabus modules, demo c
     "nextSession": "2026-12-15T18:00"
   },
   "assets": [
-    { "name": "Course-syllabus.pdf", "kind": "PDF" }
+    { "name": "Course-syllabus.pdf", "kind": "PDF", "description": "Syllabus handed out on day one" }
   ]
 }
 ```
@@ -148,7 +148,10 @@ Both require a signed-in session; any member may read.
 
 - `POST /api/admin/courses/{courseId}/syllabus` — Append a syllabus module (`SyllabusModuleInput`).
 - `DELETE /api/admin/courses/{courseId}/syllabus/{moduleId}` — Remove a module and re-index `order`.
-- `POST /api/admin/courses/{courseId}/files` — Register/upload a course asset (`{ "name": "...", "kind": "PDF" }`).
+- `POST /api/admin/courses/{courseId}/files` — Register/upload a course asset
+  (`{ "name": "...", "kind": "PDF", "description": "what the file is for" }`;
+  description is optional but recommended — admins and the agent use it to
+  pick the right asset).
 - `DELETE /api/admin/courses/{courseId}/files/{fileId}` — Remove an asset.
 
 ---

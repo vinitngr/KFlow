@@ -60,7 +60,7 @@ export interface ApiCourseInput {
     meetUrl: string | null;
     nextSession: string | null;
   };
-  assets: { name: string; kind: string }[];
+  assets: { name: string; kind: string; description: string | null }[];
   demandId: string | null;
   publish: boolean;
 }
@@ -138,7 +138,11 @@ export function courseInput(payload: CourseCreatePayload, publish: boolean): Api
     batches: batches as ApiBatchInput[],
     syllabus: payload.syllabus.map(moduleInput),
     demo: demoInput(payload.demo),
-    assets: payload.assets.map((asset) => ({ name: asset.name, kind: asset.kind })),
+    assets: payload.assets.map((asset) => ({
+      name: asset.name,
+      kind: asset.kind,
+      description: asset.description ?? null,
+    })),
     demandId: payload.demandId ?? null,
     publish,
   };

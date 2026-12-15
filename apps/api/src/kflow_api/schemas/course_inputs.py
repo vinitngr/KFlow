@@ -96,6 +96,8 @@ class DemoPatchRequest(BaseModel):
 class CourseAssetInput(BaseModel):
     name: str = Field(min_length=1, max_length=200)
     kind: str = Field(min_length=1, max_length=40)
+    # What the file is for; helps admins and the agent pick the right asset.
+    description: str | None = Field(default=None, max_length=500)
     size: str | None = Field(default=None, max_length=40)
     url: str | None = Field(default=None, max_length=500)
 

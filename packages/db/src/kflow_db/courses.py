@@ -230,6 +230,8 @@ class CourseAsset(Base):
     )
     name: Mapped[str] = mapped_column(String(200), nullable=False)
     kind: Mapped[str] = mapped_column(String(40), nullable=False)
+    # What the file is for ("Week 2 practice worksheet", "Refund policy doc").
+    description: Mapped[str | None] = mapped_column(Text, nullable=True)
     size: Mapped[str | None] = mapped_column(String(40), nullable=True)
     url: Mapped[str | None] = mapped_column(String(500), nullable=True)
     extra: Mapped[dict] = mapped_column(JSON, nullable=False, default=dict)

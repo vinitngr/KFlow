@@ -64,6 +64,7 @@ def add_asset(db: Session, course_id: str, payload: AssetRequest) -> CourseAsset
         course_id=course_id,
         name=payload.name.strip(),
         kind=payload.kind.strip(),
+        description=payload.description,
         size=payload.size,
         url=payload.url,
         # Empty until the knowledge base attaches chunk metadata.
