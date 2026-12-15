@@ -1,0 +1,165 @@
+"use client";
+
+import { useState } from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useAuth } from "@/hooks/use-auth";
+import { useKFlow } from "@/hooks/use-kflow";
+import { useCourseDetail } from "@/hooks/use-course-detail";
+import { panelInputClass } from "@/components/course/course-ui";
+import { formatCourseMode } from "@/lib/course-schedule";
+import { canManageTeam } from "@/lib/roles";
+import { AssetsTab } from "@/components/course/tabs/assets-tab";
+import { BatchesTab } from "@/components/course/tabs/batches-tab";
+import { DemoTab } from "@/components/course/tabs/demo-tab";
+import { LearnersTab } from "@/components/course/tabs/learners-tab";
+import { OverviewTab } from "@/components/course/tabs/overview-tab";
+import { SyllabusTab } from "@/components/course/tabs/syllabus-tab";
+import { Button, Lozenge, Pill } from "@/components/ui/primitives";
+
+type CourseTab = "overview" | "learners" | "batches" | "syllabus" | "assets" | "demo";
+
+const TABS: { id: CourseTab; label: string }[] = [
+  { id: "overview", label: "Overview" },
+  { id: "learners", label: "Learners & Attendance" },
+  { id: "batches", label: "Batches & Schedule" },
+  { id: "syllabus", label: "Syllabus" },
+  { id: "assets", label: "Assets & Helpers" },
+  { id: "demo", label: "Demo Class" },
+];
+
+export function CourseDetailView({ courseId }: { courseId: string }) {
+  const router = useRouter();
+  const { user } = useAuth();
+  const { courseActions } = useKFlow();
+  const canManageCourses = canManageTeam(user?.role ?? "");
+  const [tab, setTab] = useState<CourseTab>("overview");
+  const [batchFilter, setBatchFilter] = useState("all");
+  const [chartMode, setChartMode] = useState<"daily" | "weekly">("daily");
+
+  const detail = useCourseDetail(courseId, batchFilter, chartMode);
+  const { course } = detail;
+
+  if (!course) {
+    return (
+      <div className="px-8 py-12">
+        <div className="rounded-xl border border-line bg-card p-6 text-center">
+          <h1 className="text-lg font-semibold">Course not found</h1>
+          <p className="mt-1 text-[13px] text-mute">No course matches ID {courseId} in the current mock workspace.</p>
+          <div className="mt-4">
+            <Link href="/courses" className="text-[13px] font-medium text-brand hover:underline">
+              ← Back to courses
+            </Link>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <>
+      <header className="px-8 pt-[22px]">
+        <div className="flex items-center gap-1.5 text-xs text-mute">
+          <Link href="/courses" className="hover:text-ink hover:underline">Courses</Link>
+          <span>/</span>
+          <span className="font-mono">{course.id}</span>
+        </div>
+
+        <div className="mt-1.5 flex flex-wrap items-center gap-2.5">
+          <h1 className="text-2xl font-semibold tracking-[-0.02em]">{course.title}</h1>
+          <Pill tone={course.status === "Live" ? "success" : "warn"}>{course.status}</Pill>
+          <Lozenge tone={course.cat === "Tech" ? "brand" : "accent"}>{course.cat}</Lozenge>
+
+          <span className="flex-1" />
+
+          {course.batches.length > 0 ? (
+            <select
+              aria-label="Filter by batch"
+              value={batchFilter}
+              onChange={(e) => setBatchFilter(e.target.value)}
+              className={panelInputClass}
+            >
+              <option value="all">All batches ({course.batches.length})</option>
+              {course.batches.map((b) => (
+                <option key={b.id} value={b.id}>{b.name}</option>
+              ))}
+            </select>
+          ) : null}
+
+          {canManageCourses && course.status === "Draft" ? (
+            <Button variant="pri" onClick={() => courseActions.publishCourse(course.id)}>
+              Publish course
+            </Button>
+          ) : null}
+
+          {canManageCourses ? (
+            <Button
+              variant="ghost"
+              onClick={() => {
+                courseActions.deleteCourse(course.id);
+                router.push("/courses");
+              }}
+            >
+              Delete
+            </Button>
+          ) : null}
+        </div>
+
+        <div className="mt-1 text-[13px] text-mute">
+          {formatCourseMode(course.mode)} · {course.language || "English"} · Instructor: {course.instructor || "Unassigned"}
+        </div>
+
+        <nav className="mt-4 flex flex-wrap gap-1 border-b border-line" aria-label="Course sections">
+          {TABS.map((t) => {
+            const active = tab === t.id;
+            const badge =
+              t.id === "learners"
+                ? course.learners.length
+                : t.id === "batches"
+                  ? course.batches.length
+                  : t.id === "syllabus"
+                    ? course.syllabus.length
+                    : t.id === "demo"
+                      ? course.demoJoiners.filter((j) => j.status === "pending").length
+                      : 0;
+            return (
+              <button
+                key={t.id}
+                type="button"
+                onClick={() => setTab(t.id)}
+                className={`-mb-px inline-flex items-center gap-1.5 border-b-2 px-3 py-2 text-[12.5px] font-medium transition-colors ${
+                  active
+                    ? "border-brand text-brand"
+                    : "border-transparent text-mute hover:text-ink"
+                }`}
+              >
+                {t.label}
+                {badge > 0 ? (
+                  <span className="rounded-full bg-col px-1.5 py-0.5 font-mono text-[10px] text-ink-2">
+                    {badge}
+                  </span>
+                ) : null}
+              </button>
+            );
+          })}
+        </nav>
+      </header>
+
+      <div className="px-8 pt-5 pb-12">
+        {tab === "overview" ? (
+          <OverviewTab detail={detail} chartMode={chartMode} onChartMode={setChartMode} />
+        ) : tab === "learners" ? (
+          <LearnersTab detail={detail} />
+        ) : tab === "batches" ? (
+          <BatchesTab detail={detail} />
+        ) : tab === "syllabus" ? (
+          <SyllabusTab detail={detail} />
+        ) : tab === "assets" ? (
+          <AssetsTab detail={detail} />
+        ) : (
+          <DemoTab detail={detail} />
+        )}
+      </div>
+    </>
+  );
+}

@@ -6,6 +6,8 @@ from pathlib import Path
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.openapi.docs import get_swagger_ui_html
+from fastapi.responses import HTMLResponse, JSONResponse
 from kflow_db import (
     Base,
     BootstrapState,
@@ -27,6 +29,7 @@ from kflow_api.routes.account import router as account_router
 from kflow_api.routes.admin.router import router as admin_router
 from kflow_api.routes.auth import router as auth_router
 from kflow_api.routes.branding import router as branding_router
+from kflow_api.routes.tools import router as tools_router
 from kflow_api.services.api_keys import generate_api_key, list_api_keys
 from kflow_api.services.settings import get_workspace_settings
 from kflow_api.services.team import ROLE_ADMIN, ROLE_OWNER
@@ -163,7 +166,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app = FastAPI(
         title="KFlow API",
         version="0.1.0",
-        description="Auth and admin API for the KFlow dashboard.",
+        description="Auth, admin, and Kipps OpenAPI tools for KFlow.",
+        docs_url="/api/docs",
+        redoc_url="/api/redoc",
+        openapi_url="/api/openapi.json",
     )
     app.state.settings = settings
     app.state.engine = engine
@@ -197,6 +203,31 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(account_router, prefix="/api/auth", tags=["account"])
     app.include_router(admin_router, prefix="/api/admin", tags=["admin"])
     app.include_router(branding_router, prefix="/api", tags=["branding"])
+    app.include_router(tools_router, prefix="/api/tools", tags=["tools"])
+
+    @app.get("/api/tools/openapi.json", include_in_schema=False)
+    def tools_openapi() -> JSONResponse:
+        full = app.openapi()
+        return JSONResponse({
+            **full,
+            "info": {
+                **full.get("info", {}),
+                "title": "KFlow Tools API",
+                "description": "OpenAPI schema for Kipps.ai tools.",
+            },
+            "paths": {
+                path: spec
+                for path, spec in full.get("paths", {}).items()
+                if path.startswith("/api/tools")
+            },
+        })
+
+    @app.get("/api/tools/docs", include_in_schema=False)
+    def tools_docs() -> HTMLResponse:
+        return get_swagger_ui_html(
+            openapi_url="/api/tools/openapi.json",
+            title="KFlow Tools API — Docs",
+        )
 
     @app.get("/health", tags=["system"])
     def health() -> dict[str, object]:

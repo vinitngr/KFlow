@@ -102,6 +102,101 @@ export interface CourseFile {
   status: "indexed" | "pending";
 }
 
+/** 0=Sunday … 6=Saturday (JS Date#getDay). */
+export type Weekday = 0 | 1 | 2 | 3 | 4 | 5 | 6;
+
+export interface CourseHoliday {
+  date: string; // YYYY-MM-DD
+  label: string;
+}
+
+export interface CourseSchedule {
+  startDate: string; // YYYY-MM-DD
+  endDate: string; // YYYY-MM-DD
+  /** Weekdays the course runs. Days not listed are weekly off and render greyed. */
+  days: Weekday[];
+  startTime: string; // HH:mm, 24-hour local time
+  durationMinutes: number;
+  timezone: string;
+  meetUrl: string;
+  /** Explicit leave dates on top of the weekly off days. */
+  holidays: CourseHoliday[];
+}
+
+export interface SyllabusModule {
+  id: string;
+  order: number;
+  title: string;
+  summary: string;
+  topics: string[];
+  sessions: number;
+  status: "published" | "draft";
+}
+
+export type AttendanceMark = "present" | "absent" | "excused";
+export type LearnerStatus = "active" | "stalled" | "completed" | "dropped";
+
+export interface CourseBatch {
+  id: string;
+  name: string;
+  /** Each batch owns its own calendar, timing, meet link and leave dates. */
+  schedule: CourseSchedule;
+  capacity: number;
+  mentor: string;
+  status: "enrolling" | "active" | "paused" | "completed";
+}
+
+export type CourseBatchInput = Omit<CourseBatch, "id" | "status">;
+
+export interface CourseLearner {
+  id: string;
+  name: string;
+  email: string;
+  phone: string;
+  enrolledAt: string; // YYYY-MM-DD
+  progress: number; // 0–100
+  currentModule: number;
+  lastActiveAt: string; // YYYY-MM-DD
+  status: LearnerStatus;
+  source: "order" | "demo" | "manual";
+  /** Which batch/cohort the learner attends. */
+  batchId: string | null;
+  /** Session date (YYYY-MM-DD) → attendance. Written when a learner joins Google Meet. */
+  attendance: Record<string, AttendanceMark>;
+}
+
+export type DemoJoinerStatus = "pending" | "approved" | "waitlisted" | "rejected";
+
+export interface DemoAttendance {
+  date: string; // YYYY-MM-DD
+  attended: boolean;
+}
+
+export interface DemoJoiner {
+  id: string;
+  name: string;
+  phone: string;
+  email: string;
+  requestedAt: string; // ISO timestamp
+  source: string;
+  note: string;
+  /** Demo seat assigned by the WhatsApp AI flow (not by the admin directly). */
+  assignedSeat: string | null;
+  preferredBatchId: string | null;
+  history: DemoAttendance[];
+  status: DemoJoinerStatus;
+}
+
+export interface CourseDemoSettings {
+  enabled: boolean;
+  /** Fixed demo classes one learner may attend before an admin has to approve. */
+  maxPerLearner: number;
+  capacity: number;
+  meetUrl: string;
+  nextSession: string; // ISO datetime
+  assigned: number;
+}
+
 export interface Course {
   id: string;
   title: string;
@@ -119,6 +214,56 @@ export interface Course {
   stalled: number;
   demand?: string | null;
   files?: CourseFile[];
+  description: string;
+  level: string;
+  language: string;
+  tags: string[];
+  instructor: string;
+  durationWeeks: number;
+  seats: number;
+  batches: CourseBatch[];
+  syllabus: SyllabusModule[];
+  learners: CourseLearner[];
+  demo: CourseDemoSettings;
+  demoJoiners: DemoJoiner[];
+  lastMeetSyncAt: string | null;
+}
+
+export interface SyllabusModuleInput {
+  title: string;
+  summary: string;
+  topics: string[];
+  sessions: number;
+  status: "published" | "draft";
+}
+
+export interface CourseDemoInput {
+  enabled: boolean;
+  maxPerLearner: number;
+  capacity: number;
+  meetUrl: string;
+  nextSession: string;
+}
+
+/** Wire contract for `POST /api/admin/courses` (documented in docs/courses-api.md).
+ * The dashboard currently keeps courses in local mock state. */
+export interface CourseCreatePayload {
+  title: string;
+  category: "Tech" | "Non-tech";
+  mode: "Online" | "Remote live";
+  level: string;
+  language: string;
+  instructor: string;
+  description: string;
+  tags: string[];
+  price: number;
+  seats: number;
+  durationWeeks: number;
+  batches: CourseBatchInput[];
+  syllabus: SyllabusModuleInput[];
+  demo: CourseDemoInput;
+  assets: { name: string; kind: string }[];
+  demandId?: string | null;
 }
 
 export interface LogEntry {
@@ -312,22 +457,9 @@ export interface WorkspaceBranding {
   logoUrl: string | null;
 }
 
-export interface CourseDraft {
-  title: string;
-  cat: string;
-  mode: string;
-  price: number | string;
-  modules: number | string;
-  desc: string;
-  demand: string | null;
-}
-
 export type ModalState =
   | { k: "chat"; id: string }
   | { k: "refund"; id: string }
   | { k: "demand"; id: string }
-  | { k: "course"; id: string }
   | { k: "group"; id: string }
   | null;
-
-export type FormState = { k: "course"; draft: CourseDraft } | null;

@@ -3,13 +3,19 @@ from __future__ import annotations
 from collections.abc import Iterator
 
 from fastapi import Depends, Request
+from fastapi.security import APIKeyHeader, HTTPAuthorizationCredentials, HTTPBearer
+from kflow_db import ApiKey
 from sqlalchemy.orm import Session
 
 from kflow_api.config import Settings
 from kflow_api.plugins.auth import get_current_user
 from kflow_api.plugins.errors import ApiError
+from kflow_api.services.api_keys import resolve_api_key
 from kflow_api.services.auth import AuthenticatedUser
 from kflow_api.services.team import ROLE_ADMIN, ROLE_OWNER, normalize_role
+
+_bearer_scheme = HTTPBearer(auto_error=False)
+_api_key_header = APIKeyHeader(name="X-API-Key", auto_error=False)
 
 
 def get_settings(request: Request) -> Settings:
@@ -33,3 +39,16 @@ def require_admin(
     if normalize_role(user.role) not in (ROLE_OWNER, ROLE_ADMIN):
         raise ApiError(403, "FORBIDDEN", "Only an admin can do this")
     return user
+
+
+def require_tool_key(
+    bearer: HTTPAuthorizationCredentials | None = Depends(_bearer_scheme),
+    header_key: str | None = Depends(_api_key_header),
+    db: Session = Depends(get_db),
+) -> ApiKey:
+    """Verify inbound Kipps / OpenAPI tool calls using a workspace API key."""
+    raw = bearer.credentials if bearer and bearer.credentials else header_key
+    key = resolve_api_key(db, raw)
+    if key is None:
+        raise ApiError(401, "UNAUTHORIZED", "A valid KFlow API key is required")
+    return key

@@ -6,7 +6,6 @@ import type {
   Chat,
   Course,
   Demand,
-  FormState,
   GroupKind,
   LogEntry,
   LogType,
@@ -27,6 +26,7 @@ import {
 import { LOCK_TTL, MIN, escalationOf, first, mAgo, replace, slaFor } from "@/lib/utils";
 import { load, rank, type Ranked } from "@/lib/routing";
 import { useAuth } from "@/hooks/use-auth";
+import { useCourseSlice, type CourseActions } from "@/hooks/kflow/use-course-slice";
 
 export interface ToastItem {
   id: number;
@@ -34,7 +34,7 @@ export interface ToastItem {
   sub?: string;
 }
 
-type ModalKind = "chat" | "refund" | "demand" | "course";
+type ModalKind = "chat" | "refund" | "demand";
 
 interface KFlowContext {
   data: Data;
@@ -42,9 +42,9 @@ interface KFlowContext {
   me: string;
   toasts: ToastItem[];
   modal: ModalState;
-  form: FormState;
   confirm: boolean;
   fresh: string | null;
+  courseActions: CourseActions;
 
   setConfirm: (v: boolean) => void;
   toast: (msg: string, sub?: string) => void;
@@ -85,14 +85,8 @@ interface KFlowContext {
 
   dStatus: (id: string, s: Demand["status"]) => void;
   dDismiss: (id: string) => void;
-  startCourse: (id: string) => void;
-  publishCourse: (id: string) => void;
-  nudge: (id: string) => void;
-  openNewCourse: () => void;
-  saveCourse: () => void;
 
   toggleMember: (id: string) => void;
-  fset: (k: string, v: unknown) => void;
 
   setSla: (tag: string, val: number) => void;
   addRule: (tag: string, sla: number) => void;
@@ -103,9 +97,6 @@ interface KFlowContext {
   addPerson: (groupId: string, name: string, phone: string) => void;
   removePerson: (groupId: string, memberId: string) => void;
   sendBroadcast: (groupIds: string[], subject: string, message: string) => void;
-
-  addCourseFile: (courseId: string, name: string, kind: string) => void;
-  removeCourseFile: (courseId: string, fileId: string) => void;
 }
 
 const Ctx = createContext<KFlowContext | null>(null);
@@ -180,7 +171,6 @@ export function KFlowProvider({ children }: { children: ReactNode }) {
 
   const [toasts, setToasts] = useState<ToastItem[]>([]);
   const [modal, setModal] = useState<ModalState>(null);
-  const [form, setForm] = useState<FormState>(null);
   const [confirm, setConfirm] = useState(false);
   const [fresh, setFresh] = useState<string | null>(null);
 
@@ -196,13 +186,11 @@ export function KFlowProvider({ children }: { children: ReactNode }) {
 
   const openModal = (k: ModalKind, id: string) => {
     setConfirm(false);
-    setForm(null);
     setModal({ k, id } as ModalState);
   };
   const closeModal = () => {
     setModal(null);
     setConfirm(false);
-    setForm(null);
   };
   const goAndOpen = (path: string, k: ModalKind, id: string) => {
     router.push(path);
@@ -683,121 +671,6 @@ export function KFlowProvider({ children }: { children: ReactNode }) {
     closeModal();
   };
 
-  const startCourse = (id: string) => {
-    const d = dataRef.current;
-    const item = d.demand.find((x) => x.id === id);
-    if (!item) return;
-    setConfirm(false);
-    setForm({
-      k: "course",
-      draft: {
-        title: item.topic,
-        cat: item.cat,
-        mode: item.mode,
-        price: item.price,
-        modules: 8,
-        desc: item.ai,
-        demand: id,
-      },
-    });
-    setModal({ k: "course", id: "new" });
-  };
-
-  const publishCourse = (cid: string) => {
-    const d = dataRef.current;
-    const c = d.courses.find((x) => x.id === cid);
-    if (!c) return;
-    const demand = d.demand.find((x) => x.course === cid || x.id === c.demand);
-    let log = d.log;
-    if (demand) {
-      log = [
-        {
-          type: "broadcast",
-          to: `${demand.wait} waitlisted learners`,
-          subj: `${c.title} is live`,
-          msg: `New ${c.mode.toLowerCase()} course live: ${c.title} at ₹${c.price.toLocaleString("en-IN")}. Tap to enrol. WhatsApp + email queued.`,
-          ts: Date.now(),
-          ref: demand.id,
-        },
-        ...log,
-      ];
-    }
-    commit({
-      ...d,
-      courses: replace(d.courses, { ...c, status: "Live" }),
-      demand: demand ? replace(d.demand, { ...demand, status: "live", course: cid }) : d.demand,
-      log,
-    });
-    toast(`${c.title} is live`, demand ? `Notifying ${demand.wait} people on the waitlist` : undefined);
-    closeModal();
-  };
-
-  const nudge = (cid: string) => {
-    const d = dataRef.current;
-    const c = d.courses.find((x) => x.id === cid);
-    if (!c) return;
-    commit({
-      ...d,
-      log: [
-        {
-          type: "broadcast",
-          to: `${c.stalled} stalled learners`,
-          subj: `Nudge: ${c.title}`,
-          msg: `Hi, you're ${Math.round(c.prog)}% through ${c.title}. Pick up where you left off. Your next module is waiting.`,
-          ts: Date.now(),
-          ref: c.id,
-        },
-        ...d.log,
-      ],
-    });
-    toast(`Nudge queued for ${c.stalled} learners`, "WhatsApp reminder, no spam within 7 days");
-  };
-
-  const openNewCourse = () => {
-    setConfirm(false);
-    setForm({
-      k: "course",
-      draft: { title: "", cat: "Tech", mode: "Online", price: 3999, modules: 8, desc: "", demand: null },
-    });
-    setModal({ k: "course", id: "new" });
-  };
-
-  const saveCourse = () => {
-    if (!form || form.k !== "course") return;
-    const draft = form.draft;
-    if (!draft.title.trim()) {
-      toast("Give the course a title.");
-      return;
-    }
-    const d = dataRef.current;
-    const id = `CRS-${String(d.courses.length + 1).padStart(2, "0")}`;
-    const course: Course = {
-      id,
-      title: draft.title.trim(),
-      cat: draft.cat,
-      mode: draft.mode,
-      price: Number(draft.price) || 0,
-      status: "Draft",
-      enrolled: 0,
-      prog: 0,
-      comp: 0,
-      rating: 0,
-      modules: Number(draft.modules) || 1,
-      drop: { m: 1, name: "" },
-      dist: [0, 0, 0, 0],
-      stalled: 0,
-      demand: draft.demand || null,
-    };
-    const demand = draft.demand
-      ? d.demand.map((x) => (x.id === draft.demand ? { ...x, status: "building" as const, course: id } : x))
-      : d.demand;
-    commit({ ...d, courses: [...d.courses, course], demand });
-    toast(`Draft created: ${course.title}`, "Publish it when content is ready");
-    setForm(null);
-    closeModal();
-    router.push("/courses");
-  };
-
   /* ---------- team ---------- */
   const toggleMember = (id: string) => {
     let d = dataRef.current;
@@ -823,14 +696,6 @@ export function KFlowProvider({ children }: { children: ReactNode }) {
       commit({ ...d, team: replace(d.team, { ...m, status: "active", away: "" }) });
       toast(`${m.name} is active`, "Back in the routing pool");
     }
-  };
-
-  const fset = (k: string, v: unknown) => {
-    setForm((prev) => {
-      if (!prev) return prev;
-      if (prev.k === "course") return { ...prev, draft: { ...prev.draft, [k]: v } } as FormState;
-      return { ...prev, draft: { ...prev.draft, [k]: v } } as FormState;
-    });
   };
 
   const setSla = (tag: string, val: number) => {
@@ -988,51 +853,16 @@ export function KFlowProvider({ children }: { children: ReactNode }) {
     return () => clearInterval(timer);
   }, [me]);
 
-  /* ---------- course knowledge (RAG) ---------- */
-  const addCourseFile = (courseId: string, name: string, kind: string) => {
-    const d = dataRef.current;
-    const c = d.courses.find((x) => x.id === courseId);
-    const trimmed = name.trim();
-    if (!c || !trimmed) {
-      toast("Pick a file name first");
-      return;
-    }
-    const file = {
-      id: `f${Date.now() % 100000}`,
-      name: trimmed.endsWith(".pdf") || trimmed.includes(".") ? trimmed : `${trimmed}.pdf`,
-      kind,
-      size: `${(120 + Math.floor(Math.random() * 2200)).toLocaleString("en-IN")} KB`,
-      chunks: 0,
-      status: "pending" as const,
-    };
-    const files = [...(c.files ?? []), file];
-    commit({ ...d, courses: replace(d.courses, { ...c, files }) });
-    toast(`${file.name} queued for indexing`, "Chunks will be searchable by the AI in a moment");
-    setTimeout(() => {
-      const cur = dataRef.current.courses.find((x) => x.id === courseId);
-      if (!cur) return;
-      const done = (cur.files ?? []).map((f) => (f.id === file.id ? { ...f, status: "indexed" as const, chunks: 8 + Math.floor(Math.random() * 90) } : f));
-      commit({ ...dataRef.current, courses: replace(dataRef.current.courses, { ...cur, files: done }) });
-    }, 1400);
-  };
-
-  const removeCourseFile = (courseId: string, fileId: string) => {
-    const d = dataRef.current;
-    const c = d.courses.find((x) => x.id === courseId);
-    if (!c) return;
-    const f = (c.files ?? []).find((x) => x.id === fileId);
-    commit({ ...d, courses: replace(d.courses, { ...c, files: (c.files ?? []).filter((x) => x.id !== fileId) }) });
-    toast(`${f?.name ?? "File"} removed`, "Its chunks are no longer used for answers");
-  };
+  const courseActions = useCourseSlice({ dataRef, commit, toast, me });
 
   const value: KFlowContext = {
     data,
     me,
     toasts,
     modal,
-    form,
     confirm,
     fresh,
+    courseActions,
     setConfirm,
     toast,
     openModal,
@@ -1068,13 +898,7 @@ export function KFlowProvider({ children }: { children: ReactNode }) {
     simRefund,
     dStatus,
     dDismiss,
-    startCourse,
-    publishCourse,
-    nudge,
-    openNewCourse,
-    saveCourse,
     toggleMember,
-    fset,
     setSla,
     addRule,
     removeRule,
@@ -1083,8 +907,6 @@ export function KFlowProvider({ children }: { children: ReactNode }) {
     addPerson,
     removePerson,
     sendBroadcast,
-    addCourseFile,
-    removeCourseFile,
   };
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;

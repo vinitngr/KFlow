@@ -3,7 +3,6 @@ import type {
   AudienceMember,
   Chat,
   Course,
-  CourseFile,
   Demand,
   LogEntry,
   Member,
@@ -12,6 +11,7 @@ import type {
   Settings,
 } from "./types";
 import { MIN, first } from "./utils";
+import { createMockCourses } from "./course-mock";
 
 /** The team member the mock data treats as "you". Before a real session is
     known, the seed persona stands in for it. */
@@ -145,17 +145,6 @@ export const DIST = [
   [1, 1],
 ];
 
-export const NAMES = [
-  "Aarav P.",
-  "Isha T.",
-  "Rohit B.",
-  "Neha G.",
-  "Farhan Q.",
-  "Tara L.",
-  "Dev K.",
-  "Pooja M.",
-];
-
 function rng(seed: string) {
   let s = 0;
   for (const ch of seed) s = (s * 31 + ch.charCodeAt(0)) >>> 0;
@@ -163,26 +152,6 @@ function rng(seed: string) {
     s = (s * 1664525 + 1013904223) >>> 0;
     return s / 4294967296;
   };
-}
-
-export function learnersOf(c: Course) {
-  const r = rng(c.id);
-  return NAMES.map((n) => ({
-    n,
-    p: Math.max(4, Math.min(100, Math.round(c.prog + (r() - 0.5) * 70))),
-    d: Math.floor(r() * 14),
-  })).sort((a, b) => b.d - a.d);
-}
-
-export function funnel(c: Course) {
-  const m = c.modules;
-  const inc: number[] = Array.from({ length: m }, (_, i) => (i === 0 ? 0 : i === c.drop.m - 1 ? 4 : 1));
-  const tot = inc.reduce((x, y) => x + y, 0) || 1;
-  let cum = 0;
-  return inc.map((x) => {
-    cum += x;
-    return Math.round(100 - ((100 - c.comp) * cum) / tot);
-  });
 }
 
 export interface ChatTemplate {
@@ -586,18 +555,7 @@ export function createInitialData(now: number = PREVIEW_NOW, persona: SeedPerson
     { id: "DM-00", topic: "Freelancing starter", cat: "Non-tech", mode: "Online", asks: 46, trend: 0, wait: 46, price: 1999, status: "live", spark: [4, 5, 6, 7, 8, 8, 8], course: "CRS-06", quotes: ["How do I find clients?"], ai: "Launched last month. 46 waitlisted learners were notified, 31 enrolled." },
   ];
 
-const mkFiles = (items: [string, string, string, number][]): CourseFile[] =>
-  items.map(([name, kind, size, chunks], i) => ({ id: `f${i + 1}-${name.replace(/\W/g, "").slice(0, 6)}`, name, kind, size, chunks, status: "indexed" as const }));
-
-const courses: Course[] = [
-  { id: "CRS-01", title: "Rust Fundamentals", cat: "Tech", mode: "Online", price: 4999, status: "Live", enrolled: 312, prog: 54, comp: 31, rating: 4.7, modules: 12, drop: { m: 4, name: "Ownership & borrowing" }, dist: [28, 26, 15, 31], stalled: 41, files: mkFiles([["rust-syllabus-v2.pdf", "Syllabus", "412 KB", 38], ["ownership-deep-dive.pdf", "Notes", "1.2 MB", 64], ["pricing-and-refund-faq.pdf", "FAQ", "88 KB", 12]]) },
-  { id: "CRS-02", title: "Go for Backend", cat: "Tech", mode: "Remote live", price: 6499, status: "Live", enrolled: 184, prog: 41, comp: 22, rating: 4.1, modules: 10, drop: { m: 7, name: "gRPC services" }, dist: [34, 30, 14, 22], stalled: 38, files: mkFiles([["go-syllabus-v1.pdf", "Syllabus", "396 KB", 34], ["grpc-module-draft.pdf", "Notes", "620 KB", 21]]) },
-  { id: "CRS-03", title: "Python for Data", cat: "Tech", mode: "Online", price: 5499, status: "Live", enrolled: 421, prog: 63, comp: 44, rating: 4.6, modules: 14, drop: { m: 6, name: "Pandas joins" }, dist: [18, 20, 18, 44], stalled: 52, files: mkFiles([["python-syllabus.pdf", "Syllabus", "402 KB", 36], ["pandas-cookbook.pdf", "Notes", "2.1 MB", 96]]) },
-  { id: "CRS-04", title: "Spoken English", cat: "Non-tech", mode: "Remote live", price: 2999, status: "Live", enrolled: 538, prog: 68, comp: 52, rating: 4.8, modules: 16, drop: { m: 12, name: "Mock interviews" }, dist: [12, 18, 18, 52], stalled: 27, files: mkFiles([["spoken-english-syllabus.pdf", "Syllabus", "355 KB", 30], ["interview-question-pack.pdf", "Notes", "940 KB", 48]]) },
-  { id: "CRS-05", title: "Digital Marketing Essentials", cat: "Non-tech", mode: "Online", price: 3499, status: "Live", enrolled: 267, prog: 49, comp: 29, rating: 4.4, modules: 11, drop: { m: 8, name: "Paid ads" }, dist: [26, 28, 17, 29], stalled: 47 },
-  { id: "CRS-06", title: "Freelancing Starter", cat: "Non-tech", mode: "Online", price: 1999, status: "Live", enrolled: 143, prog: 72, comp: 58, rating: 4.7, modules: 8, drop: { m: 5, name: "Pricing your work" }, dist: [10, 14, 18, 58], stalled: 9 },
-  { id: "CRS-07", title: "Advanced Rust: async & systems", cat: "Tech", mode: "Remote live", price: 7999, status: "Draft", enrolled: 0, prog: 0, comp: 0, rating: 0, modules: 9, drop: { m: 1, name: "" }, dist: [0, 0, 0, 0], stalled: 0, demand: "DM-04" },
-];
+  const courses = createMockCourses(now);
 
   const groups: AudienceGroup[] = [
     {

@@ -98,6 +98,14 @@ export function IntegrationsTab({ server, canEdit }: { server: ServerInfo | null
           <SettingRow title="WhatsApp via Kipps.ai" desc="Customer replies and ratings flow back into KFlow.">
             <Pill tone="success">Connected</Pill>
           </SettingRow>
+          <SettingRow title="API &amp; Tools Docs" desc="Interactive Swagger UI (including the tools section) and OpenAPI schema for Kipps.">
+            <div className="flex items-center gap-2">
+              <a href="/api/docs" target="_blank" rel="noreferrer" className="text-[12px] font-medium text-brand hover:underline">
+                Open /api/docs
+              </a>
+              <CodeChip value="/api/openapi.json" />
+            </div>
+          </SettingRow>
         </SettingsBody>
       </SettingsCard>
 

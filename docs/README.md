@@ -9,6 +9,8 @@ Two audiences, two tracks. Keep them separate.
 - [`diagrams/`](./diagrams/) — architecture and flow diagrams (empty for now).
 - [`tool-contracts.md`](./tool-contracts.md) — index of every Kipps-callable
   tool and where its contract lives.
+- [`courses-api.md`](./courses-api.md) — target Course Admin API contracts
+  (courses, batches, schedules, Meet attendance, demo joiners, `/docs`).
 - [`kipps-setup.md`](./kipps-setup.md) — configuring the Kipps side (prompt,
   function JSON, templates, KB).
 - [`development.md`](./development.md) — local setup, dashboard and FastAPI

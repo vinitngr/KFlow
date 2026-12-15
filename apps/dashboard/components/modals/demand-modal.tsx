@@ -1,5 +1,6 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import { useKFlow } from "@/hooks/use-kflow";
 import { DSTATE, DSTEPS } from "@/lib/mock-data";
 import { Button, Lozenge, Pill } from "@/components/ui/primitives";
@@ -7,7 +8,8 @@ import { inr } from "@/lib/utils";
 import { ModalBody, ModalFooter, ModalHead } from "./modal-parts";
 
 export function DemandModal({ id }: { id: string }) {
-  const { dById, cById, dStatus, dDismiss, startCourse, publishCourse, goAndOpen } = useKFlow();
+  const router = useRouter();
+  const { dById, cById, dStatus, dDismiss, courseActions } = useKFlow();
   const d = dById(id);
   if (!d) return null;
 
@@ -74,13 +76,13 @@ export function DemandModal({ id }: { id: string }) {
           <>
             <Button variant="ghost" onClick={() => dDismiss(d.id)}>Dismiss</Button>
             <span className="mr-auto" />
-            <Button variant="pri" onClick={() => startCourse(d.id)}>Create course</Button>
+            <Button variant="pri" onClick={() => router.push(`/courses/new?demand=${encodeURIComponent(d.id)}`)}>Create course</Button>
           </>
         ) : d.status === "building" ? (
           <>
             <span className="mr-auto text-xs text-mute">{course ? `${course.title} is a draft` : "Draft course"}</span>
-            <Button onClick={() => goAndOpen("/courses", "course", d.course!)}>Open draft</Button>
-            <Button variant="pri" onClick={() => publishCourse(d.course!)}>Publish and notify {d.wait}</Button>
+            <Button onClick={() => router.push(`/courses/${d.course}`)}>Open draft</Button>
+            <Button variant="pri" onClick={() => courseActions.publishCourse(d.course!)}>Publish and notify {d.wait}</Button>
           </>
         ) : (
           <span className="mr-auto font-medium text-success">Launched, waitlist notified</span>
