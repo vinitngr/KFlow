@@ -7,7 +7,7 @@ attendance maps) are computed here so routes stay thin.
 
 from __future__ import annotations
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from kflow_db import (
@@ -173,6 +173,20 @@ def _course_enrollments(db: Session, course_id: str) -> list[Enrollment]:
             .order_by(Enrollment.enrolled_at, Enrollment.id)
         )
     )
+
+
+def batch_enrollment_counts(db: Session, course_id: str) -> dict[str, int]:
+    """Learners per batch, used for capacity questions from the agent."""
+    rows = db.execute(
+        select(Enrollment.batch_id, func.count())
+        .where(
+            Enrollment.course_id == course_id,
+            Enrollment.status.in_(_ACTIVE_ENROLLMENT_STATES),
+            Enrollment.batch_id.is_not(None),
+        )
+        .group_by(Enrollment.batch_id)
+    ).all()
+    return {batch_id: count for batch_id, count in rows if batch_id}
 
 
 def course_out(db: Session, course: Course, *, include_learners: bool = True) -> CourseOut:
