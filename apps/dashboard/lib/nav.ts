@@ -22,6 +22,7 @@ export const NAV: NavGroup[] = [
     items: [
       { key: "demand", label: "Demand", href: "/demand", icon: "demand", badge: "demand" },
       { key: "courses", label: "Courses", href: "/courses", icon: "course" },
+      { key: "enrollments", label: "Enrollments", href: "/enrollments", icon: "enroll" },
       { key: "broadcast", label: "Broadcast", href: "/broadcast", icon: "broadcast" },
     ],
   },

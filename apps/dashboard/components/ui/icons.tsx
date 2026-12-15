@@ -2,7 +2,7 @@ import type { SVGProps } from "react";
 
 type IconName =
   | "grid" | "chat" | "refund" | "demand" | "course" | "team" | "routing" | "activity" | "settings"
-  | "check" | "bang" | "lock" | "mail" | "bot" | "broadcast" | "call" | "mic" | "user"
+  | "check" | "bang" | "lock" | "mail" | "bot" | "broadcast" | "call" | "mic" | "user" | "enroll"
   | "edit" | "trash" | "power";
 
 export function Icon({ name, size = 16, strokeWidth = 1.5, ...props }: SVGProps<SVGSVGElement> & { name: IconName; size?: number; strokeWidth?: number }) {
@@ -29,6 +29,8 @@ export function Icon({ name, size = 16, strokeWidth = 1.5, ...props }: SVGProps<
       return <svg {...common}><path d="M2 13l4-5 3 2 5-7M10 3h4v4" /></svg>;
     case "course":
       return <svg {...common}><path d="M1.5 6L8 3l6.5 3L8 9zM4 7.5V11c1 1.2 2.5 1.8 4 1.8s3-.6 4-1.8V7.5" /></svg>;
+    case "enroll":
+      return <svg {...common}><path d="M2 4.5A1.5 1.5 0 013.5 3H12v10H3.5A1.5 1.5 0 012 11.5z" /><path d="M6 6.5h3.5M6 9h2.5" /><path d="M12 5h1.5a.5.5 0 01.5.5v5a.5.5 0 01-.5.5H12" /></svg>;
     case "team":
       return <svg {...common}><circle cx="6" cy="5.5" r="2.5" /><path d="M1.5 13c.4-2.4 2.2-3.7 4.5-3.7s4.1 1.3 4.5 3.7M11 3.5a2.3 2.3 0 010 4.5M12.5 13c-.1-1.5-.7-2.6-1.7-3.3" /></svg>;
     case "routing":
