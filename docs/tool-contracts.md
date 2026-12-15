@@ -1,8 +1,9 @@
 # Tool contracts
 
-Index of the tools Kipps can call on KFlow. The full request/response contracts
-live in [`kipps/tools-api.md`](./kipps/tools-api.md); this page exists so the
-list and ownership are easy to scan.
+Index of the tools Kipps can call on KFlow. The living catalog — every tool,
+its inputs and access policy — is [`tools-catalog.md`](./tools-catalog.md); the
+full request/response contracts live in
+[`kipps/tools-api.md`](./kipps/tools-api.md).
 
 > **Ownership:** these contracts are **ours**. Kipps calls them; we define the
 > envelope, input, output, and errors. Kipps' own outbound API is separate and

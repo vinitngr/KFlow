@@ -7,6 +7,8 @@ Two audiences, two tracks. Keep them separate.
 - [`architecture.md`](./architecture.md) — system context, monorepo layers,
   dependency rules, target folder structure, file-size policy.
 - [`diagrams/`](./diagrams/) — architecture and flow diagrams (empty for now).
+- [`tools-catalog.md`](./tools-catalog.md) — living catalog of every
+  Kipps-callable tool (inputs, access policy, status).
 - [`tool-contracts.md`](./tool-contracts.md) — index of every Kipps-callable
   tool and where its contract lives.
 - [`courses-api.md`](./courses-api.md) — target Course Admin API contracts

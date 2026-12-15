@@ -1,0 +1,101 @@
+# Tools catalog (living file)
+
+One page that lists **every tool Kipps can call on KFlow**, what it takes, and
+who may call it. As we grow, this file grows — add new tools here first, then
+write the full contract in [`kipps/tools-api.md`](./kipps/tools-api.md) when the
+tool is ready to implement.
+
+> **Ownership reminder:** tool contracts are **ours** (envelope, input, output,
+> errors). Kipps' own outbound API is separate and stays **TBD** until verified
+> — see [`kipps/discovery-log.md`](./kipps/discovery-log.md).
+
+## Access policy
+
+- **Auth:** every `/api/tools/*` call must carry the Kipps API key, verified
+  before any business input is parsed. No key → 401, always.
+- **Read tools are phone-locked.** Learner-info tools only return data for the
+  phone number of the conversation in progress. The agent can never enumerate
+  people, browse other learners, or query by email/name.
+- **The WhatsApp phone number is the identity.** No OTP in v1; the channel
+  already binds the number. Write tools still validate server-side.
+- **Money is never confirmed by chat.** Payment tools report gateway-webhook
+  truth or nothing ("not visible yet").
+- **Human-only actions stay human:** approving a refund, approving a demo
+  joiner beyond the cap, marking attendance, broadcasts.
+- **Idempotency:** write tools accept an idempotency key so WhatsApp retries
+  never duplicate enrollments, demos, or orders.
+
+## Status legend
+
+✅ implemented · 📋 designed (contract in tools-api.md) · 🧭 planned (shape agreed here, contract to be written) · 🚫 blocked on Kipps' verified outbound API
+
+---
+
+## ✅ Implemented
+
+### `list_courses` — course discovery
+- **Input:** optional `category`, `mode`, `search` (topic/title keywords).
+- **Returns:** live courses with title, price, mode, level, computed `seatsLeft`. No learner PII.
+- **Live as:** `GET /api/tools/courses`.
+
+### `get_course` — course detail
+- **Input:** `{ courseId }`.
+- **Returns:** description, syllabus module titles, batches (schedule, Meet timing), demo policy (enabled, capacity, seats left).
+- **Live as:** `GET /api/tools/courses/{courseId}`.
+
+## 📋 Designed (contract written, not built)
+
+| Tool | Input | Purpose |
+| --- | --- | --- |
+| `search_courses` | topic/level filters | Semantic course search (superset of `list_courses`) |
+| `join_waitlist` | topic, phone? | Record unmet-course demand |
+| `lookup_order` | phone or orderId | Find an order |
+| `get_refund_status` | phone + courseId/orderId | Check refund claim |
+| `create_refund_request` | phone, order id, reason | Open refund claim for the team (human approves) |
+| `escalate_conversation` | conversation id, reason | Hand off to a human (routing decides who) |
+| `send_whatsapp_message` | recipient, text/template | 🚫 blocked on Kipps outbound |
+
+## 🧭 Planned (from the enrollment/payment design)
+
+### `enroll_learner`
+- **Input:** `name`, `phone` (required), `email?`, `courseId`, `batchId?`, `source` (`order` | `demo` | `manual`), idempotency key.
+- **Behavior:** find-or-create contact by phone → create enrollment (one per contact per course) → seat held. Payment is **not** a precondition.
+- **Returns:** learner id, courseId, batchId, enrollment id.
+
+### `get_learner_status`
+- **Input:** `phone` (the conversation's number).
+- **Returns:** every course the person is in, batch, learner status, progress %. Phone-locked read.
+
+### `get_course_progress`
+- **Input:** `phone`, `courseId`.
+- **Returns:** progress %, current module, attendance rate. Phone-locked read.
+
+### `book_demo_class`
+- **Input:** `name`, `phone`, `email?`, `courseId`, `preferredBatchId?`, `note?`.
+- **Behavior:** creates a demo joiner. Server rejects when demo is disabled or the per-learner demo cap is exhausted (agent should call `check_demo_history` first).
+
+### `check_demo_history`
+- **Input:** `phone` (+ optional `courseId`).
+- **Returns:** demos attended, whether another free demo is allowed.
+
+### `create_order` (payments — next module)
+- **Input:** `phone`, `courseId`, `batchId?`.
+- **Behavior:** order `pending` at the course price → returns a gateway payment link for the agent to send. Never trusts chat for confirmation.
+
+### `check_payment_status`
+- **Input:** `phone`, `courseId` (or `orderId`).
+- **Returns:** `paid` / `awaiting` / `not visible yet` — gateway-webhook truth only.
+
+## Out of scope for tools (by design)
+
+- Rejecting unknown Meet joiners → Google Meet's waiting room.
+- Marking attendance → human (or a future verified Google Meet API import).
+- Broadcast/nudge sending → needs Kipps outbound (🚫 TBD).
+
+## Adding a new tool
+
+1. Add a section here with input/behavior/policy.
+2. Write the full contract in `kipps/tools-api.md` before implementing.
+3. Implement in `apps/api/routes/tools/<tool_name>.py`, pure rules in
+   `packages/core/`, test in `apps/api/tests/`.
+4. Move it to ✅ in this file.
