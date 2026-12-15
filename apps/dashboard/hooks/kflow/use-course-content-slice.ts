@@ -16,12 +16,12 @@ type DataRef = { current: MockData };
 export interface ContentActions {
   /** Kipps outbound is not connected yet: this never sends anything. */
   nudge: (id: string) => void;
-  addCourseFile: (courseId: string, name: string, kind: string) => Promise<void>;
+  addCourseFile: (courseId: string, name: string, kind: string) => Promise<boolean>;
   removeCourseFile: (courseId: string, fileId: string) => Promise<void>;
   addSyllabusModule: (
     courseId: string,
     input: { title: string; summary: string; topics: string[]; sessions: number; status: "published" | "draft" },
-  ) => Promise<void>;
+  ) => Promise<boolean>;
   removeSyllabusModule: (courseId: string, moduleId: string) => Promise<void>;
   /** Demo-only: real sending waits for the Kipps outbound contract. */
   sendCourseBroadcast: (courseId: string, audience: string, subject: string, message: string) => number;
@@ -34,18 +34,20 @@ interface ContentDeps {
 }
 
 export function useCourseContentSlice({ dataRef, toast, patchCourse }: ContentDeps): ContentActions {
-  async function addCourseFile(courseId: string, name: string, kind: string): Promise<void> {
+  async function addCourseFile(courseId: string, name: string, kind: string): Promise<boolean> {
     const trimmed = name.trim();
     if (!trimmed) {
       toast("Pick a file name first");
-      return;
+      return false;
     }
     try {
       const file = await api.addFile(courseId, trimmed, kind);
       patchCourse(courseId, (course) => ({ ...course, files: [...(course.files ?? []), file] }));
       toast(`${file.name} added`, "Content indexing arrives with the knowledge base");
+      return true;
     } catch (error) {
       toast("Could not add the file", messageOf(error, "Try again in a moment."));
+      return false;
     }
   }
 
@@ -67,10 +69,10 @@ export function useCourseContentSlice({ dataRef, toast, patchCourse }: ContentDe
   async function addSyllabusModule(
     courseId: string,
     input: { title: string; summary: string; topics: string[]; sessions: number; status: "published" | "draft" },
-  ): Promise<void> {
+  ): Promise<boolean> {
     if (!input.title.trim()) {
       toast("Give the module a title");
-      return;
+      return false;
     }
     try {
       const syllabus = await api.appendModule(courseId, input);
@@ -80,8 +82,10 @@ export function useCourseContentSlice({ dataRef, toast, patchCourse }: ContentDe
         modules: syllabus.length,
       }));
       toast("Module added", input.title.trim());
+      return true;
     } catch (error) {
       toast("Could not add the module", messageOf(error, "Try again in a moment."));
+      return false;
     }
   }
 

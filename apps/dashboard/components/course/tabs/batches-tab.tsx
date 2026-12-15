@@ -5,8 +5,9 @@ import { useKFlow } from "@/hooks/use-kflow";
 import type { CourseDetailModel } from "@/hooks/use-course-detail";
 import { AdminLabel, AdminPanel, EmptyState, panelInputClass } from "@/components/course/course-ui";
 import { Button, Pill } from "@/components/ui/primitives";
-import { ALL_WEEKDAYS, countSessions, formatDateShort, scheduleLabel, todayISO } from "@/lib/course-schedule";
+import { ALL_WEEKDAYS, countSessions, formatDateShort, scheduleLabel } from "@/lib/course-schedule";
 import type { CourseBatch, Weekday } from "@/lib/types";
+import { AddBatchModal } from "@/components/course/modals/add-batch-modal";
 
 const BATCH_STATUSES: CourseBatch["status"][] = ["enrolling", "active", "paused", "completed"];
 
@@ -206,13 +207,8 @@ function BatchCard({ courseId, batch, enrolledCount }: { courseId: string; batch
 }
 
 export function BatchesTab({ detail }: { detail: CourseDetailModel }) {
-  const { courseActions } = useKFlow();
   const { course, batchFilter } = detail;
-  const today = todayISO();
-  const [name, setName] = useState("");
-  const [mentor, setMentor] = useState(course?.instructor ?? "");
-  const [capacity, setCapacity] = useState(25);
-  const [startTime, setStartTime] = useState("19:30");
+  const [showAdd, setShowAdd] = useState(false);
 
   if (!course) return null;
 
@@ -221,9 +217,14 @@ export function BatchesTab({ detail }: { detail: CourseDetailModel }) {
 
   return (
     <div className="space-y-4">
-      <div>
-        <h2 className="text-[14px] font-semibold">Batches &amp; schedules</h2>
-        <p className="text-[12px] text-mute">Split cohorts into separate time slots, mentors, Meet links and leave calendars.</p>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h2 className="text-[14px] font-semibold">Batches &amp; schedules</h2>
+          <p className="text-[12px] text-mute">Split cohorts into separate time slots, mentors, Meet links and leave calendars.</p>
+        </div>
+        <Button variant="pri" size="sm" onClick={() => setShowAdd(true)}>
+          + Add batch
+        </Button>
       </div>
 
       {visibleBatches.length === 0 ? (
@@ -239,72 +240,7 @@ export function BatchesTab({ detail }: { detail: CourseDetailModel }) {
         ))
       )}
 
-      <AdminPanel title="Add a new batch" sub="Create another time slot or cohort for this course.">
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-          <label className="block">
-            <AdminLabel>Batch name</AdminLabel>
-            <input
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              placeholder="e.g. Weekend Morning"
-              className={`${panelInputClass} w-full`}
-            />
-          </label>
-          <label className="block">
-            <AdminLabel>Mentor</AdminLabel>
-            <input
-              value={mentor}
-              onChange={(e) => setMentor(e.target.value)}
-              placeholder={course.instructor || "Mentor name"}
-              className={`${panelInputClass} w-full`}
-            />
-          </label>
-          <label className="block">
-            <AdminLabel>Capacity</AdminLabel>
-            <input
-              type="number"
-              min={1}
-              value={capacity}
-              onChange={(e) => setCapacity(Number(e.target.value) || 20)}
-              className={`${panelInputClass} w-full`}
-            />
-          </label>
-          <label className="block">
-            <AdminLabel>Start time</AdminLabel>
-            <input
-              type="time"
-              value={startTime}
-              onChange={(e) => setStartTime(e.target.value)}
-              className={`${panelInputClass} w-full`}
-            />
-          </label>
-        </div>
-        <div className="mt-3">
-          <Button
-            variant="pri"
-            onClick={() => {
-              courseActions.addCourseBatch(course.id, {
-                name: name.trim() || `Batch ${course.batches.length + 1}`,
-                mentor: mentor.trim() || course.instructor || "Unassigned",
-                capacity: Math.max(1, capacity),
-                schedule: {
-                  startDate: today,
-                  endDate: course.batches[0]?.schedule.endDate ?? today,
-                  days: [1, 3, 5],
-                  startTime,
-                  durationMinutes: 75,
-                  timezone: "Asia/Kolkata",
-                  meetUrl: `https://meet.google.com/${course.id.toLowerCase()}-b${course.batches.length + 1}`,
-                  holidays: [],
-                },
-              });
-              setName("");
-            }}
-          >
-            + Add batch
-          </Button>
-        </div>
-      </AdminPanel>
+      {showAdd ? <AddBatchModal detail={detail} onClose={() => setShowAdd(false)} /> : null}
     </div>
   );
 }

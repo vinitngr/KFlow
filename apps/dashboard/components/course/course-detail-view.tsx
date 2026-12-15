@@ -28,14 +28,31 @@ const TABS: { id: CourseTab; label: string }[] = [
   { id: "demo", label: "Demo Class" },
 ];
 
+const TAB_IDS = TABS.map((t) => t.id);
+
+/** Initial tab from `?tab=` so a tab selection survives copy/paste and reload. */
+function initialTab(): CourseTab {
+  if (typeof window === "undefined") return "overview";
+  const value = new URLSearchParams(window.location.search).get("tab") ?? "";
+  return (TAB_IDS as string[]).includes(value) ? (value as CourseTab) : "overview";
+}
+
 export function CourseDetailView({ courseId }: { courseId: string }) {
   const router = useRouter();
   const { user } = useAuth();
   const { courseActions } = useKFlow();
   const canManageCourses = canManageTeam(user?.role ?? "");
-  const [tab, setTab] = useState<CourseTab>("overview");
+  const [tab, setTab] = useState<CourseTab>(initialTab);
   const [batchFilter, setBatchFilter] = useState("all");
   const [chartMode, setChartMode] = useState<"daily" | "weekly">("daily");
+
+  /** Keep `?tab=` in the URL without a navigation so links can be shared. */
+  function selectTab(next: CourseTab) {
+    setTab(next);
+    const params = new URLSearchParams(window.location.search);
+    params.set("tab", next);
+    router.replace(`${window.location.pathname}?${params.toString()}`, { scroll: false });
+  }
 
   const detail = useCourseDetail(courseId, batchFilter, chartMode);
   const { course } = detail;
@@ -129,7 +146,7 @@ export function CourseDetailView({ courseId }: { courseId: string }) {
               <button
                 key={t.id}
                 type="button"
-                onClick={() => setTab(t.id)}
+                onClick={() => selectTab(t.id)}
                 className={`-mb-px inline-flex items-center gap-1.5 border-b-2 px-3 py-2 text-[12.5px] font-medium transition-colors ${
                   active
                     ? "border-brand text-brand"

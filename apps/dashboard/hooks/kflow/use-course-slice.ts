@@ -33,7 +33,7 @@ export interface CourseActions extends PeopleActions, ContentActions {
   createCourse: (payload: CourseCreatePayload, publish: boolean) => Promise<Course | null>;
   deleteCourse: (courseId: string) => Promise<void>;
   publishCourse: (id: string) => Promise<void>;
-  addCourseBatch: (courseId: string, input: CourseBatchInput) => Promise<void>;
+  addCourseBatch: (courseId: string, input: CourseBatchInput) => Promise<boolean>;
   updateBatchDetails: (
     courseId: string,
     batchId: string,
@@ -181,7 +181,7 @@ export function useCourseSlice({ dataRef, commit, toast }: SliceDeps): CourseAct
     }
   }
 
-  async function addCourseBatch(courseId: string, input: CourseBatchInput): Promise<void> {
+  async function addCourseBatch(courseId: string, input: CourseBatchInput): Promise<boolean> {
     try {
       const batch = await api.addBatch(courseId, input);
       patchCourse(courseId, (course) => ({
@@ -190,8 +190,10 @@ export function useCourseSlice({ dataRef, commit, toast }: SliceDeps): CourseAct
         seats: course.seats + batch.capacity,
       }));
       toast("Batch added", "Assign learners from the Learners tab");
+      return true;
     } catch (error) {
       toast("Could not add the batch", messageOf(error, "Try again in a moment."));
+      return false;
     }
   }
 

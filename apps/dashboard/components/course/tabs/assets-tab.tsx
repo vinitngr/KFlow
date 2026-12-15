@@ -5,10 +5,9 @@ import { useAuth } from "@/hooks/use-auth";
 import { useKFlow } from "@/hooks/use-kflow";
 import type { CourseDetailModel } from "@/hooks/use-course-detail";
 import { canManageTeam } from "@/lib/roles";
-import { AdminLabel, AdminPanel, EmptyState, panelInputClass, panelTextareaClass } from "@/components/course/course-ui";
+import { AdminPanel, EmptyState, AdminLabel, panelInputClass, panelTextareaClass } from "@/components/course/course-ui";
 import { Button, Lozenge, Pill } from "@/components/ui/primitives";
-
-const FILE_KINDS = ["PDF", "Slides", "Video", "Workbook", "Recording"];
+import { AddAssetModal } from "@/components/course/modals/add-asset-modal";
 
 export function AssetsTab({ detail }: { detail: CourseDetailModel }) {
   const { user } = useAuth();
@@ -16,8 +15,7 @@ export function AssetsTab({ detail }: { detail: CourseDetailModel }) {
   const canManageCourses = canManageTeam(user?.role ?? "");
   const { course } = detail;
 
-  const [fileName, setFileName] = useState("");
-  const [fileKind, setFileKind] = useState("PDF");
+  const [showAddAsset, setShowAddAsset] = useState(false);
 
   const [audience, setAudience] = useState("all");
   const [subject, setSubject] = useState("");
@@ -38,9 +36,19 @@ export function AssetsTab({ detail }: { detail: CourseDetailModel }) {
         <AdminPanel
           title={`Course assets (${files.length})`}
           sub="Reference PDFs and workbooks indexed for the Kipps AI assistant (mock)."
+          aside={
+            <Button
+              size="sm"
+              variant="pri"
+              disabled={!canManageCourses}
+              onClick={() => setShowAddAsset(true)}
+            >
+              + Add asset
+            </Button>
+          }
         >
           {files.length === 0 ? (
-            <EmptyState>No assets uploaded yet. Add a syllabus PDF or workbook below.</EmptyState>
+            <EmptyState>No assets uploaded yet. Use “Add asset” to register the first file.</EmptyState>
           ) : (
             <div className="space-y-2">
               {files.map((file) => (
@@ -65,39 +73,6 @@ export function AssetsTab({ detail }: { detail: CourseDetailModel }) {
               ))}
             </div>
           )}
-
-          <div className="mt-4 flex flex-wrap items-end gap-2 border-t border-line pt-3.5">
-            <label className="min-w-[180px] flex-1">
-              <AdminLabel>Upload / add file (mock)</AdminLabel>
-              <input
-                value={fileName}
-                onChange={(e) => setFileName(e.target.value)}
-                placeholder="e.g. Week-2-cheatsheet.pdf"
-                className={`${panelInputClass} w-full`}
-              />
-            </label>
-            <label>
-              <AdminLabel>Kind</AdminLabel>
-              <select
-                value={fileKind}
-                onChange={(e) => setFileKind(e.target.value)}
-                className={panelInputClass}
-              >
-                {FILE_KINDS.map((k) => (
-                  <option key={k} value={k}>{k}</option>
-                ))}
-              </select>
-            </label>
-            <Button
-              variant="pri"
-              onClick={() => {
-                courseActions.addCourseFile(course.id, fileName, fileKind);
-                setFileName("");
-              }}
-            >
-              + Add asset
-            </Button>
-          </div>
         </AdminPanel>
 
         <div className="space-y-4">
@@ -223,6 +198,8 @@ export function AssetsTab({ detail }: { detail: CourseDetailModel }) {
           ) : null}
         </div>
       </div>
+
+      {showAddAsset ? <AddAssetModal detail={detail} onClose={() => setShowAddAsset(false)} /> : null}
     </div>
   );
 }
