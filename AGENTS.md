@@ -167,6 +167,16 @@ Follow these unless the user explicitly overrides them.
   payload dict is hand-written in a route, service, job, or test; a Kipps wire
   model is added only after `docs/kipps/discovery-log.md` marks it `verified`.
   The full rule set is in `packages/kipps-client/README.md`.
+- **Build payloads from models, not literals.** A request or response body is a
+  Pydantic model from its schema home, imported and constructed with keyword
+  arguments — not a dict literal returned from a route or service. Map DB rows
+  in one serializer function and return the model type; annotate the handler
+  with it so FastAPI validates it. This keeps the wire shape in one file, makes
+  renames a type error instead of a silent typo, and lets the OpenAPI schema and
+  the tests agree. See `docs/examples/payload-models.md`. A few infrastructure
+  dicts still predate the rule (`plugins/errors.py`, `plugins/logging.py`, both
+  health handlers, `bootstrap.py` tools docs); they are deferred cleanup in
+  `docs/TODO.md` Part 5, not a precedent.
 - Comments explain **why**, not what. Document assumptions and trade-offs.
 
 ## Planned folder structure

@@ -19,6 +19,8 @@ Two audiences, two tracks. Keep them separate.
   orders, courses, refunds, demand, routing, escalation, policies.
 - [`refactor-plan.md`](./refactor-plan.md) — how to decouple the demo UI, move
   logic into the FastAPI API, and split the oversized files.
+- [`examples/payload-models.md`](./examples/payload-models.md) — build request
+  and response bodies from imported models instead of inline JSON dicts.
 
 ## For the Kipps integration (both teams)
 
