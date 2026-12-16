@@ -18,3 +18,11 @@ def enrollment_tag_slug(course_id: str) -> str:
 
 def enrollment_tag_name(course_title: str) -> str:
     return f"Enrolled: {course_title.strip()}"
+
+
+def demand_tag_slug(demand_id: str) -> str:
+    return tag_slug(f"demand-{demand_id}")
+
+
+def demand_tag_name(topic: str) -> str:
+    return f"Demand: {topic.strip()}"

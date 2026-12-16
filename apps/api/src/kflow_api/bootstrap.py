@@ -6,7 +6,7 @@ from datetime import timedelta
 from pathlib import Path
 
 from fastapi import FastAPI
-from kflow_core import normalize_topic, topic_tokens
+from kflow_core import normalize_phone, normalize_topic, topic_tokens
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.openapi.docs import get_swagger_ui_html
 from fastapi.responses import HTMLResponse, JSONResponse
@@ -40,6 +40,7 @@ from kflow_api.routes.auth import router as auth_router
 from kflow_api.routes.branding import router as branding_router
 from kflow_api.routes.payments import router as payments_router
 from kflow_api.routes.tools import router as tools_router
+from kflow_api.services import contacts as contact_service
 from kflow_api.services.api_keys import generate_api_key, list_api_keys
 from kflow_api.services.settings import get_workspace_settings
 from kflow_api.services.team import ROLE_ADMIN, ROLE_OWNER
@@ -377,9 +378,14 @@ def _seed_demand_samples(session_factory) -> None:
                 stamp = timestamps[index]
                 contact = None
                 if phone:
-                    contact = db.scalar(select(Contact).where(Contact.phone == phone))
+                    phone = normalize_phone(phone)
+                    contact = contact_service.find_contact_by_phone(db, phone)
                     if contact is None:
-                        contact = Contact(name=phone, phone=phone, source="waitlist")
+                        contact = Contact(
+                            name=contact_service.display_name_for_phone(phone),
+                            phone=phone,
+                            source="waitlist",
+                        )
                         db.add(contact)
                         db.flush()
                 db.add(
@@ -398,6 +404,29 @@ def _seed_demand_samples(session_factory) -> None:
                 )
         db.commit()
         logger.info("Seeded sample demand topics for development")
+
+
+def _repair_contacts(session_factory) -> None:
+    """Normalize/merge contacts left by older raw-phone writes (idempotent)."""
+    with session_factory() as db:
+        summary = contact_service.repair_contacts(db)
+    if summary.merged or summary.renamed or summary.normalized:
+        logger.info(
+            "Repaired contacts: merged=%s renamed=%s normalized=%s",
+            summary.merged,
+            summary.renamed,
+            summary.normalized,
+        )
+
+
+def _backfill_demand_tags(session_factory) -> None:
+    """Give existing demand/waitlist entries their wishlist tag (idempotent)."""
+    from kflow_api.services.demand import backfill_demand_tags
+
+    with session_factory() as db:
+        assigned = backfill_demand_tags(db)
+    if assigned:
+        logger.info("Backfilled %s demand wishlist tag assignments", assigned)
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
@@ -432,6 +461,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     _bootstrap_settings(session_factory, settings)
     if settings.is_development:
         _seed_demand_samples(session_factory)
+    _repair_contacts(session_factory)
+    _backfill_demand_tags(session_factory)
 
     register_error_handlers(app)
 

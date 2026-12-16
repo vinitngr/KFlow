@@ -45,7 +45,9 @@ List/create/update contact response (`tags` are objects):
 
 `GET /view-details/{phone}/` returns a **sparse** contact: `id`, `email`,
 `tags` as **tag names** (strings), `custom_fields`, `source` only — no name or
-phone fields.
+phone fields. An unknown phone returns **HTTP 200** with
+`{"id": null, "email": null, "tags": [], "custom_fields": {}, "source": null}`;
+use `client.contacts.find_by_phone()` to get `Contact | None`.
 
 ### Endpoints
 

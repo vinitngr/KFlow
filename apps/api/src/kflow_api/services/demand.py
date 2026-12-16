@@ -16,13 +16,25 @@ from kflow_core import (
     DEMAND_STATUSES,
     MATCH_THRESHOLD,
     candidate_score,
+    demand_tag_name,
+    demand_tag_slug,
     merge_entry_fields,
+    normalize_phone,
     normalize_topic,
     topic_match_score,
     topic_tokens,
 )
-from kflow_db import Contact, Course, DemandEntry, DemandTopic, utcnow
+from kflow_db import (
+    Contact,
+    ContactTag,
+    Course,
+    DemandEntry,
+    DemandTopic,
+    Tag,
+    utcnow,
+)
 
+from kflow_api.config import Settings
 from kflow_api.plugins.errors import ApiError
 from kflow_api.schemas.demand import (
     DemandDayOut,
@@ -35,6 +47,8 @@ from kflow_api.schemas.demand import (
     ToolDemandRequest,
     ToolDemandResponse,
 )
+from kflow_api.services import contacts as contact_service
+from kflow_api.services import tags as tag_service
 
 
 def list_demand(db: Session) -> list[DemandTopic]:
@@ -116,18 +130,46 @@ def _find_topic_for_topic(
 
 def _contact_for_phone(db: Session, phone: str | None) -> Contact | None:
     """Map a provided phone to the shared contacts table, creating a minimal
-    contact (name = phone) when it does not exist yet. Name/email are never
-    taken from the agent — they come from contacts once known."""
-    phone_clean = (phone or "").strip()
-    if not phone_clean:
+    waitlist lead when it does not exist yet. Name/email are never taken from
+    the agent — they come from contacts once known."""
+    canonical = normalize_phone(phone or "")
+    if not canonical:
         return None
-    contact = db.scalar(select(Contact).where(Contact.phone == phone_clean))
+    contact = contact_service.find_contact_by_phone(db, canonical)
     if contact is not None:
+        if contact.phone != canonical:
+            contact.phone = canonical
         return contact
-    contact = Contact(name=phone_clean, phone=phone_clean, source="waitlist")
+    contact = Contact(
+        name=contact_service.display_name_for_phone(canonical),
+        phone=canonical,
+        source="waitlist",
+    )
     db.add(contact)
     db.flush()
     return contact
+
+
+def _ensure_demand_tag(db: Session, topic: DemandTopic) -> Tag:
+    return tag_service.ensure_tag(
+        db,
+        slug=demand_tag_slug(topic.id),
+        name=demand_tag_name(topic.topic),
+        type="wishlist",
+    )
+
+
+def _assign_entry_tag(db: Session, topic: DemandTopic, entry: DemandEntry) -> None:
+    if entry.contact_id is None:
+        return
+    tag = _ensure_demand_tag(db, topic)
+    tag_service.assign_tag(
+        db,
+        contact_id=entry.contact_id,
+        tag_id=tag.id,
+        source_type="wishlist",
+        source_id=entry.id,
+    )
 
 
 def _merge_budget(topic: DemandTopic, min_value: int | None, max_value: int | None) -> None:
@@ -174,11 +216,13 @@ def record_demand(
     payload: ToolDemandRequest,
     *,
     conversation_phone: str | None,
+    config: Settings | None = None,
 ) -> ToolDemandResponse:
     """Capture an unmet-course ask from Kipps. If a matching live course
     exists the agent is told about it and no demand row is written."""
     topic_text = " ".join(payload.topic.split())
-    phone = (payload.phone or conversation_phone or "").strip() or None
+    raw_phone = (payload.phone or conversation_phone or "").strip()
+    phone = normalize_phone(raw_phone) if raw_phone else None
 
     course = _matching_course(db, topic_text)
     if course is not None and course.status == "Live":
@@ -247,6 +291,7 @@ def record_demand(
             changed = True
         if changed:
             existing.updated_at = now
+        entry = existing
         added = False
         updated = changed
     else:
@@ -263,9 +308,14 @@ def record_demand(
         added = True
         updated = False
 
+    _assign_entry_tag(db, topic, entry)
     topic.updated_at = now
     db.commit()
     db.refresh(topic)
+    if contact is not None and config is not None:
+        from kflow_api.services.tag_sync import push_contact_tags
+
+        push_contact_tags(db, config, contact.id)
     asks, waitlist_count = _entry_counts(db, topic.id)
 
     if created_topic:
@@ -445,6 +495,9 @@ def update_demand(db: Session, topic: DemandTopic, payload: DemandUpdateRequest)
         topic.topic = text
         topic.normalized_key = key
         topic.keywords = sorted(topic_tokens(text))
+        tag = db.scalar(select(Tag).where(Tag.slug == demand_tag_slug(topic.id)))
+        if tag is not None:
+            tag.name = demand_tag_name(text)
     if payload.category is not None:
         topic.category = payload.category
     if payload.format is not None:
@@ -466,8 +519,62 @@ def update_demand(db: Session, topic: DemandTopic, payload: DemandUpdateRequest)
     return topic
 
 
-def delete_demand(db: Session, topic: DemandTopic) -> str:
+def delete_demand(
+    db: Session,
+    topic: DemandTopic,
+    *,
+    config: Settings | None = None,
+) -> str:
+    tag = db.scalar(select(Tag).where(Tag.slug == demand_tag_slug(topic.id)))
+    if tag is not None:
+        if config is not None:
+            from kflow_api.services.tag_sync import delete_tag
+
+            delete_tag(db, config, tag_id=tag.id)
+        else:
+            tag_service.delete_tag(db, tag)
     db.execute(delete(DemandEntry).where(DemandEntry.topic_id == topic.id))
     db.delete(topic)
     db.commit()
     return topic.id
+
+
+def backfill_demand_tags(db: Session) -> int:
+    """Attach the wishlist tag to existing demand entries (idempotent)."""
+    assigned = 0
+    topics = list(db.scalars(select(DemandTopic).order_by(DemandTopic.created_at, DemandTopic.id)))
+    for topic in topics:
+        tag = _ensure_demand_tag(db, topic)
+        entries = list(
+            db.scalars(
+                select(DemandEntry)
+                .where(DemandEntry.topic_id == topic.id)
+                .order_by(DemandEntry.created_at, DemandEntry.id)
+            )
+        )
+        for entry in entries:
+            if entry.contact_id is None and entry.phone:
+                contact = contact_service.find_contact_by_phone(db, entry.phone)
+                if contact is not None:
+                    entry.contact_id = contact.id
+            if entry.contact_id is None:
+                continue
+            existing = db.scalar(
+                select(ContactTag).where(
+                    ContactTag.contact_id == entry.contact_id,
+                    ContactTag.tag_id == tag.id,
+                    ContactTag.source_type == "wishlist",
+                    ContactTag.source_id == entry.id,
+                )
+            )
+            if existing is None:
+                tag_service.assign_tag(
+                    db,
+                    contact_id=entry.contact_id,
+                    tag_id=tag.id,
+                    source_type="wishlist",
+                    source_id=entry.id,
+                )
+                assigned += 1
+    db.commit()
+    return assigned

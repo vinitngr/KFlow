@@ -142,6 +142,20 @@ def test_get_contact_by_phone_parses_sparse_live_shape() -> None:
     )
 
 
+def test_unknown_phone_lookup_returns_empty_contact_and_find_returns_none() -> None:
+    empty = {
+        "id": None,
+        "email": None,
+        "tags": [],
+        "custom_fields": {},
+        "source": None,
+    }
+    client, _, _ = make_client(HttpResponse(200, empty), HttpResponse(200, empty))
+    contact = client.contacts.get_by_phone("+919000000000")
+    assert contact.id is None
+    assert client.contacts.find_by_phone("+919000000000") is None
+
+
 def test_create_contact_sends_only_set_fields() -> None:
     client, transport, _ = make_client(HttpResponse(201, CONTACT))
     payload = ContactCreate(

@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Any, Generic, TypeVar
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 T = TypeVar("T")
 
@@ -35,7 +35,8 @@ class Tag(KippsModel):
 
 class Contact(KippsModel):
     # List/create/update return tags as Tag objects; view-details returns names.
-    id: str | int
+    # Unknown phones on view-details return 200 with `id: null` (verified live).
+    id: str | int | None = None
     first_name: str | None = None
     last_name: str | None = None
     phone_number: str | None = None
@@ -47,6 +48,14 @@ class Contact(KippsModel):
     assignee_name: str | None = None
     created_at: datetime | None = None
     updated_at: datetime | None = None
+
+    @model_validator(mode="after")
+    def _require_known_field(self) -> "Contact":
+        # The sparse unknown-phone response still carries known keys with null
+        # values; a payload with no known keys at all is an unexpected shape.
+        if not self.model_fields_set:
+            raise ValueError("unexpected contact payload")
+        return self
 
 
 class ContactCreate(KippsModel):

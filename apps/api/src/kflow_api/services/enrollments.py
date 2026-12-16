@@ -26,6 +26,7 @@ from kflow_db import Contact, Course, CourseBatch, Enrollment, Order, utcnow
 from kflow_api.config import Settings
 from kflow_api.plugins.errors import ApiError
 from kflow_api.schemas.payments import EnrollmentOrderRequest
+from kflow_api.services import contacts as contact_service
 from kflow_api.services import tags
 from kflow_api.services.payments import (
     ACTIVE_ORDER_STATUSES,
@@ -47,17 +48,10 @@ def policies(db: Session, config: Settings) -> tuple[dict, dict]:
 
 
 def contact_for_phone(db: Session, *, name: str, phone: str, email: str | None) -> Contact:
-    """One contact row per phone across chat, orders, demos, and manual entry."""
-    contact = db.scalar(select(Contact).where(Contact.phone == phone))
-    if contact is None:
-        contact = Contact(name=name, phone=phone, email=email, source="order")
-        db.add(contact)
-        db.flush()
-        return contact
-    contact.name = name or contact.name
-    if email:
-        contact.email = email
-    return contact
+    """One contact row per normalized phone across chat, orders, demos, and manual entry."""
+    return contact_service.contact_for_phone(
+        db, name=name, phone=phone, email=email, source="order"
+    )
 
 
 def _email_required(contact: Contact, policy: dict) -> bool:

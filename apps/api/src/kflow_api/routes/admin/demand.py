@@ -5,8 +5,9 @@ from __future__ import annotations
 from fastapi import APIRouter, Depends
 from sqlalchemy.orm import Session
 
+from kflow_api.config import Settings
 from kflow_api.plugins.auth import get_current_user
-from kflow_api.plugins.dependencies import get_db, require_admin
+from kflow_api.plugins.dependencies import get_db, get_settings, require_admin
 from kflow_api.schemas.demand import (
     DemandDeletedResponse,
     DemandListResponse,
@@ -52,6 +53,9 @@ def delete_demand(
     demand_id: str,
     actor: AuthenticatedUser = Depends(require_admin),
     db: Session = Depends(get_db),
+    config: Settings = Depends(get_settings),
 ) -> DemandDeletedResponse:
     topic = demand_service.demand_or_404(db, demand_id)
-    return DemandDeletedResponse(removedId=demand_service.delete_demand(db, topic))
+    return DemandDeletedResponse(
+        removedId=demand_service.delete_demand(db, topic, config=config)
+    )

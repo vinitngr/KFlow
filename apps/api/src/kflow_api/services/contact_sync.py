@@ -16,8 +16,9 @@ from sqlalchemy.orm import Session
 
 from kflow_api.config import Settings
 from kflow_api.schemas.tags import SyncPullOut, SyncSummaryOut
+from kflow_api.services import contacts as contact_service
 from kflow_api.services import tags as tag_service
-from kflow_core import tag_slug
+from kflow_core import normalize_phone, tag_slug
 from kflow_db import Contact as DbContact
 from kflow_db import Tag as DbTag, utcnow
 from kflow_kipps_client import (
@@ -73,25 +74,8 @@ def resolve_client(config: Settings | None, client: KippsClient | None) -> Kipps
     return client_for(config)
 
 
-def _phone_candidates(phone: str) -> list[str]:
-    raw = (phone or "").strip()
-    digits = re.sub(r"\D", "", raw)
-    values = [raw]
-    if digits:
-        values.extend([digits, f"+{digits}"])
-    return list(dict.fromkeys(value for value in values if value))
-
-
 def find_contact_by_phone(db: Session, phone: str) -> DbContact | None:
-    candidates = _phone_candidates(phone)
-    if not candidates:
-        return None
-    return db.scalar(
-        select(DbContact)
-        .where(DbContact.phone.in_(candidates))
-        .order_by(DbContact.created_at, DbContact.id)
-        .limit(1)
-    )
+    return contact_service.find_contact_by_phone(db, phone)
 
 
 def _local_tag_for_remote(db: Session, remote_tag: KippsTag) -> tuple[DbTag, bool]:
@@ -119,8 +103,8 @@ def _local_tag_for_remote(db: Session, remote_tag: KippsTag) -> tuple[DbTag, boo
 
 
 def _pull_contact(db: Session, remote: KippsContact) -> tuple[bool, int]:
-    phone = (remote.phone_number or "").strip()
-    if not phone:
+    phone = normalize_phone(remote.phone_number or "")
+    if not re.sub(r"\D", "", phone):
         return False, 0
     local = find_contact_by_phone(db, phone)
     full_name = " ".join(part for part in (remote.first_name, remote.last_name) if part).strip()
@@ -128,7 +112,7 @@ def _pull_contact(db: Session, remote: KippsContact) -> tuple[bool, int]:
     if local is None:
         source = "chat" if (remote.source or "").upper() == "WHATSAPP" else "manual"
         local = DbContact(
-            name=full_name or phone,
+            name=full_name or contact_service.display_name_for_phone(phone),
             phone=phone,
             email=remote.email,
             source=source,
@@ -139,10 +123,12 @@ def _pull_contact(db: Session, remote: KippsContact) -> tuple[bool, int]:
         db.flush()
         created = True
     else:
-        if not local.name.strip() and full_name:
+        if full_name and contact_service.is_placeholder_name(local.name, local.phone):
             local.name = full_name
         if not local.email and remote.email:
             local.email = remote.email
+        if local.phone != phone:
+            local.phone = phone
         local.kipps_contact_id = str(remote.id)
         local.kipps_synced_at = utcnow()
 
@@ -179,6 +165,7 @@ def pull_contacts(
     kipps = resolve_client(config, client)
     if kipps is None:
         return PullResult(skipped=True)
+    contact_service.repair_contacts(db)
     created = updated = tags_imported = 0
     page_number = 1
     fetched = 0

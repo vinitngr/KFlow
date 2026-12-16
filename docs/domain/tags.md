@@ -22,7 +22,7 @@ Business records still own the facts:
 | --- | --- |
 | Learner is enrolled in a course | `enrollments` |
 | Refund was requested | future `refund_requests` |
-| Learner wants a course | future `wishlists` |
+| Learner wants a course | `demand_entries` (demand radar / waitlist) |
 | Contact belongs to a group | `tags` + `contact_tags` |
 
 A tag never owns business state. Deleting/removing a tag assignment never
@@ -44,17 +44,18 @@ failure-tolerant: local writes succeed even when Kipps fails.
 | Type | Meaning | Status |
 | --- | --- | --- |
 | `manual` | Admin-added label | Active: admin UI creates/assigns/deletes |
-| `enrollment` | Derived from an enrollment | **Only active auto-tag now** |
+| `enrollment` | Derived from an enrollment | Active auto-tag |
 | `refund` | Derived from a refund request | Reserve type; add when refund domain exists |
-| `wishlist` | Derived from a wishlist entry | Reserve type; add when wishlist exists |
-| `waitlist` | Derived from a waitlist entry | Reserve type; add when waitlist exists |
+| `wishlist` | Derived from a demand/waitlist entry | Active — demand radar auto-tag |
+| `waitlist` | Derived from a waitlist entry | Reserve type; demand uses `wishlist` |
 | `campaign` | Campaign audience tag | Reserve type; add when campaigns exist |
 | `system` | System rule (e.g. inactive) | Reserve type; add when rules exist |
 | `kipps` | Tag imported from Kipps that KFlow did not create | Active — imported by pull |
 
-**Current implementation scope:** only `enrollment` auto-tagging. Do not seed
-or emit tags for refund/wishlist/waitlist/etc. until those domains are built.
-When each domain is added, define its tag slug/rule here first.
+**Current implementation scope:** `enrollment` and demand-radar `wishlist`
+auto-tagging. Do not seed or emit tags for refund/campaign/etc. until those
+domains are built. When each domain is added, define its tag slug/rule here
+first.
 
 ## Data model
 
@@ -98,6 +99,17 @@ One row per assignment; a contact can have many tags from many sources.
   `source_type + source_id` so one cancelled enrollment does not remove
   another enrollment's tag.
 
+### Contact identity
+
+- Contacts are unique by **normalized phone**: digits only, with `+91` added
+  for bare 10-digit or leading-0 11-digit Indian numbers (`+91 9000000001`,
+  `+919000000001`, `919000000001` and `09000000001` are one contact).
+- New writes store the canonical `+<digits>` phone. Boot-time
+  `repair_contacts` canonicalizes old rows, merges duplicate phones (keeping
+  the Kipps-linked/richest row and moving orders, enrollments, tags, and
+  demand entries), and replaces phone-only names with readable `Lead {last4}`
+  placeholders. Pull-sync can later fill a real name from Kipps.
+
 ### `contacts` additions
 
 - `kipps_contact_id` (nullable string UUID) — Kipps contact id, unique when present.
@@ -116,7 +128,19 @@ One row per assignment; a contact can have many tags from many sources.
   `source_type="enrollment"`, `source_id=enrollment.id`.
 - Re-enrolling the same enrollment row (dropped → active) recreates that
   assignment.
-- No other auto-tag rules yet.
+
+## Demand / waitlist auto-tag rule
+
+- Create one tag per demand topic (`demand_topics.id`):
+  - `slug = "demand-{demand_id}"` lowercased, e.g. `demand-30333b6f-...`
+  - `name = "Demand: {topic.topic}"`
+  - `type = "wishlist"`
+- When a waitlist/demand entry with a contact is recorded, upsert the
+  assignment with `source_type="wishlist"`, `source_id=entry.id`.
+- Renaming the topic updates the tag `name`; the slug stays stable.
+- Deleting a demand topic removes its tag locally and best-effort in Kipps.
+- `record_demand` pushes the contact's tags best-effort after the local commit;
+  `backfill_demand_tags` is idempotent and runs at boot for existing entries.
 
 ## Service API
 
@@ -171,7 +195,8 @@ phase).
 
 - Paginate `GET /api/v1/contacts/contacts/`; upsert local contact by normalized
   phone; store `kipps_contact_id`, `kipps_synced_at`.
-- Only fill missing local fields; never overwrite local name/email blindly.
+- Only fill missing/placeholder local fields; never overwrite a real local
+  name/email blindly.
 - Imported unknown Kipps tags are created locally as `type="kipps"` with
   `kipps_tag_id` set, and assigned with `source_type="kipps"`,
   `source_id=<kipps tag id>`.
@@ -180,7 +205,8 @@ phase).
 
 ### Push (KFlow → Kipps)
 
-1. Ensure contact exists in Kipps: get by phone first, otherwise create with
+1. Ensure contact exists in Kipps: get by phone first; treat a response with
+   `id: null` (unknown phone, HTTP 200) as missing, then create with
    `source="MANUAL"`. Save returned id in `contacts.kipps_contact_id` and stamp
    `kipps_synced_at`.
 2. Ensure every local tag has a Kipps tag:
@@ -228,7 +254,9 @@ Wire models and client live only in `packages/kipps-client/`.
 
 Dashboard routes (session auth). Reads need any signed-in user; mutations need
 admin/owner. Wired in `routes/admin/tags.py` and the dashboard `/admin/tags`
-page.
+**Tags & contacts** tab, which shows the tag catalog (including derived
+enrollment and demand `wishlist` tags) and the contact list with the actions
+below plus **Sync with Kipps**.
 
 - `GET /api/admin/tags` — list tags (including enrollment/imported tags).
 - `POST /api/admin/tags` — create a `manual` tag (`name`, optional `slug`) and

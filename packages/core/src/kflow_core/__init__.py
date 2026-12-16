@@ -42,7 +42,14 @@ from .demand import (
     topic_tokens,
     merge_entry_fields,
 )
-from .tags import enrollment_tag_name, enrollment_tag_slug, tag_slug
+from .phone import normalize_phone
+from .tags import (
+    demand_tag_name,
+    demand_tag_slug,
+    enrollment_tag_name,
+    enrollment_tag_slug,
+    tag_slug,
+)
 
 __all__ = [
     "ACTIVE_ENROLLMENT_STATUSES",
@@ -60,11 +67,14 @@ __all__ = [
     "check_batch_enrollable",
     "check_course_enrollable",
     "evaluate_enrollment",
+    "demand_tag_name",
+    "demand_tag_slug",
     "enrollment_tag_name",
     "enrollment_tag_slug",
     "grace_ends_at",
     "is_overdue",
     "is_terminal",
+    "normalize_phone",
     "normalize_topic",
     "link_expired",
     "link_expiry",

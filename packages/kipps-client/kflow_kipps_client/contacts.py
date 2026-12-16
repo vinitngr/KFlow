@@ -58,6 +58,11 @@ class ContactsResource:
         data = self._client.request("GET", path)
         return self._client.parse(Contact, data)
 
+    def find_by_phone(self, phone_number: str) -> Contact | None:
+        """Existing contact, or None when Kipps returns its empty lookup shape."""
+        contact = self.get_by_phone(phone_number)
+        return contact if contact.id is not None else None
+
     def create(self, payload: ContactCreate) -> Contact:
         data = self._client.request(
             "POST",

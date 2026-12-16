@@ -52,10 +52,13 @@ def _tag_names(contact: KippsContact) -> list[str]:
 
 def _ensure_remote_contact(client: KippsClient, contact: DbContact) -> KippsContact:
     try:
-        return client.contacts.get_by_phone(contact.phone)
+        remote = client.contacts.get_by_phone(contact.phone)
     except KippsApiError as exc:
         if exc.status_code != 404:
             raise
+        remote = None
+    if remote is not None and remote.id is not None:
+        return remote
     first, last = _split_name(contact.name)
     return client.contacts.create(
         ContactCreate(

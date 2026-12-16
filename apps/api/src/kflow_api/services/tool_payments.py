@@ -21,6 +21,7 @@ from kflow_api.schemas.tool_payments import (
     ToolOrderStatusResponse,
     ToolPaymentOrderOut,
 )
+from kflow_api.services import contacts as contact_service
 from kflow_api.services import enrollments
 
 
@@ -54,7 +55,7 @@ def tool_phone(header_phone: str | None, body_phone: str | None) -> str:
 
 
 def contact_for_phone(db: Session, phone: str) -> Contact | None:
-    return db.scalar(select(Contact).where(Contact.phone == phone))
+    return contact_service.find_contact_by_phone(db, phone)
 
 
 def _order_out(order: Order) -> ToolPaymentOrderOut:

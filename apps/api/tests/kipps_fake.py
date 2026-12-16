@@ -134,7 +134,11 @@ class FakeKipps:
                 None,
             )
             if contact is None:
-                return HttpResponse(404, {"detail": "Not found"})
+                # Live Kipps returns 200 with a sparse all-null object, not 404.
+                return HttpResponse(
+                    200,
+                    {"id": None, "email": None, "tags": [], "custom_fields": {}, "source": None},
+                )
             return HttpResponse(
                 200,
                 {

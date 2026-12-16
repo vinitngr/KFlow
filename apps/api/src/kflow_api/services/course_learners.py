@@ -22,6 +22,7 @@ from kflow_core import (
 from kflow_api.config import Settings
 from kflow_api.plugins.errors import ApiError
 from kflow_api.schemas.course_inputs import AttendanceUpsertRequest, EnrollmentCreateRequest
+from kflow_api.services import contacts as contact_service
 from kflow_api.services import tags
 from kflow_api.services.courses import batch_or_404
 
@@ -80,21 +81,13 @@ def enroll_learner(
 ) -> Enrollment:
     """Enroll a contact, reusing the contact row when the phone already exists."""
     policy = policy or {}
-    phone = payload.phone.strip()
-    contact = db.scalar(select(Contact).where(Contact.phone == phone))
-    if contact is None:
-        contact = Contact(
-            name=payload.name.strip(),
-            phone=phone,
-            email=str(payload.email) if payload.email else None,
-            source=payload.source,
-        )
-        db.add(contact)
-        db.flush()
-    else:
-        contact.name = payload.name.strip()
-        if payload.email:
-            contact.email = str(payload.email)
+    contact = contact_service.contact_for_phone(
+        db,
+        name=payload.name.strip(),
+        phone=payload.phone,
+        email=str(payload.email) if payload.email else None,
+        source=payload.source,
+    )
 
     if policy.get("requireEmail") and not contact.email:
         raise ApiError(400, "VALIDATION_ERROR", "This workspace requires an email to enroll")
