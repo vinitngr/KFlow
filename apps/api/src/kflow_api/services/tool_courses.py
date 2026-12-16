@@ -18,6 +18,7 @@ from kflow_api.schemas.tool_courses import (
     ToolCourseDetailResponse,
     ToolCourseListResponse,
     ToolCourseOut,
+    ToolCourseSummaryOut,
 )
 from kflow_api.services.course_serializers import (
     asset_out,
@@ -63,6 +64,30 @@ def _batch_out(batch: CourseBatch, enrolled: int) -> ToolBatchOut:
     )
 
 
+def tool_course_summary_out(db: Session, course: Course) -> ToolCourseSummaryOut:
+    counts = batch_enrollment_counts(db, course.id)
+    open_batches = [b for b in course.batches if b.status == "enrolling"]
+    capped = [b for b in open_batches if b.capacity > 0]
+    seats_left = (
+        max(sum(max(b.capacity - counts.get(b.id, 0), 0) for b in capped), 0) if capped else None
+    )
+    starts = sorted(b.start_date for b in open_batches if b.start_date)
+    return ToolCourseSummaryOut(
+        id=course.id,
+        title=course.title,
+        category=course.category,
+        mode=course.mode,
+        level=course.level,
+        language=course.language,
+        instructor=course.instructor,
+        price=course.price,
+        currency="INR",
+        durationWeeks=course.duration_weeks,
+        seatsLeft=seats_left,
+        nextStart=starts[0] if starts else None,
+    )
+
+
 def tool_course_out(db: Session, course: Course) -> ToolCourseOut:
     counts = batch_enrollment_counts(db, course.id)
     batches = sorted(course.batches, key=lambda batch: (batch.created_at, batch.id))
@@ -92,7 +117,7 @@ def tool_course_out(db: Session, course: Course) -> ToolCourseOut:
 
 def tool_course_list_out(db: Session) -> ToolCourseListResponse:
     return ToolCourseListResponse(
-        courses=[tool_course_out(db, course) for course in list_live_courses(db)]
+        courses=[tool_course_summary_out(db, course) for course in list_live_courses(db)]
     )
 
 

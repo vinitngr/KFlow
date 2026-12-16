@@ -51,9 +51,30 @@ class ToolCourseOut(BaseModel):
     files: list[CourseAssetOut] = Field(default_factory=list)
 
 
+class ToolCourseSummaryOut(BaseModel):
+    """Slim list row: what the agent needs to browse/quote, nothing more.
+
+    Schedule, syllabus, demo and files live on `get_course` (the detail call).
+    """
+
+    id: str
+    title: str
+    category: str
+    mode: str
+    level: str | None = None
+    language: str | None = None
+    instructor: str | None = None
+    price: int
+    currency: str = "INR"
+    durationWeeks: int
+    # Free seats across open batches; null when no batch has a cap.
+    seatsLeft: int | None = None
+    nextStart: date | None = None
+
+
 class ToolCourseListResponse(BaseModel):
     ok: bool = True
-    courses: list[ToolCourseOut]
+    courses: list[ToolCourseSummaryOut]
 
 
 class ToolCourseDetailResponse(BaseModel):

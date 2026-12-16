@@ -22,7 +22,6 @@ from kflow_api.schemas.tool_payments import (
     ToolPaymentOrderOut,
 )
 from kflow_api.services import enrollments
-from kflow_api.services.enrollments import policies
 
 
 def tool_phone(settings: Settings, header_phone: str | None, body_phone: str | None) -> str:
@@ -61,26 +60,15 @@ def contact_for_phone(db: Session, phone: str) -> Contact | None:
     return db.scalar(select(Contact).where(Contact.phone == phone))
 
 
-def _order_out(order: Order, payment_policy: dict) -> ToolPaymentOrderOut:
-    from kflow_core import is_overdue
-    from kflow_db import utcnow
-
+def _order_out(order: Order) -> ToolPaymentOrderOut:
+    """Slim agent view: what the learner can act on, nothing internal."""
     return ToolPaymentOrderOut(
         orderId=order.id,
         status=order.status,
         amount=order.amount,
         currency=order.currency,
         paid=order.status == "paid",
-        paidAmount=(order.paid_amount_minor / 100) if order.paid_amount_minor is not None else None,
         paymentUrl=order.payment_url if order.status == "pending" else None,
-        linkExpiresAt=order.link_expires_at,
-        overdue=is_overdue(
-            utcnow(),
-            link_expires_at=order.link_expires_at,
-            created_at=order.created_at,
-            expiry_minutes=int(payment_policy["paymentLinkExpiryMinutes"]),
-            grace_days=int(payment_policy["paymentGraceDays"]),
-        ),
     )
 
 
@@ -133,7 +121,6 @@ def enroll_learner(
         tool="enroll_learner",
         orderId=order.id,
         orderStatus=order.status,
-        enrollmentId=enrollment.id if enrollment else None,
         paymentUrl=order.payment_url,
         summary=(
             f"Payment link ready for {course.title} ({order.amount} {order.currency}). "
@@ -177,7 +164,6 @@ def create_order(
         tool="create_order",
         orderId=order.id,
         orderStatus=order.status,
-        enrollmentId=enrollment.id if enrollment else None,
         paymentUrl=order.payment_url,
         summary=(
             f"Order {order.id} for {course.title} ({order.amount} {order.currency}). "
@@ -200,21 +186,23 @@ def payment_status(
             order=None,
             summary="No payment order yet for this learner and course.",
         )
-    _, payment_policy = policies(db, settings)
     status = order.status
     summary = {
-        "paid": "Payment received — the learner is enrolled.",
+        "paid": "Paid — payment received, the learner is enrolled.",
         "pending": (
-            "Payment is awaiting. Share the paymentUrl again if needed."
+            "Awaiting payment — share the payment link again."
             if order.payment_url
-            else "Payment is awaiting a payment link."
+            else "Awaiting a payment link — call regenerate_payment_link."
         ),
-        "failed": "The last payment attempt failed; a new link can be generated.",
-        "cancelled": "The order was closed. Enroll again to create a new one.",
+        "failed": (
+            "The last payment attempt failed — call regenerate_payment_link "
+            "for a fresh link."
+        ),
+        "cancelled": "This order was closed — create a new one with create_order.",
     }.get(status, f"Order status: {status}.")
     return ToolOrderStatusResponse(
         tool="check_payment_status",
-        order=_order_out(order, payment_policy),
+        order=_order_out(order),
         summary=summary,
     )
 
@@ -236,7 +224,6 @@ def regenerate_link(
         tool="regenerate_payment_link",
         orderId=order.id,
         orderStatus=order.status,
-        enrollmentId=order.enrollment_id,
         paymentUrl=order.payment_url,
         summary=(
             f"A fresh payment link for {course.title} is ready. Share the new paymentUrl."

@@ -2,13 +2,13 @@
 
 Phone-locked by design: the WhatsApp number in `X-Phone-Number` is the
 conversation identity, so an agent can only ever touch its own learner's data.
+Responses carry the decision, not the internals: `summary` tells the agent what
+to say/do next, and the fields are only what a learner can act on.
 """
 
 from __future__ import annotations
 
-from datetime import datetime
-
-from pydantic import BaseModel, EmailStr, Field
+from pydantic import BaseModel, Field
 
 from kflow_api.schemas.payments import EnrollmentOrderRequest
 
@@ -19,10 +19,7 @@ class ToolPaymentOrderOut(BaseModel):
     amount: int
     currency: str
     paid: bool
-    paidAmount: float | None = None
     paymentUrl: str | None = None
-    linkExpiresAt: datetime | None = None
-    overdue: bool = False
 
 
 class ToolEnrollResponse(BaseModel):
@@ -30,9 +27,8 @@ class ToolEnrollResponse(BaseModel):
     tool: str
     orderId: str
     orderStatus: str
-    enrollmentId: str | None = None
     paymentUrl: str | None = None
-    # One line the agent can read out to the learner.
+    # One line telling the agent what to do next (share the link, regenerate, …).
     summary: str
 
 
@@ -44,7 +40,11 @@ class ToolOrderStatusResponse(BaseModel):
 
 
 class ToolOrderRequest(BaseModel):
-    """Create an order/payment link or look one up, addressed by phone."""
+    """Create an order/payment link or look one up, addressed by phone.
+
+    `phone` is only needed when the `X-Phone-Number` header is missing (local
+    testing); in production the header is the conversation identity.
+    """
 
     phone: str | None = Field(default=None, max_length=40)
     courseId: str | None = Field(default=None, max_length=36)
@@ -54,6 +54,9 @@ class ToolOrderRequest(BaseModel):
 
 
 class ToolEnrollRequest(EnrollmentOrderRequest):
-    """`enroll_learner` input: the shared enroll payload + idempotency key."""
+    """`enroll_learner` input. `idempotencyKey` is for provider retries only —
+    the agent does not need to send one: re-running for the same learner reuses
+    the pending order instead of duplicating it.
+    """
 
     idempotencyKey: str | None = Field(default=None, max_length=200)

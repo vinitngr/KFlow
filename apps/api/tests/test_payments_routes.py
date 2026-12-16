@@ -719,7 +719,9 @@ def test_tool_enroll_check_status_and_regenerate(admin_client: TestClient) -> No
     assert body["tool"] == "enroll_learner"
     assert body["orderStatus"] == "pending"
     assert body["paymentUrl"] == "https://rzp.io/i/test1"
-    assert body["enrollmentId"]
+    # Agent shapes stay slim: no internal enrollment ids or policy internals.
+    assert "enrollmentId" not in body
+    assert "overdue" not in json.dumps(body)
 
     # Idempotent retry returns the same order without a new gateway call.
     retry = admin_client.post(
@@ -743,6 +745,9 @@ def test_tool_enroll_check_status_and_regenerate(admin_client: TestClient) -> No
     assert status.json()["order"]["status"] == "pending"
     assert status.json()["order"]["paid"] is False
     assert "awaiting" in status.json()["summary"].lower()
+    assert set(status.json()["order"].keys()) == {
+        "orderId", "status", "amount", "currency", "paid", "paymentUrl",
+    }
 
     # Phone lock: another number cannot read this order by id.
     other = admin_client.post(

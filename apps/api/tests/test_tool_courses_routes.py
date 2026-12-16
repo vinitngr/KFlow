@@ -32,6 +32,13 @@ def test_list_only_returns_live_courses(admin_client: TestClient) -> None:
     courses = response.json()["courses"]
     assert [course["id"] for course in courses] == [live["id"]]
     assert draft["id"] not in [course["id"] for course in courses]
+    row = courses[0]
+    # The list is a slim browse shape; schedules/syllabus live on get_course.
+    assert row["price"] == live["price"]
+    assert row["seatsLeft"] == 30
+    assert "syllabus" not in row
+    assert "files" not in row
+    assert "batches" not in row
 
 
 def test_course_tool_exposes_schedule_seats_and_demo(admin_client: TestClient) -> None:
