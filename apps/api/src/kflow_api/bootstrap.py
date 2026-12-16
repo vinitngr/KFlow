@@ -258,6 +258,20 @@ def _migrate_sqlite(engine) -> None:
         _ensure_columns(conn, "course_assets", {"description": "TEXT"})
         _ensure_columns(
             conn,
+            "contacts",
+            {
+                "kipps_contact_id": "VARCHAR(100)",
+                "kipps_synced_at": "DATETIME",
+            },
+        )
+        conn.execute(
+            sqlalchemy_text(
+                "CREATE UNIQUE INDEX IF NOT EXISTS ix_contacts_kipps_contact_id "
+                "ON contacts (kipps_contact_id)"
+            )
+        )
+        _ensure_columns(
+            conn,
             "orders",
             {
                 "paid_amount_minor": "INTEGER",
@@ -283,6 +297,8 @@ def _migrate_sqlite(engine) -> None:
             "demo_joiners",
             "orders",
             "payment_events",
+            "tags",
+            "contact_tags",
         ):
             _ensure_columns(conn, table, {"org_id": "INTEGER NOT NULL DEFAULT 1"})
         _drop_enrollment_contact_course_unique(conn)

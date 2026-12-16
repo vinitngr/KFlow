@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from datetime import datetime
+from typing import TYPE_CHECKING
 from uuid import uuid4
 
 from sqlalchemy import (
@@ -52,10 +53,18 @@ class Contact(Base):
     phone: Mapped[str] = mapped_column(String(40), nullable=False, index=True)
     email: Mapped[str | None] = mapped_column(String(320), nullable=True)
     source: Mapped[str] = mapped_column(String(20), nullable=False, default="chat")
+    # Kipps contact mirror metadata. `kipps_contact_id` is the remote UUID.
+    kipps_contact_id: Mapped[str | None] = mapped_column(
+        String(100), nullable=True, unique=True, index=True
+    )
+    kipps_synced_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=utcnow, onupdate=utcnow)
 
     enrollments: Mapped[list[Enrollment]] = relationship(
+        back_populates="contact", cascade="all, delete-orphan"
+    )
+    tag_assignments: Mapped[list["ContactTag"]] = relationship(
         back_populates="contact", cascade="all, delete-orphan"
     )
 

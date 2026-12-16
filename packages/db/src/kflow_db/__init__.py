@@ -13,6 +13,7 @@ from .courses import (
 from .orders import Order, PaymentEvent
 from .organization import DEFAULT_ORG_ID, DEFAULT_ORG_NAME, Organization
 from .session import create_engine_from_url, create_session_factory
+from .tags import ContactTag, Tag
 from .workspace import ApiKey, BootstrapState, TeamProfile, WorkspaceSettings
 
 __all__ = [
@@ -22,6 +23,7 @@ __all__ = [
     "Base",
     "BootstrapState",
     "Contact",
+    "ContactTag",
     "Course",
     "CourseAsset",
     "CourseBatch",
@@ -34,6 +36,7 @@ __all__ = [
     "Organization",
     "PasswordToken",
     "PaymentEvent",
+    "Tag",
     "TeamProfile",
     "User",
     "WorkspaceSettings",
