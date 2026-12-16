@@ -95,7 +95,7 @@ def test_publish_transitions_and_is_idempotent(admin_client: TestClient) -> None
 
 
 def test_delete_course_cascades_but_keeps_the_contact(admin_client: TestClient) -> None:
-    course = create_course(admin_client)
+    course = create_course(admin_client, publish=True)
     batch_id = course["batches"][0]["id"]
     learner = admin_client.post(
         f"/api/admin/courses/{course['id']}/learners",

@@ -9,7 +9,7 @@ from tests.course_fixtures import course_payload, create_course
 
 
 def test_enroll_learner_creates_a_reusable_contact(admin_client: TestClient) -> None:
-    course = create_course(admin_client)
+    course = create_course(admin_client, publish=True)
     batch_id = course["batches"][0]["id"]
     path = f"/api/admin/courses/{course['id']}/learners"
 
@@ -29,7 +29,7 @@ def test_enroll_learner_creates_a_reusable_contact(admin_client: TestClient) -> 
     assert duplicate.status_code == 409
 
     # Same contact, another course → a second enrollment on one contact.
-    second = create_course(admin_client)
+    second = create_course(admin_client, publish=True)
     again = admin_client.post(
         f"/api/admin/courses/{second['id']}/learners",
         json={"name": "Asha Rao", "phone": "+919999999999"},
@@ -42,8 +42,77 @@ def test_enroll_learner_creates_a_reusable_contact(admin_client: TestClient) -> 
     assert len(contacts.json()["contacts"][0]["enrollments"]) == 2
 
 
-def test_assign_and_clear_a_learners_batch(admin_client: TestClient) -> None:
+def test_enroll_rejects_draft_course(admin_client: TestClient) -> None:
     course = create_course(admin_client)
+    path = f"/api/admin/courses/{course['id']}/learners"
+    batch_id = course["batches"][0]["id"]
+
+    response = admin_client.post(
+        path,
+        json={"name": "Asha Rao", "phone": "+919999999999", "batchId": batch_id},
+    )
+    assert response.status_code == 409
+    assert "not live" in response.json()["error"]["message"].lower()
+    detail = admin_client.get(f"/api/admin/courses/{course['id']}").json()["course"]
+    assert detail["learners"] == []
+
+
+def test_enroll_rejects_full_and_closed_batches(admin_client: TestClient) -> None:
+    batch = {**course_payload()["batches"][0], "capacity": 1}
+    course = create_course(admin_client, publish=True, batches=[batch])
+    batch_id = course["batches"][0]["id"]
+    path = f"/api/admin/courses/{course['id']}/learners"
+
+    first = admin_client.post(
+        path,
+        json={"name": "Asha Rao", "phone": "+919999999999", "batchId": batch_id},
+    )
+    assert first.status_code == 201, first.text
+
+    full = admin_client.post(
+        path,
+        json={"name": "Ravi Kumar", "phone": "+918888888888", "batchId": batch_id},
+    )
+    assert full.status_code == 409
+    assert "full" in full.json()["error"]["message"].lower()
+
+    reopened = create_course(admin_client, publish=True)
+    closed_batch_id = reopened["batches"][0]["id"]
+    patched = admin_client.patch(
+        f"/api/admin/courses/{reopened['id']}/batches/{closed_batch_id}",
+        json={"status": "active"},
+    )
+    assert patched.status_code == 200
+    closed = admin_client.post(
+        f"/api/admin/courses/{reopened['id']}/learners",
+        json={"name": "Meera Iyer", "phone": "+917777777777", "batchId": closed_batch_id},
+    )
+    assert closed.status_code == 409
+    assert "not open" in closed.json()["error"]["message"].lower()
+
+
+def test_assign_batch_must_have_a_seat(admin_client: TestClient) -> None:
+    batch = {**course_payload()["batches"][0], "capacity": 1}
+    course = create_course(admin_client, publish=True, batches=[batch])
+    batch_id = course["batches"][0]["id"]
+    path = f"/api/admin/courses/{course['id']}/learners"
+
+    assert admin_client.post(
+        path, json={"name": "Asha Rao", "phone": "+919999999999", "batchId": batch_id}
+    ).status_code == 201
+    unassigned = admin_client.post(
+        path, json={"name": "Ravi Kumar", "phone": "+918888888888"}
+    ).json()["learner"]
+
+    moved = admin_client.patch(
+        f"/api/admin/courses/{course['id']}/learners/{unassigned['id']}/batch",
+        json={"batchId": batch_id},
+    )
+    assert moved.status_code == 409
+
+
+def test_assign_and_clear_a_learners_batch(admin_client: TestClient) -> None:
+    course = create_course(admin_client, publish=True)
     path = f"/api/admin/courses/{course['id']}"
     learner = admin_client.post(
         f"{path}/learners", json={"name": "Asha Rao", "phone": "+919999999999"}
@@ -63,8 +132,8 @@ def test_assign_and_clear_a_learners_batch(admin_client: TestClient) -> None:
 
 
 def test_assign_batch_must_exist_on_the_course(admin_client: TestClient) -> None:
-    first = create_course(admin_client)
-    second = create_course(admin_client)
+    first = create_course(admin_client, publish=True)
+    second = create_course(admin_client, publish=True)
     learner = admin_client.post(
         f"/api/admin/courses/{first['id']}/learners",
         json={"name": "Asha Rao", "phone": "+919999999999"},
@@ -81,7 +150,7 @@ def test_assign_batch_must_exist_on_the_course(admin_client: TestClient) -> None
 
 
 def test_mark_attendance_upserts_per_day(admin_client: TestClient) -> None:
-    course = create_course(admin_client)
+    course = create_course(admin_client, publish=True)
     batch_id = course["batches"][0]["id"]
     learner = admin_client.post(
         f"/api/admin/courses/{course['id']}/learners",
@@ -104,7 +173,7 @@ def test_mark_attendance_upserts_per_day(admin_client: TestClient) -> None:
 
 
 def test_attendance_requires_the_learner_in_the_batch(admin_client: TestClient) -> None:
-    course = create_course(admin_client)
+    course = create_course(admin_client, publish=True)
     batch_id = course["batches"][0]["id"]
     learner = admin_client.post(
         f"/api/admin/courses/{course['id']}/learners",
@@ -122,7 +191,7 @@ def test_attendance_requires_the_learner_in_the_batch(admin_client: TestClient) 
 
 
 def test_patch_demo_policy(admin_client: TestClient) -> None:
-    course = create_course(admin_client)
+    course = create_course(admin_client, publish=True)
     path = f"/api/admin/courses/{course['id']}/demo"
 
     updated = admin_client.patch(path, json={"maxPerLearner": 3, "enabled": False})
@@ -136,7 +205,7 @@ def test_patch_demo_policy(admin_client: TestClient) -> None:
 
 
 def test_demo_joiner_register_and_decide(admin_client: TestClient) -> None:
-    course = create_course(admin_client)
+    course = create_course(admin_client, publish=True)
     path = f"/api/admin/courses/{course['id']}/demo/joiners"
 
     registered = admin_client.post(

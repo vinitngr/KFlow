@@ -8,11 +8,16 @@ from __future__ import annotations
 
 from datetime import datetime, time
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from kflow_db import Attendance, Contact, Course, CourseBatch, Enrollment, utcnow
 
+from kflow_core import (
+    ACTIVE_ENROLLMENT_STATUSES,
+    check_batch_enrollable,
+    evaluate_enrollment,
+)
 from kflow_api.plugins.errors import ApiError
 from kflow_api.schemas.course_inputs import AttendanceUpsertRequest, EnrollmentCreateRequest
 from kflow_api.services.courses import batch_or_404
@@ -23,6 +28,21 @@ def learner_or_404(db: Session, course_id: str, learner_id: str) -> Enrollment:
     if enrollment is None or enrollment.course_id != course_id:
         raise ApiError(404, "NOT_FOUND", f"No learner {learner_id} on course {course_id}")
     return enrollment
+
+
+def batch_enrolled_count(db: Session, batch_id: str) -> int:
+    """Occupied seats in one batch (dropped enrollments release their seat)."""
+    return int(
+        db.scalar(
+            select(func.count())
+            .select_from(Enrollment)
+            .where(
+                Enrollment.batch_id == batch_id,
+                Enrollment.status.in_(ACTIVE_ENROLLMENT_STATUSES),
+            )
+        )
+        or 0
+    )
 
 
 def enroll_learner(db: Session, course: Course, payload: EnrollmentCreateRequest) -> Enrollment:
@@ -52,20 +72,26 @@ def enroll_learner(db: Session, course: Course, payload: EnrollmentCreateRequest
     if existing is not None:
         raise ApiError(409, "CONFLICT", f"{contact.name} is already enrolled in {course.title}")
 
-    batch_id = None
-    if payload.batchId:
-        batch_id = batch_or_404(db, course.id, payload.batchId).id
-
-    enrolled_at = (
-        datetime.combine(payload.enrolledAt, time.min) if payload.enrolledAt else utcnow()
+    batch = batch_or_404(db, course.id, payload.batchId) if payload.batchId else None
+    decision = evaluate_enrollment(
+        course_status=course.status,
+        batch_status=batch.status if batch else None,
+        batch_capacity=batch.capacity if batch else 0,
+        enrolled_count=batch_enrolled_count(db, batch.id) if batch else 0,
+        require_batch=False,
     )
+    if not decision.allowed:
+        raise ApiError(409, "CONFLICT", decision.message or "Enrollment is not allowed")
+
     enrollment = Enrollment(
         contact_id=contact.id,
         course_id=course.id,
-        batch_id=batch_id,
+        batch_id=batch.id if batch else None,
         status="active",
         source=payload.source,
-        enrolled_at=enrolled_at,
+        enrolled_at=(
+            datetime.combine(payload.enrolledAt, time.min) if payload.enrolledAt else utcnow()
+        ),
     )
     db.add(enrollment)
     db.commit()
@@ -81,7 +107,14 @@ def assign_batch(
 ) -> Enrollment:
     """Assign, move, or clear (batchId=null) a learner's cohort."""
     if batch_id is not None:
-        batch_or_404(db, course.id, batch_id)
+        batch = batch_or_404(db, course.id, batch_id)
+        if batch.id != enrollment.batch_id:
+            enrolled = batch_enrolled_count(db, batch.id)
+            # Moving a learner into a batch must respect the same seat policy
+            # as a new enrollment; clearing the batch always frees a seat.
+            decision = check_batch_enrollable(batch.status, batch.capacity, enrolled)
+            if not decision.allowed:
+                raise ApiError(409, "CONFLICT", decision.message or "Batch is full")
     enrollment.batch_id = batch_id
     db.commit()
     db.refresh(enrollment)
