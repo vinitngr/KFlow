@@ -5,6 +5,7 @@ import {
   assignContactTag as assignContactTagApi,
   createTag as createTagApi,
   deleteTag as deleteTagApi,
+  listAllContacts,
   listContacts,
   listTags,
   removeContactTag as removeContactTagApi,
@@ -13,7 +14,8 @@ import {
 import type { Contact, ContactSyncSummary, Tag } from "@/lib/types";
 
 /** Data hook for the real tags + contacts admin API. */
-export function useTags() {
+export function useTags(options: { allContacts?: boolean } = {}) {
+  const { allContacts = false } = options;
   const [tags, setTags] = useState<Tag[]>([]);
   const [contacts, setContacts] = useState<Contact[]>([]);
   const [total, setTotal] = useState(0);
@@ -25,12 +27,15 @@ export function useTags() {
     setTags(await listTags());
   }, []);
 
-  const loadContacts = useCallback(async (search = lastSearch.current) => {
-    lastSearch.current = search;
-    const body = await listContacts(search);
-    setContacts(body.contacts);
-    setTotal(body.total);
-  }, []);
+  const loadContacts = useCallback(
+    async (search = lastSearch.current) => {
+      lastSearch.current = search;
+      const body = allContacts && !search.trim() ? await listAllContacts() : await listContacts(search);
+      setContacts(body.contacts);
+      setTotal(body.total);
+    },
+    [allContacts]
+  );
 
   const load = useCallback(async () => {
     try {

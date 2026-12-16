@@ -98,6 +98,23 @@ export async function listContacts(search = ""): Promise<{ contacts: Contact[]; 
   return { contacts: body.contacts.map(toContact), total: body.total };
 }
 
+/** Fetch every contact page-by-page. Used by audience building where tag counts must be complete. */
+export async function listAllContacts(): Promise<{ contacts: Contact[]; total: number }> {
+  const pageSize = 200;
+  const contacts: Contact[] = [];
+  let offset = 0;
+  let total = 0;
+  while (true) {
+    const params = new URLSearchParams({ limit: String(pageSize), offset: String(offset) });
+    const body = await request<{ contacts: ApiContact[]; total: number }>(`/contacts?${params}`);
+    total = body.total;
+    contacts.push(...body.contacts.map(toContact));
+    offset += body.contacts.length;
+    if (body.contacts.length === 0 || offset >= total) break;
+  }
+  return { contacts, total };
+}
+
 export async function assignContactTag(contactId: string, tagId: string): Promise<Contact> {
   const body = await request<{ contact: ApiContact }>(`/contacts/${contactId}/tags`, {
     method: "POST",

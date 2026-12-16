@@ -13,6 +13,8 @@ Two audiences, two tracks. Keep them separate.
   tool and where its contract lives.
 - [`courses-api.md`](./courses-api.md) — target Course Admin API contracts
   (courses, batches, schedules, Meet attendance, demo joiners, `/docs`).
+- [`broadcast-api.md`](./broadcast-api.md) — draft bulk-broadcast audience
+  payload (tag pools, union/intersect, ignore list); backend TBD.
 - [`payments.md`](./payments.md) — orders, Razorpay test mode, webhook flow,
   payment/enrollment policy semantics.
 - [`kipps-setup.md`](./kipps-setup.md) — configuring the Kipps side (prompt,
