@@ -157,7 +157,9 @@ class Enrollment(Base):
     """
 
     __tablename__ = "enrollments"
-    __table_args__ = (UniqueConstraint("contact_id", "course_id", name="uq_enrollment_contact_course"),)
+    # Multiple active rows are allowed when `enrollmentPolicy.
+    # oneActiveEnrollmentPerCourse` is off; the rule is enforced in the
+    # service/core layer rather than by a table constraint.
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid4()))
     org_id: Mapped[int] = mapped_column(

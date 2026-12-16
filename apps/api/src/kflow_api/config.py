@@ -110,3 +110,8 @@ class Settings(BaseSettings):
     def webhook_url(self) -> str:
         """Inbound endpoint Kipps will call; our contract, defined in docs/kipps/events-api.md."""
         return f"{self.api_public_url.rstrip('/')}/api/kipps/events"
+
+    @property
+    def payment_webhook_url(self) -> str:
+        """Inbound endpoint the payment gateway calls (docs/payments.md)."""
+        return f"{self.api_public_url.rstrip('/')}/api/payments/webhook"

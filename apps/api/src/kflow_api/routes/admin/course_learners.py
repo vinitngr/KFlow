@@ -10,7 +10,8 @@ from __future__ import annotations
 from fastapi import APIRouter, Depends, status
 from sqlalchemy.orm import Session
 
-from kflow_api.plugins.dependencies import get_db, require_admin
+from kflow_api.config import Settings
+from kflow_api.plugins.dependencies import get_db, get_settings, require_admin
 from kflow_api.schemas.course_inputs import (
     AttendanceUpsertRequest,
     EnrollmentCreateRequest,
@@ -20,6 +21,7 @@ from kflow_api.schemas.course_outputs import LearnerResponse
 from kflow_api.services import course_learners as learner_service
 from kflow_api.services import courses as course_service
 from kflow_api.services.auth import AuthenticatedUser
+from kflow_api.services.settings import enrollment_policy_of, get_workspace_settings
 from kflow_api.services.course_serializers import course_out, learner_detail
 
 router = APIRouter(tags=["courses"])
@@ -35,10 +37,12 @@ def enroll_learner(
     payload: EnrollmentCreateRequest,
     actor: AuthenticatedUser = Depends(require_admin),
     db: Session = Depends(get_db),
+    config: Settings = Depends(get_settings),
 ) -> LearnerResponse:
     """Enroll a learner. The contact is reused when the phone already exists."""
     course = course_service.course_or_404(db, course_id)
-    enrollment = learner_service.enroll_learner(db, course, payload)
+    policy = enrollment_policy_of(get_workspace_settings(db, config))
+    enrollment = learner_service.enroll_learner(db, course, payload, policy=policy)
     return LearnerResponse(learner=learner_detail(db, enrollment))
 
 
@@ -67,8 +71,10 @@ def upsert_attendance(
     payload: AttendanceUpsertRequest,
     actor: AuthenticatedUser = Depends(require_admin),
     db: Session = Depends(get_db),
+    config: Settings = Depends(get_settings),
 ) -> LearnerResponse:
     """Mark one learner for one day: `present`, `absent`, or `excused`."""
     batch = course_service.batch_or_404(db, course_id, batch_id)
-    enrollment = learner_service.upsert_attendance(db, batch, payload)
+    policy = enrollment_policy_of(get_workspace_settings(db, config))
+    enrollment = learner_service.upsert_attendance(db, batch, payload, policy=policy)
     return LearnerResponse(learner=learner_detail(db, enrollment))

@@ -64,6 +64,13 @@ class Order(Base):
     provider_payment_id: Mapped[str | None] = mapped_column(
         String(120), nullable=True, index=True
     )
+    # Amount actually captured, in currency subunits (paise). Null until paid.
+    paid_amount_minor: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    # Number of replacement payment links created for this order. The initial
+    # link is not counted; policy `paymentPolicy.maxLinkRegenerations` caps it.
+    link_regeneration_count: Mapped[int] = mapped_column(
+        Integer, nullable=False, default=0
+    )
     # Retry guard for side-effecting tool/admin calls; nullable for manual rows.
     idempotency_key: Mapped[str | None] = mapped_column(
         String(200), nullable=True, unique=True

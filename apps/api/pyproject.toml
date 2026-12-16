@@ -15,6 +15,7 @@ dependencies = [
   "argon2-cffi>=23.1",
   "kflow-core>=0.1.0",
   "kflow-db>=0.1.0",
+  "kflow-payments>=0.1.0",
 ]
 
 [project.optional-dependencies]
@@ -28,4 +29,4 @@ where = ["src"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-pythonpath = ["src", "../../packages/core/src", "../../packages/db/src"]
+pythonpath = ["src", "../../packages/core/src", "../../packages/db/src", "../../packages/payments/src"]

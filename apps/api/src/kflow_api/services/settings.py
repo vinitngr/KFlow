@@ -17,6 +17,7 @@ from kflow_api.schemas.admin import (
     EmailSettingsOut,
     EscalationRuleOut,
     EscalationSettingsOut,
+    PaymentGatewayOut,
     PolicyFieldSchemaOut,
     RefundPolicyOut,
     WorkspacePatchIn,
@@ -25,6 +26,7 @@ from kflow_api.schemas.settings_policies import (
     DemoPolicySettings,
     EnrollmentPolicySettings,
     NotificationSettings,
+    PaymentGatewaySettings,
     PaymentPolicySettings,
     section_field_specs,
 )
@@ -77,6 +79,7 @@ DEFAULT_REFUND_POLICY: dict[str, object] = {
 }
 DEFAULT_ENROLLMENT_POLICY: dict[str, object] = EnrollmentPolicySettings().model_dump()
 DEFAULT_PAYMENT_POLICY: dict[str, object] = PaymentPolicySettings().model_dump()
+DEFAULT_PAYMENT_GATEWAY: dict[str, object] = PaymentGatewaySettings().model_dump()
 DEFAULT_DEMO_POLICY: dict[str, object] = DemoPolicySettings().model_dump()
 DEFAULT_NOTIFICATIONS: dict[str, object] = NotificationSettings().model_dump()
 
@@ -87,6 +90,7 @@ def _default_extra() -> dict[str, object]:
         "refundPolicy": copy.deepcopy(DEFAULT_REFUND_POLICY),
         "enrollmentPolicy": copy.deepcopy(DEFAULT_ENROLLMENT_POLICY),
         "paymentPolicy": copy.deepcopy(DEFAULT_PAYMENT_POLICY),
+        "paymentGateway": copy.deepcopy(DEFAULT_PAYMENT_GATEWAY),
         "demoPolicy": copy.deepcopy(DEFAULT_DEMO_POLICY),
         "notifications": copy.deepcopy(DEFAULT_NOTIFICATIONS),
     }
@@ -152,6 +156,20 @@ def payment_policy_of(ws: WorkspaceSettings) -> dict[str, object]:
     return _section_of(ws, "paymentPolicy", DEFAULT_PAYMENT_POLICY)
 
 
+def payment_gateway_of(ws: WorkspaceSettings) -> dict[str, object]:
+    return _section_of(ws, "paymentGateway", DEFAULT_PAYMENT_GATEWAY)
+
+
+def payment_gateway_configured(gateway: dict[str, object]) -> bool:
+    """A gateway is usable only with every Razorpay credential present."""
+    if str(gateway.get("provider") or "none") != "razorpay":
+        return False
+    return all(
+        str(gateway.get(field) or "").strip()
+        for field in ("razorpayKeyId", "razorpayKeySecret", "razorpayWebhookSecret")
+    )
+
+
 def demo_policy_of(ws: WorkspaceSettings) -> dict[str, object]:
     return _section_of(ws, "demoPolicy", DEFAULT_DEMO_POLICY)
 
@@ -168,6 +186,7 @@ def admin_settings_response(
     escalation = escalation_of(ws)
     enrollment_policy = enrollment_policy_of(ws)
     payment_policy = payment_policy_of(ws)
+    payment_gateway = payment_gateway_of(ws)
     demo_policy = demo_policy_of(ws)
     notifications = notifications_of(ws)
     updated_by = None
@@ -211,6 +230,14 @@ def admin_settings_response(
             ),
             enrollmentPolicy=EnrollmentPolicySettings(**enrollment_policy),
             paymentPolicy=PaymentPolicySettings(**payment_policy),
+            paymentGateway=PaymentGatewayOut(
+                provider=str(payment_gateway.get("provider") or "none"),
+                razorpayKeyId=str(payment_gateway.get("razorpayKeyId") or ""),
+                razorpayKeySecretConfigured=bool(str(payment_gateway.get("razorpayKeySecret") or "").strip()),
+                razorpayWebhookSecretConfigured=bool(
+                    str(payment_gateway.get("razorpayWebhookSecret") or "").strip()
+                ),
+            ),
             demoPolicy=DemoPolicySettings(**demo_policy),
             notifications=NotificationSettings(**notifications),
             fieldSchema=PolicyFieldSchemaOut(
@@ -230,6 +257,9 @@ def admin_settings_response(
             apiPublicUrl=config.api_public_url,
             availableEmailProviders=available_email_providers(config),
             brevoConfigured=bool(config.brevo_api_key),
+            paymentProvider=str(payment_gateway.get("provider") or "none"),
+            paymentConfigured=payment_gateway_configured(payment_gateway),
+            paymentWebhookUrl=config.payment_webhook_url,
         ),
         updatedAt=ws.updated_at,
         updatedByName=updated_by.name if updated_by else None,
@@ -324,11 +354,15 @@ def apply_patch(
     for attr, key in (
         ("enrollmentPolicy", "enrollmentPolicy"),
         ("paymentPolicy", "paymentPolicy"),
+        ("paymentGateway", "paymentGateway"),
         ("demoPolicy", "demoPolicy"),
         ("notifications", "notifications"),
     ):
         section = getattr(patch, attr)
         if section is not None:
+            if attr == "paymentGateway":
+                section = _merge_gateway_secrets(ws, section)
+                _validate_payment_gateway_patch(section)
             ws.extra = {
                 **(ws.extra or {}),
                 key: section.model_dump(),
@@ -337,3 +371,48 @@ def apply_patch(
     ws.updated_by = actor_id
     ws.updated_at = utcnow()
     db.commit()
+
+
+def _merge_gateway_secrets(
+    ws: WorkspaceSettings,
+    section: PaymentGatewaySettings,
+) -> PaymentGatewaySettings:
+    """Keep stored credentials for fields the client did not send.
+
+    The UI never receives secrets back, so saving a non-secret change must not
+    blank them. An explicitly sent empty string still clears the value.
+    """
+    stored = payment_gateway_of(ws)
+    sent = section.model_fields_set
+    if "razorpayKeyId" not in sent and not section.razorpayKeyId:
+        section.razorpayKeyId = str(stored.get("razorpayKeyId") or "")
+    if "razorpayKeySecret" not in sent:
+        section.razorpayKeySecret = str(stored.get("razorpayKeySecret") or "")
+    if "razorpayWebhookSecret" not in sent:
+        section.razorpayWebhookSecret = str(stored.get("razorpayWebhookSecret") or "")
+    return section
+
+
+def _validate_payment_gateway_patch(section: PaymentGatewaySettings) -> None:
+    """Razorpay test-mode credentials must be complete before saving."""
+    if section.provider != "razorpay":
+        return
+    key_id = section.razorpayKeyId.strip()
+    if not key_id:
+        raise ApiError(400, "VALIDATION_ERROR", "The Razorpay key id is required")
+    if key_id.startswith("rzp_live_"):
+        raise ApiError(
+            400,
+            "VALIDATION_ERROR",
+            "Razorpay live keys are disabled; use a test key (rzp_test_...)",
+        )
+    if not key_id.startswith("rzp_test_"):
+        raise ApiError(400, "VALIDATION_ERROR", "Razorpay key ids start with rzp_test_")
+    if not section.razorpayKeySecret.strip():
+        raise ApiError(400, "VALIDATION_ERROR", "The Razorpay key secret is required")
+    if not section.razorpayWebhookSecret.strip():
+        raise ApiError(
+            400,
+            "VALIDATION_ERROR",
+            "The Razorpay webhook secret is required (Settings shows the webhook URL to configure)",
+        )

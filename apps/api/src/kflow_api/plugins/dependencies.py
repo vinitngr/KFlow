@@ -12,6 +12,7 @@ from kflow_api.plugins.auth import get_current_user
 from kflow_api.plugins.errors import ApiError
 from kflow_api.services.api_keys import resolve_api_key
 from kflow_api.services.auth import AuthenticatedUser
+from kflow_api.services.settings import get_workspace_settings
 from kflow_api.services.team import ROLE_ADMIN, ROLE_OWNER, normalize_role
 
 _bearer_scheme = HTTPBearer(auto_error=False)
@@ -52,3 +53,32 @@ def require_tool_key(
     if key is None:
         raise ApiError(401, "UNAUTHORIZED", "A valid KFlow API key is required")
     return key
+
+
+def get_payment_gateway(request: Request, db: Session = Depends(get_db)):
+    """The configured payment gateway for this workspace.
+
+    Credentials live in the workspace settings row (Settings → Payments), not
+    env, because the gateway account belongs to the organisation. Built per
+    request so a settings change takes effect without a restart and tests can
+    inject a fake transport via `app.state.payment_transport`.
+    """
+    from kflow_payments import PaymentConfigError
+
+    from kflow_api.services.payments import gateway_for_workspace
+    from kflow_api.services.settings import payment_gateway_of
+
+    settings: Settings = get_settings(request)
+    ws = get_workspace_settings(db, settings)
+    gateway = payment_gateway_of(ws)
+    try:
+        return gateway_for_workspace(
+            db,
+            provider=str(gateway.get("provider") or "none"),
+            key_id=str(gateway.get("razorpayKeyId") or ""),
+            key_secret=str(gateway.get("razorpayKeySecret") or ""),
+            webhook_secret=str(gateway.get("razorpayWebhookSecret") or ""),
+            transport=getattr(request.app.state, "payment_transport", None),
+        )
+    except PaymentConfigError as exc:
+        raise ApiError(503, "CONFIG_ERROR", str(exc)) from exc

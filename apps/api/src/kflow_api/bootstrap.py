@@ -32,6 +32,7 @@ from kflow_api.routes.account import router as account_router
 from kflow_api.routes.admin.router import router as admin_router
 from kflow_api.routes.auth import router as auth_router
 from kflow_api.routes.branding import router as branding_router
+from kflow_api.routes.payments import router as payments_router
 from kflow_api.routes.tools import router as tools_router
 from kflow_api.services.api_keys import generate_api_key, list_api_keys
 from kflow_api.services.settings import get_workspace_settings
@@ -165,6 +166,65 @@ def _ensure_columns(conn, table: str, columns: dict[str, str]) -> None:
     conn.commit()
 
 
+def _drop_enrollment_contact_course_unique(conn) -> None:
+    """SQLite cannot drop a table constraint; rebuild the table when an older
+    dev database still enforces one enrollment row per contact+course."""
+    row = conn.execute(
+        sqlalchemy_text(
+            "SELECT sql FROM sqlite_master WHERE type='table' AND name='enrollments'"
+        )
+    ).first()
+    if not row or not row[0] or "uq_enrollment_contact_course" not in row[0]:
+        return
+    conn.execute(sqlalchemy_text("PRAGMA foreign_keys=OFF"))
+    conn.execute(
+        sqlalchemy_text(
+            """
+            CREATE TABLE enrollments_new (
+                id VARCHAR(36) NOT NULL PRIMARY KEY,
+                org_id INTEGER NOT NULL DEFAULT 1 REFERENCES organizations(id),
+                contact_id VARCHAR(36) NOT NULL REFERENCES contacts(id) ON DELETE CASCADE,
+                course_id VARCHAR(36) NOT NULL REFERENCES courses(id) ON DELETE CASCADE,
+                batch_id VARCHAR(36) REFERENCES course_batches(id) ON DELETE SET NULL,
+                enrolled_at DATETIME NOT NULL,
+                status VARCHAR(20) NOT NULL,
+                source VARCHAR(20) NOT NULL,
+                progress INTEGER NOT NULL DEFAULT 0,
+                current_module INTEGER NOT NULL DEFAULT 0,
+                last_active_at DATETIME,
+                created_at DATETIME NOT NULL,
+                updated_at DATETIME NOT NULL
+            )
+            """
+        )
+    )
+    conn.execute(
+        sqlalchemy_text(
+            """
+            INSERT INTO enrollments_new (
+                id, org_id, contact_id, course_id, batch_id, enrolled_at,
+                status, source, progress, current_module, last_active_at,
+                created_at, updated_at
+            )
+            SELECT
+                id, org_id, contact_id, course_id, batch_id, enrolled_at,
+                status, source, progress, current_module, last_active_at,
+                created_at, updated_at
+            FROM enrollments
+            """
+        )
+    )
+    conn.execute(sqlalchemy_text("DROP TABLE enrollments"))
+    conn.execute(sqlalchemy_text("ALTER TABLE enrollments_new RENAME TO enrollments"))
+    conn.execute(sqlalchemy_text("CREATE INDEX IF NOT EXISTS ix_enrollments_org_id ON enrollments (org_id)"))
+    conn.execute(sqlalchemy_text("CREATE INDEX IF NOT EXISTS ix_enrollments_contact_id ON enrollments (contact_id)"))
+    conn.execute(sqlalchemy_text("CREATE INDEX IF NOT EXISTS ix_enrollments_course_id ON enrollments (course_id)"))
+    conn.execute(sqlalchemy_text("CREATE INDEX IF NOT EXISTS ix_enrollments_batch_id ON enrollments (batch_id)"))
+    conn.execute(sqlalchemy_text("PRAGMA foreign_keys=ON"))
+    conn.commit()
+    logger.info("Migrated enrollments table: removed one-row-per-contact-course constraint")
+
+
 def _migrate_sqlite(engine) -> None:
     """Tiny pragma-based migrations for dev SQLite databases.
 
@@ -192,6 +252,14 @@ def _migrate_sqlite(engine) -> None:
         _ensure_columns(conn, "demo_joiners", {"note": "TEXT"})
         # Assets describe what they are for, not just a file name.
         _ensure_columns(conn, "course_assets", {"description": "TEXT"})
+        _ensure_columns(
+            conn,
+            "orders",
+            {
+                "paid_amount_minor": "INTEGER",
+                "link_regeneration_count": "INTEGER NOT NULL DEFAULT 0",
+            },
+        )
         # Single-org rows predate organizations; point them at the default org.
         for table in (
             "users",
@@ -213,6 +281,7 @@ def _migrate_sqlite(engine) -> None:
             "payment_events",
         ):
             _ensure_columns(conn, table, {"org_id": "INTEGER NOT NULL DEFAULT 1"})
+        _drop_enrollment_contact_course_unique(conn)
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
@@ -234,6 +303,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.settings = settings
     app.state.engine = engine
     app.state.session_factory = session_factory
+    # Injected fake transports replace this in tests (see packages/payments).
+    app.state.payment_transport = None
 
     if settings.auto_create_tables:
         Base.metadata.create_all(engine)
@@ -264,6 +335,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(account_router, prefix="/api/auth", tags=["account"])
     app.include_router(admin_router, prefix="/api/admin", tags=["admin"])
     app.include_router(branding_router, prefix="/api", tags=["branding"])
+    app.include_router(payments_router, prefix="/api/payments", tags=["payments"])
     app.include_router(tools_router, prefix="/api/tools", tags=["tools"])
 
     @app.get("/api/tools/openapi.json", include_in_schema=False)

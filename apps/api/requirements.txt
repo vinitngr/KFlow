@@ -1,4 +1,5 @@
 -e ../../packages/core
 -e ../../packages/db
+-e ../../packages/payments
 -e ../../packages/email
 -e .[dev]

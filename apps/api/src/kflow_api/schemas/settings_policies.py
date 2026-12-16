@@ -31,6 +31,21 @@ class EnrollmentPolicySettings(BaseModel):
     autoAssignDefaultBatch: bool = False
 
 
+class PaymentGatewaySettings(BaseModel):
+    """Org-owned payment gateway credentials.
+
+    These live in the workspace settings row (DB), not env: the gateway account
+    belongs to the organisation, and `workspace_settings` is already keyed by
+    org so a future multi-org version inherits per-org payment accounts.
+    Secrets are write-only — GET responses carry `configured` flags instead.
+    """
+
+    provider: Literal["none", "razorpay"] = "none"
+    razorpayKeyId: str = Field("", max_length=120)
+    razorpayKeySecret: str = Field("", max_length=200)
+    razorpayWebhookSecret: str = Field("", max_length=200)
+
+
 class PaymentPolicySettings(BaseModel):
     currency: Literal["INR"] = "INR"
     paymentLinkExpiryMinutes: int = Field(1440, ge=5, le=43200)

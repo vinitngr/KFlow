@@ -9,6 +9,7 @@ from kflow_api.schemas.settings_policies import (
     DemoPolicySettings,
     EnrollmentPolicySettings,
     NotificationSettings,
+    PaymentGatewaySettings,
     PaymentPolicySettings,
     SettingFieldSpec,
 )
@@ -59,6 +60,7 @@ class WorkspacePatchIn(BaseModel):
     refundPolicy: RefundPolicyIn | None = None
     enrollmentPolicy: EnrollmentPolicySettings | None = None
     paymentPolicy: PaymentPolicySettings | None = None
+    paymentGateway: PaymentGatewaySettings | None = None
     demoPolicy: DemoPolicySettings | None = None
     notifications: NotificationSettings | None = None
 
@@ -105,6 +107,15 @@ class PolicyFieldSchemaOut(BaseModel):
     notifications: list[SettingFieldSpec]
 
 
+class PaymentGatewayOut(BaseModel):
+    """Org-owned gateway credentials. Secrets are never returned."""
+
+    provider: str
+    razorpayKeyId: str
+    razorpayKeySecretConfigured: bool
+    razorpayWebhookSecretConfigured: bool
+
+
 class AdminSettingsOut(BaseModel):
     workspaceName: str
     supportEmail: str | None = None
@@ -114,6 +125,7 @@ class AdminSettingsOut(BaseModel):
     refundPolicy: RefundPolicyOut
     enrollmentPolicy: EnrollmentPolicySettings
     paymentPolicy: PaymentPolicySettings
+    paymentGateway: PaymentGatewayOut
     demoPolicy: DemoPolicySettings
     notifications: NotificationSettings
     fieldSchema: PolicyFieldSchemaOut
@@ -127,6 +139,11 @@ class AdminServerInfoOut(BaseModel):
     apiPublicUrl: str
     availableEmailProviders: list[str]
     brevoConfigured: bool
+    # Payment gateway: which provider the workspace configured (DB), whether it
+    # is usable, and the webhook URL Razorpay must be pointed at.
+    paymentProvider: str
+    paymentConfigured: bool
+    paymentWebhookUrl: str
 
 
 class AdminSettingsResponse(OkResponse):

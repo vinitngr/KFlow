@@ -2,6 +2,7 @@
 
 Contacts are reused by phone: one person, one `contacts` row, many enrollments.
 Attendance is keyed by enrollment + day, so re-marking a day updates in place.
+Every write respects the workspace enrollment/payment policies from Settings.
 """
 
 from __future__ import annotations
@@ -45,8 +46,37 @@ def batch_enrolled_count(db: Session, batch_id: str) -> int:
     )
 
 
-def enroll_learner(db: Session, course: Course, payload: EnrollmentCreateRequest) -> Enrollment:
+def _auto_batch(db: Session, course: Course) -> CourseBatch | None:
+    """First open batch with a free seat, when auto-assign is enabled."""
+    for batch in sorted(course.batches, key=lambda item: (item.created_at, item.id)):
+        if batch.status != "enrolling":
+            continue
+        if batch.capacity <= 0 or batch_enrolled_count(db, batch.id) < batch.capacity:
+            return batch
+    return None
+
+
+def _resolve_batch(
+    db: Session, course: Course, batch_id: str | None, policy: dict
+) -> CourseBatch | None:
+    if batch_id:
+        return batch_or_404(db, course.id, batch_id)
+    if policy.get("autoAssignDefaultBatch"):
+        return _auto_batch(db, course)
+    if policy.get("requireBatch"):
+        raise ApiError(409, "CONFLICT", "A batch is required to enroll in this course")
+    return None
+
+
+def enroll_learner(
+    db: Session,
+    course: Course,
+    payload: EnrollmentCreateRequest,
+    *,
+    policy: dict | None = None,
+) -> Enrollment:
     """Enroll a contact, reusing the contact row when the phone already exists."""
+    policy = policy or {}
     phone = payload.phone.strip()
     contact = db.scalar(select(Contact).where(Contact.phone == phone))
     if contact is None:
@@ -63,22 +93,52 @@ def enroll_learner(db: Session, course: Course, payload: EnrollmentCreateRequest
         if payload.email:
             contact.email = str(payload.email)
 
-    existing = db.scalar(
-        select(Enrollment).where(
-            Enrollment.contact_id == contact.id,
-            Enrollment.course_id == course.id,
-        )
-    )
-    if existing is not None:
-        raise ApiError(409, "CONFLICT", f"{contact.name} is already enrolled in {course.title}")
+    if policy.get("requireEmail") and not contact.email:
+        raise ApiError(400, "VALIDATION_ERROR", "This workspace requires an email to enroll")
 
-    batch = batch_or_404(db, course.id, payload.batchId) if payload.batchId else None
+    active = int(
+        db.scalar(
+            select(func.count())
+            .select_from(Enrollment)
+            .where(
+                Enrollment.contact_id == contact.id,
+                Enrollment.course_id == course.id,
+                Enrollment.status.in_(ACTIVE_ENROLLMENT_STATUSES),
+            )
+        )
+        or 0
+    )
+    if active > 0 and policy.get("oneActiveEnrollmentPerCourse"):
+        raise ApiError(409, "CONFLICT", f"{contact.name} is already enrolled in {course.title}")
+    if active == 0:
+        dropped = int(
+            db.scalar(
+                select(func.count())
+                .select_from(Enrollment)
+                .where(
+                    Enrollment.contact_id == contact.id,
+                    Enrollment.course_id == course.id,
+                    Enrollment.status == "dropped",
+                )
+            )
+            or 0
+        )
+        if dropped > 0 and not policy.get("allowReenrollAfterDrop"):
+            raise ApiError(
+                409,
+                "CONFLICT",
+                "Re-enrollment after dropping is disabled for this workspace",
+            )
+
+    batch = _resolve_batch(db, course, payload.batchId, policy)
     decision = evaluate_enrollment(
         course_status=course.status,
         batch_status=batch.status if batch else None,
         batch_capacity=batch.capacity if batch else 0,
         enrolled_count=batch_enrolled_count(db, batch.id) if batch else 0,
-        require_batch=False,
+        require_batch=bool(policy.get("requireBatch", False)),
+        require_live_course=bool(policy.get("requireLiveCourse", True)),
+        enforce_capacity=bool(policy.get("enforceBatchCapacity", True)),
     )
     if not decision.allowed:
         raise ApiError(409, "CONFLICT", decision.message or "Enrollment is not allowed")
@@ -125,8 +185,11 @@ def upsert_attendance(
     db: Session,
     batch: CourseBatch,
     payload: AttendanceUpsertRequest,
+    *,
+    policy: dict | None = None,
 ) -> Enrollment:
     """Mark one learner for one day. The mentor marks learners of their batch."""
+    policy = policy or {}
     enrollment = learner_or_404(db, batch.course_id, payload.learnerId)
     if enrollment.batch_id != batch.id:
         raise ApiError(
@@ -134,6 +197,16 @@ def upsert_attendance(
             "VALIDATION_ERROR",
             "Assign this learner to the batch before marking attendance",
         )
+    if not policy.get("allowClassAccessWithoutPayment", True):
+        from kflow_api.services.enrollments import order_for_row
+
+        order = order_for_row(db, enrollment, None)
+        if order is not None and order.status != "paid":
+            raise ApiError(
+                409,
+                "CONFLICT",
+                "Payment is still pending and class access before payment is disabled",
+            )
 
     record = db.scalar(
         select(Attendance).where(

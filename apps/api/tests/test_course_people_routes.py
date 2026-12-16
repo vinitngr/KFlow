@@ -32,7 +32,11 @@ def test_enroll_learner_creates_a_reusable_contact(admin_client: TestClient) -> 
     second = create_course(admin_client, publish=True)
     again = admin_client.post(
         f"/api/admin/courses/{second['id']}/learners",
-        json={"name": "Asha Rao", "phone": "+919999999999"},
+        json={
+            "name": "Asha Rao",
+            "phone": "+919999999999",
+            "batchId": second["batches"][0]["id"],
+        },
     )
     assert again.status_code == 201, again.text
 
@@ -100,6 +104,11 @@ def test_assign_batch_must_have_a_seat(admin_client: TestClient) -> None:
     assert admin_client.post(
         path, json={"name": "Asha Rao", "phone": "+919999999999", "batchId": batch_id}
     ).status_code == 201
+    # Allow unassigned enrollment so we can test moving it into a full batch.
+    assert admin_client.patch(
+        "/api/admin/settings",
+        json={"enrollmentPolicy": {"requireBatch": False}},
+    ).status_code == 200
     unassigned = admin_client.post(
         path, json={"name": "Ravi Kumar", "phone": "+918888888888"}
     ).json()["learner"]
@@ -114,12 +123,13 @@ def test_assign_batch_must_have_a_seat(admin_client: TestClient) -> None:
 def test_assign_and_clear_a_learners_batch(admin_client: TestClient) -> None:
     course = create_course(admin_client, publish=True)
     path = f"/api/admin/courses/{course['id']}"
-    learner = admin_client.post(
-        f"{path}/learners", json={"name": "Asha Rao", "phone": "+919999999999"}
-    ).json()["learner"]
-    assert learner["batchId"] is None
-
     batch_id = course["batches"][0]["id"]
+    learner = admin_client.post(
+        f"{path}/learners",
+        json={"name": "Asha Rao", "phone": "+919999999999", "batchId": batch_id},
+    ).json()["learner"]
+    assert learner["batchId"] == batch_id
+
     assigned = admin_client.patch(
         f"{path}/learners/{learner['id']}/batch", json={"batchId": batch_id}
     )
@@ -136,7 +146,11 @@ def test_assign_batch_must_exist_on_the_course(admin_client: TestClient) -> None
     second = create_course(admin_client, publish=True)
     learner = admin_client.post(
         f"/api/admin/courses/{first['id']}/learners",
-        json={"name": "Asha Rao", "phone": "+919999999999"},
+        json={
+            "name": "Asha Rao",
+            "phone": "+919999999999",
+            "batchId": first["batches"][0]["id"],
+        },
     ).json()["learner"]
 
     response = admin_client.patch(
@@ -175,6 +189,10 @@ def test_mark_attendance_upserts_per_day(admin_client: TestClient) -> None:
 def test_attendance_requires_the_learner_in_the_batch(admin_client: TestClient) -> None:
     course = create_course(admin_client, publish=True)
     batch_id = course["batches"][0]["id"]
+    assert admin_client.patch(
+        "/api/admin/settings",
+        json={"enrollmentPolicy": {"requireBatch": False}},
+    ).status_code == 200
     learner = admin_client.post(
         f"/api/admin/courses/{course['id']}/learners",
         json={"name": "Asha Rao", "phone": "+919999999999"},
