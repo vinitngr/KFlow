@@ -1,9 +1,9 @@
 "use client";
 
 /**
- * Course content actions (assets, syllabus) plus the broadcast and nudge
- * stubs. Split from `use-course-slice.ts` to keep each hook under the file
- * ceiling; the composition happens in `use-course-slice.ts`.
+ * Course content actions (assets, syllabus) plus the nudge stub. Split from
+ * `use-course-slice.ts` to keep each hook under the file ceiling; the
+ * composition happens in `use-course-slice.ts`.
  */
 
 import { messageOf } from "@/lib/course-api";
@@ -23,8 +23,6 @@ export interface ContentActions {
     input: { title: string; summary: string; topics: string[]; sessions: number; status: "published" | "draft" },
   ) => Promise<boolean>;
   removeSyllabusModule: (courseId: string, moduleId: string) => Promise<void>;
-  /** Demo-only: real sending waits for the Kipps outbound contract. */
-  sendCourseBroadcast: (courseId: string, audience: string, subject: string, message: string) => number;
 }
 
 interface ContentDeps {
@@ -119,51 +117,11 @@ export function useCourseContentSlice({ dataRef, toast, patchCourse }: ContentDe
     );
   }
 
-  function audienceCount(course: Course, audience: string): number {
-    if (audience === "stalled") {
-      return course.learners.filter((learner) => learner.status === "stalled").length;
-    }
-    if (audience === "active") {
-      return course.learners.filter((learner) => learner.status === "active").length;
-    }
-    if (audience === "demo") {
-      return course.demoJoiners.filter((joiner) => joiner.status === "pending").length;
-    }
-    if (audience.startsWith("batch:")) {
-      const batchId = audience.slice("batch:".length);
-      return course.learners.filter((learner) => learner.batchId === batchId).length;
-    }
-    return course.learners.length;
-  }
-
-  function sendCourseBroadcast(
-    courseId: string,
-    audience: string,
-    subject: string,
-    message: string,
-  ): number {
-    const course = dataRef.current.courses.find((item) => item.id === courseId);
-    if (!course) return 0;
-    if (!message.trim()) {
-      toast("Write the message first");
-      return 0;
-    }
-    // Sending needs the Kipps outbound contract, which is still TBD. Keep the
-    // draft in the form (return 0) instead of pretending it was queued.
-    const count = audienceCount(course, audience);
-    toast(
-      "WhatsApp sending is not connected yet",
-      `${count} recipients would get "${subject.trim() || `${course.title} update`}" once Kipps outbound exists — nothing was sent.`,
-    );
-    return 0;
-  }
-
   return {
     nudge,
     addCourseFile,
     removeCourseFile,
     addSyllabusModule,
     removeSyllabusModule,
-    sendCourseBroadcast,
   };
 }

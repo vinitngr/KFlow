@@ -109,12 +109,21 @@ Both require a signed-in session; any member may read.
 
 ---
 
-### 3. Publish & Delete Course
+### 3. Publish, Settings & Delete Course
 
 - `POST /api/admin/courses/{courseId}/publish` — transitions a `Draft` course to
   `Live`; publishing again is a no-op. The linked `demandId` stays a plain
   reference until the demand module has tables. **Waitlist notification is TBD**
   (needs Kipps outbound).
+- `PATCH /api/admin/courses/{courseId}` — partial metadata update: `title`,
+  `category`, `mode`, `level`, `language`, `instructor`, `description`, `tags`,
+  `price`, `seats`, `durationWeeks`. Omitted fields keep their value; nullable
+  fields can be cleared with `null`. Admin only.
+- `POST /api/admin/courses/{courseId}/banner` — upload a PNG/JPEG/WebP cover
+  image (max 2 MB, multipart field `banner`). Sets `bannerUrl` to the public
+  `GET /api/courses/{courseId}/banner`.
+- `DELETE /api/admin/courses/{courseId}/banner` — remove the cover image and
+  clear `bannerUrl`. Idempotent. Admin only.
 - `DELETE /api/admin/courses/{courseId}` — deletes the course, its batches,
   syllabus, files, demo joiners, enrollments and attendance. **Contacts are not
   deleted**: a person may be enrolled elsewhere. Admin only.
@@ -159,8 +168,11 @@ Both require a signed-in session; any member may read.
 ### 7. Bulk Course Broadcast & Nudge (WhatsApp) — TBD
 
 Not implemented. Sending needs the Kipps outbound contract
-(`packages/kipps-client/`), which is still unverified, so the dashboard shows a
-"not connected yet" toast and sends nothing.
+(`packages/kipps-client/`), which is still unverified, so the learners nudge
+button shows a "not connected yet" toast and sends nothing. The misplaced
+course-level broadcast and quick-schedule blocks were removed from the course
+Assets tab; bulk messaging belongs to Broadcast/Contacts, and schedule edits
+belong to Batches & Schedule.
 
 Planned (do not implement from this sketch):
 - `POST /api/admin/courses/{courseId}/broadcast`

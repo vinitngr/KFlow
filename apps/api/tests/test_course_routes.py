@@ -239,3 +239,83 @@ def test_asset_add_and_delete(admin_client: TestClient) -> None:
     detail = admin_client.get(f"/api/admin/courses/{course['id']}")
     names = [item["name"] for item in detail.json()["course"]["files"]]
     assert "notes.pdf" not in names
+
+
+# --- Course settings & banner ----------------------------------------------
+
+
+def test_patch_course_metadata_and_clear_optional_fields(admin_client: TestClient) -> None:
+    course = create_course(admin_client)
+    path = f"/api/admin/courses/{course['id']}"
+
+    patched = admin_client.patch(
+        path,
+        json={
+            "title": "Updated title",
+            "category": "Non-tech",
+            "mode": "Online",
+            "level": "Advanced",
+            "language": "English",
+            "instructor": "Noor Khan",
+            "description": "Fresh description",
+            "tags": ["Live cohort", " Updated "],
+            "price": 4999,
+            "seats": 40,
+            "durationWeeks": 8,
+        },
+    )
+    assert patched.status_code == 200, patched.text
+    updated = patched.json()["course"]
+    assert updated["title"] == "Updated title"
+    assert updated["cat"] == "Non-tech"
+    assert updated["mode"] == "Online"
+    assert updated["level"] == "Advanced"
+    assert updated["language"] == "English"
+    assert updated["instructor"] == "Noor Khan"
+    assert updated["description"] == "Fresh description"
+    assert updated["tags"] == ["Live cohort", "Updated"]
+    assert updated["price"] == 4999
+    assert updated["seats"] == 40
+    assert updated["durationWeeks"] == 8
+
+    # Only sent fields change; nullable fields can be explicitly cleared.
+    cleared = admin_client.patch(path, json={"level": None, "instructor": ""})
+    assert cleared.status_code == 200, cleared.text
+    after = cleared.json()["course"]
+    assert after["level"] is None
+    assert after["instructor"] is None
+    assert after["title"] == "Updated title"
+    assert after["price"] == 4999
+
+
+def test_course_patch_requires_admin_and_existing_course(admin_client: TestClient, client: TestClient) -> None:
+    course = create_course(admin_client)
+    assert admin_client.patch("/api/admin/courses/CRS-99", json={"price": 100}).status_code == 404
+
+    login_as_member(admin_client, client)
+    assert client.patch(f"/api/admin/courses/{course['id']}", json={"price": 100}).status_code == 403
+
+
+def test_upload_and_remove_course_banner(admin_client: TestClient, client: TestClient) -> None:
+    course = create_course(admin_client)
+    path = f"/api/admin/courses/{course['id']}/banner"
+    png = b"\x89PNG\r\n\x1a\nfake-png-bytes"
+
+    uploaded = admin_client.post(path, files={"banner": ("cover.png", png, "image/png")})
+    assert uploaded.status_code == 200, uploaded.text
+    assert uploaded.json()["course"]["bannerUrl"] == f"/api/courses/{course['id']}/banner"
+
+    public = admin_client.get(f"/api/courses/{course['id']}/banner")
+    assert public.status_code == 200
+    assert public.content == png
+    assert public.headers["content-type"] == "image/png"
+
+    removed = admin_client.delete(path)
+    assert removed.status_code == 200, removed.text
+    assert removed.json()["course"]["bannerUrl"] is None
+    assert admin_client.get(f"/api/courses/{course['id']}/banner").status_code == 404
+
+    # Removing a missing banner is idempotent; members cannot mutate.
+    assert admin_client.delete(path).status_code == 200
+    login_as_member(admin_client, client)
+    assert client.delete(path).status_code == 403

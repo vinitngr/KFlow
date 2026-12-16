@@ -13,7 +13,7 @@ from kflow_api.config import Settings
 from kflow_api.plugins.auth import get_current_user
 from kflow_api.plugins.dependencies import get_db, get_settings, require_admin
 from kflow_api.plugins.errors import ApiError
-from kflow_api.schemas.course_inputs import CourseCreateRequest
+from kflow_api.schemas.course_inputs import CourseCreateRequest, CoursePatchRequest
 from kflow_api.schemas.course_outputs import (
     CourseDeletedResponse,
     CourseDetailResponse,
@@ -62,6 +62,20 @@ def get_course(
     return course_detail_out(db, course_service.course_or_404(db, course_id))
 
 
+@router.patch("/courses/{course_id}", response_model=CourseDetailResponse)
+def patch_course(
+    course_id: str,
+    payload: CoursePatchRequest,
+    actor: AuthenticatedUser = Depends(require_admin),
+    db: Session = Depends(get_db),
+) -> CourseDetailResponse:
+    """Update course metadata (title, pricing, tags, description, …)."""
+    course = course_service.patch_course(
+        db, course_service.course_or_404(db, course_id), payload
+    )
+    return course_detail_out(db, course)
+
+
 @router.post("/courses/{course_id}/publish", response_model=CourseDetailResponse)
 def publish_course(
     course_id: str,
@@ -93,10 +107,18 @@ def upload_course_banner(
     if not data:
         raise ApiError(400, "VALIDATION_ERROR", "The uploaded file is empty")
     course = course_service.course_or_404(db, course_id)
-    course.banner_data = data
-    course.banner_mime = content_type
-    course.banner_url = f"/api/courses/{course_id}/banner"
-    db.commit()
+    course = course_service.set_banner(db, course, data, content_type)
+    return course_detail_out(db, course)
+
+
+@router.delete("/courses/{course_id}/banner", response_model=CourseDetailResponse)
+def delete_course_banner(
+    course_id: str,
+    actor: AuthenticatedUser = Depends(require_admin),
+    db: Session = Depends(get_db),
+) -> CourseDetailResponse:
+    """Remove the course banner and clear its public URL."""
+    course = course_service.clear_banner(db, course_service.course_or_404(db, course_id))
     return course_detail_out(db, course)
 
 

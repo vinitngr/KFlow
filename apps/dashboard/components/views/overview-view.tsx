@@ -26,6 +26,7 @@ export function OverviewView() {
   const openRef = data.tickets.filter((t) => t.st !== "COMPLETED");
   const refVal = sum(openRef.map((t) => t.amt));
   const topD = [...data.demand].filter((d) => d.status !== "live").sort((a, b) => b.asks - a.asks).slice(0, 4);
+  const topTopic = topD[0];
   const lives = data.courses.filter((c) => c.status === "Live");
   const handsOn = sum(data.chats.filter((c) => c.status === "ACTIVE").map(() => 1));
   const avgProg = lives.length ? Math.round(sum(lives.map((c) => c.prog)) / lives.length) : 0;
@@ -51,8 +52,12 @@ export function OverviewView() {
         : "No chats are waiting. Every escalation has an owner.",
     ],
     [
-      "↗", "var(--color-brand-bg)", "var(--color-brand-dark)",
-      `${topD[0].topic} has the most unmet demand (${topD[0].asks} asks, ${topD[0].trend > 0 ? "+" : ""}${topD[0].trend}%). ${topD[0].wait} people would be notified on launch.`,
+      topTopic ? "↗" : "✓",
+      topTopic ? "var(--color-brand-bg)" : "var(--color-success-bg)",
+      topTopic ? "var(--color-brand-dark)" : "var(--color-success)",
+      topTopic
+        ? `${topTopic.topic} has the most unmet demand (${topTopic.asks} asks, ${topTopic.trend > 0 ? "+" : ""}${topTopic.trend}%). ${topTopic.wait} people would be notified on launch.`
+        : "No unmet demand recorded yet. Waitlist asks from Kipps will appear here.",
     ],
     [
       gaps.length ? "!" : "✓",

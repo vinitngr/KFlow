@@ -3,6 +3,7 @@
 import { useRef, useState } from "react";
 import { useAuth } from "@/hooks/use-auth";
 import { useKFlow } from "@/hooks/use-kflow";
+import { useConfirm } from "@/hooks/use-confirm";
 import type { AdminSettingsDoc } from "@/lib/types";
 import { apiErrorMessage } from "@/lib/api-error";
 import { Button } from "@/components/ui/primitives";
@@ -93,6 +94,7 @@ export function GeneralTab({
 }) {
   const { workspace, refresh } = useAuth();
   const { data, setSetting, toast } = useKFlow();
+  const { confirm, dialog } = useConfirm();
   const [logoVersion, setLogoVersion] = useState(0);
   const [logoBusy, setLogoBusy] = useState(false);
   const [newTag, setNewTag] = useState("");
@@ -128,6 +130,13 @@ export function GeneralTab({
   }
 
   async function removeLogo() {
+    const ok = await confirm({
+      title: "Remove the workspace logo?",
+      message: "The sidebar and sign-in pages go back to the default KFlow mark.",
+      confirmLabel: "Remove logo",
+      danger: true,
+    });
+    if (!ok) return;
     setLogoBusy(true);
     try {
       const response = await fetch("/api/admin/branding/logo", { method: "DELETE" });
@@ -157,6 +166,17 @@ export function GeneralTab({
     }
     onTagsChange([...doc.tags, tag]);
     setNewTag("");
+  }
+
+  async function removeTag(tag: string) {
+    const ok = await confirm({
+      title: `Remove tag "${tag}"?`,
+      message: "It leaves the workspace vocabulary and its escalation rule is removed too when you save.",
+      confirmLabel: "Remove tag",
+      danger: true,
+    });
+    if (!ok) return;
+    onTagsChange(doc.tags.filter((t) => t !== tag));
   }
 
   return (
@@ -229,7 +249,7 @@ export function GeneralTab({
                     <button
                       type="button"
                       aria-label={`Remove tag ${tag}`}
-                      onClick={() => onTagsChange(doc.tags.filter((t) => t !== tag))}
+                      onClick={() => void removeTag(tag)}
                       className="text-mute transition-colors hover:text-danger"
                     >
                       ×
@@ -265,6 +285,7 @@ export function GeneralTab({
           </SettingRow>
         </SettingsBody>
       </SettingsCard>
+      {dialog}
     </>
   );
 }

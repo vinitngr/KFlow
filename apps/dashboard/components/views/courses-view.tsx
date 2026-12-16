@@ -4,18 +4,32 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/hooks/use-auth";
 import { useKFlow } from "@/hooks/use-kflow";
+import { useConfirm } from "@/hooks/use-confirm";
 import { CourseHero } from "@/components/course/course-hero";
 import { Button, Chip, Kpi } from "@/components/ui/primitives";
 import { formatCourseMode } from "@/lib/course-schedule";
 import { canManageTeam } from "@/lib/roles";
 import { sum } from "@/lib/utils";
+import type { Course } from "@/lib/types";
 
 export function CoursesView() {
   const router = useRouter();
   const { user } = useAuth();
   const { data, courseActions } = useKFlow();
+  const { confirm, dialog } = useConfirm();
   const [filter, setFilter] = useState("all");
   const canManageCourses = canManageTeam(user?.role ?? "");
+
+  async function handleDelete(course: Course) {
+    const ok = await confirm({
+      title: `Delete "${course.title}"?`,
+      message: "The course, its batches, syllabus, assets and enrollments are removed. This can't be undone.",
+      confirmLabel: "Delete course",
+      danger: true,
+    });
+    if (!ok) return;
+    await courseActions.deleteCourse(course.id);
+  }
 
   const lives = data.courses.filter((c) => c.status === "Live");
   const enr = sum(lives.map((c) => c.enrolled)) || 1;
@@ -62,7 +76,7 @@ export function CoursesView() {
               course={c}
               canManage={canManageCourses}
               onOpen={() => router.push(`/courses/${c.id}`)}
-              onDelete={canManageCourses ? () => void courseActions.deleteCourse(c.id) : undefined}
+              onDelete={canManageCourses ? () => void handleDelete(c) : undefined}
             />
           ))}
           {list.length === 0 ? (
@@ -72,6 +86,7 @@ export function CoursesView() {
           ) : null}
         </div>
       </div>
+      {dialog}
     </>
   );
 }

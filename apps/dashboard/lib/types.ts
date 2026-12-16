@@ -311,6 +311,21 @@ export interface CourseCreatePayload {
   demandId?: string | null;
 }
 
+/** Wire contract for `PATCH /api/admin/courses/{id}` (course Settings tab). */
+export interface CoursePatchPayload {
+  title?: string;
+  category?: "Tech" | "Non-tech";
+  mode?: "Online" | "Remote live";
+  level?: string | null;
+  language?: string | null;
+  instructor?: string | null;
+  description?: string | null;
+  tags?: string[];
+  price?: number;
+  seats?: number;
+  durationWeeks?: number;
+}
+
 export interface LogEntry {
   type: LogType;
   to: string;

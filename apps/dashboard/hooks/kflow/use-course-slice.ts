@@ -21,6 +21,7 @@ import type {
   CourseBatch,
   CourseBatchInput,
   CourseCreatePayload,
+  CoursePatchPayload,
   CourseSchedule,
 } from "@/lib/types";
 import type { Data as MockData } from "@/lib/mock-data";
@@ -31,8 +32,10 @@ type DataRef = { current: MockData };
 
 export interface CourseActions extends PeopleActions, ContentActions {
   createCourse: (payload: CourseCreatePayload, publish: boolean) => Promise<Course | null>;
+  updateCourse: (courseId: string, patch: CoursePatchPayload) => Promise<boolean>;
   uploadBanner: (courseId: string, file: File) => Promise<void>;
-  deleteCourse: (courseId: string) => Promise<void>;
+  removeBanner: (courseId: string) => Promise<void>;
+  deleteCourse: (courseId: string) => Promise<boolean>;
   publishCourse: (id: string) => Promise<void>;
   addCourseBatch: (courseId: string, input: CourseBatchInput) => Promise<boolean>;
   updateBatchDetails: (
@@ -122,8 +125,29 @@ export function useCourseSlice({ dataRef, commit, toast }: SliceDeps): CourseAct
     try {
       await api.uploadCourseBanner(courseId, file);
       await refreshCourse(courseId);
+      toast("Cover image updated");
     } catch (error) {
       toast("Banner upload failed", messageOf(error, "Try a smaller PNG, JPEG or WebP image."));
+    }
+  }
+
+  async function removeBanner(courseId: string): Promise<void> {
+    try {
+      applyCourse(await api.removeCourseBanner(courseId));
+      toast("Cover image removed");
+    } catch (error) {
+      toast("Could not remove the cover image", messageOf(error, "Try again in a moment."));
+    }
+  }
+
+  async function updateCourse(courseId: string, patch: CoursePatchPayload): Promise<boolean> {
+    try {
+      applyCourse(await api.updateCourse(courseId, patch));
+      toast("Course settings saved");
+      return true;
+    } catch (error) {
+      toast("Could not save course settings", messageOf(error, "Try again in a moment."));
+      return false;
     }
   }
 
@@ -152,9 +176,9 @@ export function useCourseSlice({ dataRef, commit, toast }: SliceDeps): CourseAct
     }
   }
 
-  async function deleteCourse(courseId: string): Promise<void> {
+  async function deleteCourse(courseId: string): Promise<boolean> {
     const course = dataRef.current.courses.find((item) => item.id === courseId);
-    if (!course) return;
+    if (!course) return false;
     try {
       await api.deleteCourse(courseId);
       const d = dataRef.current;
@@ -168,8 +192,10 @@ export function useCourseSlice({ dataRef, commit, toast }: SliceDeps): CourseAct
         ),
       });
       toast("Course deleted", course.title);
+      return true;
     } catch (error) {
       toast("Could not delete the course", messageOf(error, "Try again in a moment."));
+      return false;
     }
   }
 
@@ -319,7 +345,9 @@ export function useCourseSlice({ dataRef, commit, toast }: SliceDeps): CourseAct
 
   return {
     createCourse,
+    updateCourse,
     uploadBanner,
+    removeBanner,
     deleteCourse,
     publishCourse,
     addCourseBatch,

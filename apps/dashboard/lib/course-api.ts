@@ -23,7 +23,7 @@ import {
   toLearner,
   toModule,
 } from "./course-wire";
-import { batchInput, courseInput, type ApiScheduleInput } from "./course-wire-input";
+import { batchInput, courseInput, coursePatchInput, type ApiScheduleInput } from "./course-wire-input";
 import type {
   AttendanceMark,
   Course,
@@ -33,6 +33,7 @@ import type {
   CourseDemoSettings,
   CourseFile,
   CourseLearner,
+  CoursePatchPayload,
   DemoJoiner,
   SyllabusModule,
   SyllabusModuleInput,
@@ -87,6 +88,24 @@ export async function createCourse(payload: CourseCreatePayload, publish: boolea
   const body = await request<{ course: ApiCourse }>("/courses", {
     method: "POST",
     body: JSON.stringify(courseInput(payload, publish)),
+  });
+  return toCourse(body.course);
+}
+
+export async function updateCourse(
+  courseId: string,
+  patch: CoursePatchPayload,
+): Promise<Course> {
+  const body = await request<{ course: ApiCourse }>(`/courses/${courseId}`, {
+    method: "PATCH",
+    body: JSON.stringify(coursePatchInput(patch)),
+  });
+  return toCourse(body.course);
+}
+
+export async function removeCourseBanner(courseId: string): Promise<Course> {
+  const body = await request<{ course: ApiCourse }>(`/courses/${courseId}/banner`, {
+    method: "DELETE",
   });
   return toCourse(body.course);
 }

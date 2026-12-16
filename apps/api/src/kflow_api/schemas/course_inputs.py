@@ -129,6 +129,23 @@ class CourseCreateRequest(BaseModel):
     publish: bool = False
 
 
+class CoursePatchRequest(BaseModel):
+    """Partial course metadata update. Absent fields keep their stored value;
+    nullable fields may be explicitly cleared with `null`."""
+
+    title: str | None = Field(default=None, min_length=1, max_length=200)
+    category: str | None = Field(default=None, min_length=1, max_length=40)
+    mode: str | None = Field(default=None, min_length=1, max_length=40)
+    level: str | None = Field(default=None, max_length=40)
+    language: str | None = Field(default=None, max_length=80)
+    instructor: str | None = Field(default=None, max_length=120)
+    description: str | None = Field(default=None, max_length=5000)
+    tags: list[str] | None = Field(default=None, max_length=64)
+    price: int | None = Field(default=None, ge=0)
+    seats: int | None = Field(default=None, ge=0, le=100000)
+    durationWeeks: int | None = Field(default=None, ge=0, le=520)
+
+
 class EnrollmentCreateRequest(BaseModel):
     name: str = Field(min_length=1, max_length=120)
     phone: str = Field(min_length=5, max_length=40)

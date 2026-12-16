@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { useAuth } from "@/hooks/use-auth";
 import { useKFlow } from "@/hooks/use-kflow";
+import { useConfirm } from "@/hooks/use-confirm";
 import type { ServerInfo } from "@/lib/types";
 import type { ApiKeyInfo } from "@/lib/types";
 import { apiErrorMessage } from "@/lib/api-error";
@@ -19,6 +20,7 @@ function CodeChip({ value }: { value: string }) {
 
 export function IntegrationsTab({ server, canEdit }: { server: ServerInfo | null; canEdit: boolean }) {
   const { toast } = useKFlow();
+  const { confirm, dialog } = useConfirm();
   const [keys, setKeys] = useState<ApiKeyInfo[]>([]);
   const [newName, setNewName] = useState("Kipps tools");
   const [creating, setCreating] = useState(false);
@@ -66,7 +68,14 @@ export function IntegrationsTab({ server, canEdit }: { server: ServerInfo | null
     }
   }
 
-  async function revokeKey(id: string) {
+  async function revokeKey(id: string, name: string) {
+    const ok = await confirm({
+      title: `Revoke "${name}"?`,
+      message: "External systems using this key stop working immediately. This can't be undone.",
+      confirmLabel: "Revoke key",
+      danger: true,
+    });
+    if (!ok) return;
     try {
       const response = await fetch(`/api/admin/api-keys/${id}`, { method: "DELETE" });
       if (!response.ok) {
@@ -161,7 +170,7 @@ export function IntegrationsTab({ server, canEdit }: { server: ServerInfo | null
                     </span>
                     <span className="ml-auto flex items-center gap-3 text-[11.5px] text-mute">
                       {key.lastUsedAt ? <span>Last used {new Date(key.lastUsedAt).toLocaleString()}</span> : <span>Never used</span>}
-                      <Button size="sm" variant="ghost" onClick={() => void revokeKey(key.id)}>
+                      <Button size="sm" variant="ghost" onClick={() => void revokeKey(key.id, key.name)}>
                         Revoke
                       </Button>
                     </span>
@@ -179,6 +188,7 @@ export function IntegrationsTab({ server, canEdit }: { server: ServerInfo | null
           <div className="px-5 py-4 text-[12.5px] text-mute">Only admins can create or revoke API keys.</div>
         </SettingsCard>
       )}
+      {dialog}
     </>
   );
 }

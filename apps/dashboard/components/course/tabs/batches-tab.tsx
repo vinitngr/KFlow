@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { useKFlow } from "@/hooks/use-kflow";
+import { useConfirm } from "@/hooks/use-confirm";
 import type { CourseDetailModel } from "@/hooks/use-course-detail";
 import { AdminLabel, AdminPanel, EmptyState, panelInputClass } from "@/components/course/course-ui";
 import { Button, Pill } from "@/components/ui/primitives";
@@ -13,8 +14,20 @@ const BATCH_STATUSES: CourseBatch["status"][] = ["enrolling", "active", "paused"
 
 function BatchCard({ courseId, batch, enrolledCount }: { courseId: string; batch: CourseBatch; enrolledCount: number }) {
   const { courseActions } = useKFlow();
+  const { confirm, dialog } = useConfirm();
   const [holidayDate, setHolidayDate] = useState("");
   const [holidayLabel, setHolidayLabel] = useState("");
+
+  async function handleRemoveHoliday(date: string, label: string) {
+    const ok = await confirm({
+      title: "Remove this leave date?",
+      message: `${formatDateShort(date)}${label ? ` (${label})` : ""} will no longer be marked as a leave day for ${batch.name}.`,
+      confirmLabel: "Remove leave date",
+      danger: true,
+    });
+    if (!ok) return;
+    await courseActions.removeBatchHoliday(courseId, batch.id, date);
+  }
 
   function toggleWeekday(day: Weekday) {
     const exists = batch.schedule.days.includes(day);
@@ -169,7 +182,7 @@ function BatchCard({ courseId, batch, enrolledCount }: { courseId: string; batch
               <button
                 type="button"
                 aria-label={`Remove holiday ${h.date}`}
-                onClick={() => courseActions.removeBatchHoliday(courseId, batch.id, h.date)}
+                onClick={() => void handleRemoveHoliday(h.date, h.label)}
                 className="ml-0.5 text-mute hover:text-danger"
               >
                 ×
@@ -202,6 +215,7 @@ function BatchCard({ courseId, batch, enrolledCount }: { courseId: string; batch
           </Button>
         </div>
       </div>
+      {dialog}
     </AdminPanel>
   );
 }

@@ -1,7 +1,9 @@
 "use client";
 
 import { useKFlow } from "@/hooks/use-kflow";
+import { useConfirm } from "@/hooks/use-confirm";
 import { RCOLS, RLOZ } from "@/lib/mock-data";
+import type { Refund } from "@/lib/types";
 import type { Tone } from "@/components/ui/primitives";
 import { Button, Lozenge } from "@/components/ui/primitives";
 import { Icon } from "@/components/ui/icons";
@@ -13,9 +15,43 @@ export function RefundModal({ id }: { id: string }) {
     tk, chatById, rLock, rclaim, rrelease, rtick, rmove, rreopen, rreject,
     confirm, setConfirm, goAndOpen, data,
   } = useKFlow();
+  const { confirm: confirmAction, dialog } = useConfirm();
 
   const t = tk(id);
   if (!t) return null;
+
+  async function handleReject() {
+    if (!t) return;
+    const ok = await confirmAction({
+      title: `Decline refund ${t.id}?`,
+      message: `${first(t.name)}'s claim of ${inr(t.amt)} is closed and they are notified that it was not approved. This can't be undone.`,
+      confirmLabel: "Decline refund",
+      danger: true,
+    });
+    if (!ok) return;
+    rreject(t.id);
+  }
+
+  async function handleReopen() {
+    if (!t) return;
+    const ok = await confirmAction({
+      title: `Reopen ${t.id}?`,
+      message: "The settled refund goes back to manual review and locks to you.",
+      confirmLabel: "Reopen refund",
+    });
+    if (!ok) return;
+    rreopen(t.id);
+  }
+
+  async function handleMove(
+    to: Refund["st"],
+    options: { title: string; message: string; confirmLabel: string; danger?: boolean },
+  ) {
+    if (!t) return;
+    const ok = await confirmAction(options);
+    if (!ok) return;
+    rmove(t.id, to);
+  }
 
   const ls = rLock(t);
   const mine = ls === "mine";
@@ -134,25 +170,51 @@ export function RefundModal({ id }: { id: string }) {
         {t.st === "COMPLETED" ? (
           <>
             <span className="mr-auto font-medium text-success">Settled, customer notified</span>
-            <Button disabled={ls === "other"} onClick={() => rreopen(t.id)}>Reopen</Button>
+            <Button disabled={ls === "other"} onClick={() => void handleReopen()}>Reopen</Button>
           </>
         ) : (
           <>
-            <Button variant="ghost" disabled={!mine} onClick={() => rreject(t.id)}>Decline</Button>
+            <Button variant="ghost" disabled={!mine} onClick={() => void handleReject()}>Decline</Button>
             {mine ? (
               <span className="mr-auto" />
             ) : (
               <span className="mr-auto text-xs text-mute">{ls === "free" ? "Start a review to take action" : `Locked by ${t.lock?.by}`}</span>
             )}
             {t.st !== "MANUAL_REVIEW" ? (
-              <Button disabled={!mine} onClick={() => rmove(t.id, "MANUAL_REVIEW")}>
+              <Button
+                disabled={!mine}
+                onClick={() =>
+                  void handleMove("MANUAL_REVIEW", {
+                    title: `Send ${t.id} back to review?`,
+                    message: "The refund leaves its current stage and goes back to manual review.",
+                    confirmLabel: "Send to review",
+                  })
+                }
+              >
                 {t.st === "IN_PROCESS" ? "Back to review" : "Send to review"}
               </Button>
             ) : null}
-            <Button variant={next[2]} disabled={!mine} onClick={() => rmove(t.id, next[0])}>{next[1]}</Button>
+            <Button
+              variant={next[2]}
+              disabled={!mine}
+              onClick={() =>
+                void handleMove(next[0], {
+                  title: next[0] === "COMPLETED" ? `Mark ${t.id} as settled?` : `Start processing ${t.id}?`,
+                  message:
+                    next[0] === "COMPLETED"
+                      ? `The refund of ${inr(t.amt)} is marked complete and ${first(t.name)} is notified.`
+                      : `The checklist is completed, the refund of ${inr(t.amt)} starts processing, and ${first(t.name)} is notified.`,
+                  confirmLabel: next[0] === "COMPLETED" ? "Mark as settled" : "Verify and process",
+                  danger: next[0] === "COMPLETED",
+                })
+              }
+            >
+              {next[1]}
+            </Button>
           </>
         )}
       </ModalFooter>
+      {dialog}
     </>
   );
 }

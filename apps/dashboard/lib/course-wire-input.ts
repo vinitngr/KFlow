@@ -11,6 +11,7 @@ import type {
   CourseCreatePayload,
   CourseDemoInput,
   CourseHoliday,
+  CoursePatchPayload,
   CourseSchedule,
   SyllabusModuleInput,
 } from "./types";
@@ -116,6 +117,24 @@ export function moduleInput(module: SyllabusModuleInput) {
     sessions: Math.max(0, module.sessions),
     status: module.status,
   };
+}
+
+export function coursePatchInput(patch: CoursePatchPayload): Record<string, unknown> {
+  const body: Record<string, unknown> = {};
+  if (patch.title !== undefined) body.title = patch.title.trim();
+  if (patch.category !== undefined) body.category = patch.category;
+  if (patch.mode !== undefined) body.mode = patch.mode;
+  if (patch.level !== undefined) body.level = patch.level?.trim() || null;
+  if (patch.language !== undefined) body.language = patch.language?.trim() || null;
+  if (patch.instructor !== undefined) body.instructor = patch.instructor?.trim() || null;
+  if (patch.description !== undefined) body.description = patch.description?.trim() || null;
+  if (patch.tags !== undefined) {
+    body.tags = patch.tags.map((tag) => tag.trim()).filter(Boolean);
+  }
+  if (patch.price !== undefined) body.price = Math.max(0, patch.price);
+  if (patch.seats !== undefined) body.seats = Math.max(0, patch.seats);
+  if (patch.durationWeeks !== undefined) body.durationWeeks = Math.max(0, patch.durationWeeks);
+  return body;
 }
 
 export function courseInput(payload: CourseCreatePayload, publish: boolean): ApiCourseInput {

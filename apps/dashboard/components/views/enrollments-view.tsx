@@ -3,6 +3,7 @@
 import { useMemo, useState } from "react";
 import Link from "next/link";
 import { useKFlow } from "@/hooks/use-kflow";
+import { useConfirm } from "@/hooks/use-confirm";
 import { useEnrollments } from "@/hooks/use-enrollments";
 import { messageOf } from "@/lib/course-api";
 import { EnrollmentModal } from "@/components/modals/enrollment-modal";
@@ -52,6 +53,7 @@ function paymentPill(row: EnrollmentRowInfo) {
 export function EnrollmentsView() {
   const { toast } = useKFlow();
   const { data } = useKFlow();
+  const { confirm, dialog } = useConfirm();
   const { rows, counts, loading, error, busyId, reload, create, regenerate, markPaid, drop } =
     useEnrollments();
   const [filter, setFilter] = useState<Pipeline>("all");
@@ -77,6 +79,17 @@ export function EnrollmentsView() {
     } catch (caught) {
       toast(messageOf(caught, "Try again in a moment."), undefined);
     }
+  }
+
+  async function handleDrop(row: EnrollmentRowInfo) {
+    const ok = await confirm({
+      title: `Drop ${row.name} from ${row.courseTitle}?`,
+      message: "The seat is released and any pending order is closed. This can't be undone.",
+      confirmLabel: "Drop learner",
+      danger: true,
+    });
+    if (!ok) return;
+    await runAction(row, drop, "Learner dropped and the seat was released");
   }
 
   const actionBusy = (row: EnrollmentRowInfo) => busyId === row.id;
@@ -221,10 +234,7 @@ export function EnrollmentsView() {
                         <button
                           disabled={actionBusy(row)}
                           className="text-danger hover:underline disabled:opacity-50"
-                          onClick={() => {
-                            if (!window.confirm(`Drop ${row.name} from ${row.courseTitle}? The pending order is closed.`)) return;
-                            void runAction(row, drop, "Learner dropped and the seat was released");
-                          }}
+                          onClick={() => void handleDrop(row)}
                         >
                           Drop
                         </button>
@@ -246,6 +256,7 @@ export function EnrollmentsView() {
           Payment state is confirmed by the gateway webhook; the board refreshes itself every few seconds.
         </div>
       </div>
+      {dialog}
     </>
   );
 }

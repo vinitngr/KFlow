@@ -116,6 +116,13 @@ export function TagsView() {
   }
 
   async function handleRemove(contact: Contact, tag: Tag) {
+    const ok = await confirm({
+      title: `Remove "${tag.name}" from ${contact.name}?`,
+      message: "The tag is removed in KFlow and mirrored to Kipps when configured. The contact itself is kept.",
+      confirmLabel: "Remove tag",
+      danger: true,
+    });
+    if (!ok) return;
     setBusy(`remove-${contact.id}-${tag.id}`);
     try {
       await removeContactTag(contact.id, tag.id);

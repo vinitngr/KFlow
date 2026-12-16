@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/hooks/use-auth";
 import { useKFlow } from "@/hooks/use-kflow";
+import { useConfirm } from "@/hooks/use-confirm";
 import type { AccountSession } from "@/lib/types";
 import { apiErrorMessage } from "@/lib/api-error";
 import { Avatar, Button, Pill } from "@/components/ui/primitives";
@@ -20,6 +21,7 @@ export function AccountTab() {
   const router = useRouter();
   const { user, signOut, refresh } = useAuth();
   const { toast } = useKFlow();
+  const { confirm, dialog } = useConfirm();
 
   const [name, setName] = useState(user?.name ?? "");
   const [savingName, setSavingName] = useState(false);
@@ -97,6 +99,13 @@ export function AccountTab() {
   }
 
   async function revokeSession(id: string) {
+    const ok = await confirm({
+      title: "Sign out this session?",
+      message: "That browser will need to sign in again.",
+      confirmLabel: "Sign out",
+      danger: true,
+    });
+    if (!ok) return;
     try {
       const response = await fetch(`/api/auth/sessions/${id}`, { method: "DELETE" });
       if (!response.ok) {
@@ -111,6 +120,13 @@ export function AccountTab() {
   }
 
   async function revokeOthers() {
+    const ok = await confirm({
+      title: "Sign out other sessions?",
+      message: "Every other browser signed in as you is signed out immediately. This one stays signed in.",
+      confirmLabel: "Sign out others",
+      danger: true,
+    });
+    if (!ok) return;
     try {
       const response = await fetch("/api/auth/sessions/revoke-others", { method: "POST" });
       if (!response.ok) {
@@ -245,6 +261,7 @@ export function AccountTab() {
           </Button>
         </div>
       </SettingsCard>
+      {dialog}
     </>
   );
 }

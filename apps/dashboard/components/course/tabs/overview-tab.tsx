@@ -1,12 +1,10 @@
 "use client";
 
-import { useRouter } from "next/navigation";
 import type { CourseDetailModel } from "@/hooks/use-course-detail";
-import { Button, Kpi, Lozenge, Pill, Track } from "@/components/ui/primitives";
+import { Kpi, Pill, Track } from "@/components/ui/primitives";
 import { CourseActivityChart } from "@/components/course/course-activity-chart";
 import { activitySummary } from "@/lib/course-analytics";
-import { formatCourseMode, formatDateShort, formatDateLong, scheduleLabel } from "@/lib/course-schedule";
-import { inr } from "@/lib/utils";
+import { formatDateShort, formatDateLong, scheduleLabel } from "@/lib/course-schedule";
 
 const STATUS_TONE = {
   enrolling: "brand",
@@ -24,7 +22,6 @@ export function OverviewTab({
   chartMode: "daily" | "weekly";
   onChartMode: (mode: "daily" | "weekly") => void;
 }) {
-  const router = useRouter();
   const { course, batches, chartPoints, learnerStats, learners, batchFilter } = detail;
   if (!course) return null;
 
@@ -74,45 +71,14 @@ export function OverviewTab({
         />
       </div>
 
-      <div className="grid gap-4 lg:grid-cols-[minmax(0,1.55fr)_minmax(0,1fr)]">
-        <CourseActivityChart
-          points={chartPoints}
-          mode={chartMode}
-          onModeChange={onChartMode}
-          title="Learner activity"
-          sub="Daily activity across the course calendar. Off days and leave dates stay greyed."
-          averages={{ avg: activity.avg, peak: activity.peak, offDays: activity.offDays }}
-        />
-
-        <section className="rounded-lg border border-line bg-card px-4 py-3.5">
-          <h3 className="text-[13px] font-semibold tracking-[-0.01em]">Course details</h3>
-          <p className="mt-2 text-[12.5px] leading-relaxed text-ink-2">
-            {course.description || "No description added yet."}
-          </p>
-          <dl className="mt-3 grid grid-cols-2 gap-x-4 gap-y-2.5 text-[12px]">
-            <div><dt className="text-mute">Category</dt><dd className="font-medium">{course.cat}</dd></div>
-            <div><dt className="text-mute">Format</dt><dd className="font-medium">{formatCourseMode(course.mode)}</dd></div>
-            <div><dt className="text-mute">Price</dt><dd className="font-medium tabular-nums">{inr(course.price)}</dd></div>
-            <div><dt className="text-mute">Level</dt><dd className="font-medium">{course.level || "—"}</dd></div>
-            <div><dt className="text-mute">Language</dt><dd className="font-medium">{course.language || "—"}</dd></div>
-            <div><dt className="text-mute">Instructor</dt><dd className="font-medium">{course.instructor || "—"}</dd></div>
-            <div><dt className="text-mute">Modules</dt><dd className="font-medium">{course.syllabus.length || course.modules}</dd></div>
-            <div><dt className="text-mute">Rating</dt><dd className="font-medium">{course.enrolled ? `★ ${course.rating.toFixed(1)}` : "—"}</dd></div>
-          </dl>
-          {course.tags.length ? (
-            <div className="mt-3 flex flex-wrap gap-1.5">
-              {course.tags.map((tag) => (
-                <Lozenge key={tag} tone="neutral">{tag}</Lozenge>
-              ))}
-            </div>
-          ) : null}
-          {course.demand ? (
-            <Button size="sm" className="mt-3 w-full" onClick={() => router.push("/demand")}>
-              Opened from demand signal {course.demand}
-            </Button>
-          ) : null}
-        </section>
-      </div>
+      <CourseActivityChart
+        points={chartPoints}
+        mode={chartMode}
+        onModeChange={onChartMode}
+        title="Learner activity"
+        sub="Daily activity across the course calendar. Off days and leave dates stay greyed."
+        averages={{ avg: activity.avg, peak: activity.peak, offDays: activity.offDays }}
+      />
 
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1.55fr)_minmax(0,1fr)]">
         <section className="rounded-xl border border-line bg-card px-[18px] py-4">
@@ -161,47 +127,23 @@ export function OverviewTab({
           </div>
         </section>
 
-        <div className="space-y-4">
-          <section className="rounded-xl border border-line bg-card px-[18px] py-4">
-            <h3 className="text-[13.5px] font-semibold tracking-[-0.01em]">Progress spread</h3>
-            <div className="mt-3 space-y-2.5">
-              {buckets.map((bucket) => (
-                <div key={bucket.label}>
-                  <div className="flex justify-between text-[11.5px]">
-                    <span className="text-ink-2">{bucket.label}</span>
-                    <span className="font-mono text-mute">{bucket.count}</span>
-                  </div>
-                  <div className="mt-1 h-2 overflow-hidden rounded bg-col">
-                    <i className={`block h-full rounded ${bucket.tone}`} style={{ width: `${(bucket.count / bucketTotal) * 100}%` }} />
-                  </div>
+        <section className="rounded-xl border border-line bg-card px-[18px] py-4">
+          <h3 className="text-[13.5px] font-semibold tracking-[-0.01em]">Progress spread</h3>
+          <div className="mt-3 space-y-2.5">
+            {buckets.map((bucket) => (
+              <div key={bucket.label}>
+                <div className="flex justify-between text-[11.5px]">
+                  <span className="text-ink-2">{bucket.label}</span>
+                  <span className="font-mono text-mute">{bucket.count}</span>
                 </div>
-              ))}
-            </div>
-            {!course.learners.length ? <div className="mt-2 text-[12px] text-mute">No learners enrolled yet.</div> : null}
-          </section>
-
-          <section className="rounded-xl border border-line bg-card px-[18px] py-4">
-            <h3 className="text-[13.5px] font-semibold tracking-[-0.01em]">Demo class</h3>
-            <div className="mt-2 flex items-center gap-2">
-              <Pill tone={course.demo.enabled ? "success" : "neutral"}>{course.demo.enabled ? "Enabled" : "Off"}</Pill>
-              <span className="text-[12px] text-mute">limit {course.demo.maxPerLearner} per learner</span>
-            </div>
-            <div className="mt-2 text-[12.5px] text-ink-2">
-              {course.demoJoiners.filter((j) => j.status === "pending").length} pending ·{" "}
-              {course.demoJoiners.filter((j) => j.status === "approved").length} approved ·{" "}
-              {course.demoJoiners.filter((j) => j.status === "waitlisted").length} waitlisted
-            </div>
-            <div className="mt-2 text-[11.5px] text-mute">
-              Seats assigned: {course.demo.assigned}/{course.demo.capacity}
-            </div>
-          </section>
-        </div>
-      </div>
-
-      <div className="flex items-center gap-2 text-[11.4167px] text-mute">
-        <span>Learner rows rendered for this view:</span>
-        <b className="font-mono text-ink-2">{learners.length}</b>
-        <span>· all course data is mock-only until the course admin API ships.</span>
+                <div className="mt-1 h-2 overflow-hidden rounded bg-col">
+                  <i className={`block h-full rounded ${bucket.tone}`} style={{ width: `${(bucket.count / bucketTotal) * 100}%` }} />
+                </div>
+              </div>
+            ))}
+          </div>
+          {!course.learners.length ? <div className="mt-2 text-[12px] text-mute">No learners enrolled yet.</div> : null}
+        </section>
       </div>
     </div>
   );

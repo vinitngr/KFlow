@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/hooks/use-auth";
 import { useKFlow } from "@/hooks/use-kflow";
+import { useConfirm } from "@/hooks/use-confirm";
 import { useCourseDetail } from "@/hooks/use-course-detail";
 import { panelInputClass } from "@/components/course/course-ui";
 import { formatCourseMode } from "@/lib/course-schedule";
@@ -14,18 +15,20 @@ import { BatchesTab } from "@/components/course/tabs/batches-tab";
 import { DemoTab } from "@/components/course/tabs/demo-tab";
 import { LearnersTab } from "@/components/course/tabs/learners-tab";
 import { OverviewTab } from "@/components/course/tabs/overview-tab";
+import { SettingsTab } from "@/components/course/tabs/settings-tab";
 import { SyllabusTab } from "@/components/course/tabs/syllabus-tab";
 import { Button, Lozenge, Pill } from "@/components/ui/primitives";
 
-type CourseTab = "overview" | "learners" | "batches" | "syllabus" | "assets" | "demo";
+type CourseTab = "overview" | "learners" | "batches" | "syllabus" | "assets" | "demo" | "settings";
 
 const TABS: { id: CourseTab; label: string }[] = [
   { id: "overview", label: "Overview" },
   { id: "learners", label: "Learners & Attendance" },
   { id: "batches", label: "Batches & Schedule" },
   { id: "syllabus", label: "Syllabus" },
-  { id: "assets", label: "Assets & Helpers" },
+  { id: "assets", label: "Assets" },
   { id: "demo", label: "Demo Class" },
+  { id: "settings", label: "Settings" },
 ];
 
 const TAB_IDS = TABS.map((t) => t.id);
@@ -41,6 +44,7 @@ export function CourseDetailView({ courseId }: { courseId: string }) {
   const router = useRouter();
   const { user } = useAuth();
   const { courseActions } = useKFlow();
+  const { confirm, dialog } = useConfirm();
   const canManageCourses = canManageTeam(user?.role ?? "");
   const [tab, setTab] = useState<CourseTab>(initialTab);
   const [batchFilter, setBatchFilter] = useState("all");
@@ -74,6 +78,19 @@ export function CourseDetailView({ courseId }: { courseId: string }) {
         </div>
       </div>
     );
+  }
+
+  async function handleDelete() {
+    if (!course) return;
+    const ok = await confirm({
+      title: `Delete "${course.title}"?`,
+      message: "The course, its batches, syllabus, assets and enrollments are removed. This can't be undone.",
+      confirmLabel: "Delete course",
+      danger: true,
+    });
+    if (!ok) return;
+    const deleted = await courseActions.deleteCourse(course.id);
+    if (deleted) router.push("/courses");
   }
 
   return (
@@ -115,10 +132,7 @@ export function CourseDetailView({ courseId }: { courseId: string }) {
           {canManageCourses ? (
             <Button
               variant="ghost"
-              onClick={() => {
-                courseActions.deleteCourse(course.id);
-                router.push("/courses");
-              }}
+              onClick={() => void handleDelete()}
             >
               Delete
             </Button>
@@ -176,10 +190,13 @@ export function CourseDetailView({ courseId }: { courseId: string }) {
           <SyllabusTab detail={detail} />
         ) : tab === "assets" ? (
           <AssetsTab detail={detail} />
-        ) : (
+        ) : tab === "demo" ? (
           <DemoTab detail={detail} />
+        ) : (
+          <SettingsTab detail={detail} />
         )}
       </div>
+      {dialog}
     </>
   );
 }

@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useKFlow } from "@/hooks/use-kflow";
+import { useConfirm } from "@/hooks/use-confirm";
 import { DSTATE, DSTEPS } from "@/lib/mock-data";
 import { Spark } from "@/components/charts";
 import { Button, Lozenge, Pill } from "@/components/ui/primitives";
@@ -63,8 +64,21 @@ function EntryRow({ entry }: { entry: DemandEntry }) {
 export function DemandModal({ id }: { id: string }) {
   const router = useRouter();
   const { dById, cById, dStatus, dDismiss, courseActions } = useKFlow();
+  const { confirm, dialog } = useConfirm();
   const d = dById(id);
   if (!d) return null;
+
+  async function handleDismiss() {
+    if (!d) return;
+    const ok = await confirm({
+      title: `Dismiss "${d.topic}"?`,
+      message: "The demand topic, its asks and its wishlist tag are deleted. This can't be undone.",
+      confirmLabel: "Dismiss demand",
+      danger: true,
+    });
+    if (!ok) return;
+    await dDismiss(d.id);
+  }
 
   const step = DSTATE[d.status][2];
   const course = d.course ? cById(d.course) : undefined;
@@ -147,13 +161,13 @@ export function DemandModal({ id }: { id: string }) {
       <ModalFooter>
         {d.status === "detected" ? (
           <>
-            <Button variant="ghost" onClick={() => void dDismiss(d.id)}>Dismiss</Button>
+            <Button variant="ghost" onClick={() => void handleDismiss()}>Dismiss</Button>
             <span className="mr-auto" />
             <Button variant="pri" onClick={() => void dStatus(d.id, "considering")}>Review this idea</Button>
           </>
         ) : d.status === "considering" ? (
           <>
-            <Button variant="ghost" onClick={() => void dDismiss(d.id)}>Dismiss</Button>
+            <Button variant="ghost" onClick={() => void handleDismiss()}>Dismiss</Button>
             <span className="mr-auto" />
             <Button variant="pri" onClick={() => router.push(`/courses/new?demand=${encodeURIComponent(d.id)}`)}>Create course</Button>
           </>
@@ -169,6 +183,7 @@ export function DemandModal({ id }: { id: string }) {
           <span className="mr-auto font-medium text-success">Launched, waitlist notified</span>
         )}
       </ModalFooter>
+      {dialog}
     </>
   );
 }

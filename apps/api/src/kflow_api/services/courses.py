@@ -20,6 +20,7 @@ from kflow_api.schemas.course_inputs import (
     CourseCreateRequest,
     CourseDemoInput,
     CourseHolidayInput,
+    CoursePatchRequest,
     CourseScheduleInput,
 )
 
@@ -171,6 +172,64 @@ def publish_course(db: Session, course: Course) -> Course:
     has no table yet — see `course.demand_id`."""
     if course.status != "Live":
         course.status = "Live"
+        db.commit()
+        db.refresh(course)
+    return course
+
+
+def _clean_optional(value: str | None) -> str | None:
+    if value is None:
+        return None
+    cleaned = value.strip()
+    return cleaned or None
+
+
+def patch_course(db: Session, course: Course, payload: CoursePatchRequest) -> Course:
+    """Apply only the fields the caller actually sent."""
+    sent = payload.model_fields_set
+    if payload.title is not None:
+        course.title = payload.title.strip()
+    if payload.category is not None:
+        course.category = payload.category.strip()
+    if payload.mode is not None:
+        course.mode = payload.mode.strip()
+    if "level" in sent:
+        course.level = _clean_optional(payload.level)
+    if "language" in sent:
+        course.language = _clean_optional(payload.language)
+    if "instructor" in sent:
+        course.instructor = _clean_optional(payload.instructor)
+    if "description" in sent:
+        course.description = _clean_optional(payload.description)
+    if payload.tags is not None:
+        course.tags = [tag.strip() for tag in payload.tags if tag.strip()]
+    if payload.price is not None:
+        course.price = payload.price
+    if payload.seats is not None:
+        course.seats = payload.seats
+    if payload.durationWeeks is not None:
+        course.duration_weeks = payload.durationWeeks
+    db.commit()
+    db.refresh(course)
+    return course
+
+
+def set_banner(db: Session, course: Course, data: bytes, content_type: str) -> Course:
+    """Store banner bytes on the course; the public URL is derived from the id."""
+    course.banner_data = data
+    course.banner_mime = content_type
+    course.banner_url = f"/api/courses/{course.id}/banner"
+    db.commit()
+    db.refresh(course)
+    return course
+
+
+def clear_banner(db: Session, course: Course) -> Course:
+    """Remove a banner; clearing an already-empty banner is a no-op."""
+    if course.banner_data is not None or course.banner_url is not None or course.banner_mime is not None:
+        course.banner_data = None
+        course.banner_mime = None
+        course.banner_url = None
         db.commit()
         db.refresh(course)
     return course

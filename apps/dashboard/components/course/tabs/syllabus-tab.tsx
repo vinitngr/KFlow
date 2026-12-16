@@ -2,17 +2,32 @@
 
 import { useState } from "react";
 import { useKFlow } from "@/hooks/use-kflow";
+import { useConfirm } from "@/hooks/use-confirm";
 import type { CourseDetailModel } from "@/hooks/use-course-detail";
+import type { SyllabusModule } from "@/lib/types";
 import { AdminPanel, EmptyState } from "@/components/course/course-ui";
 import { Button, Pill } from "@/components/ui/primitives";
 import { AddModuleModal } from "@/components/course/modals/add-module-modal";
 
 export function SyllabusTab({ detail }: { detail: CourseDetailModel }) {
   const { courseActions } = useKFlow();
+  const { confirm, dialog } = useConfirm();
   const { course } = detail;
   const [showAdd, setShowAdd] = useState(false);
 
   if (!course) return null;
+
+  async function handleRemove(mod: SyllabusModule) {
+    if (!course) return;
+    const ok = await confirm({
+      title: `Remove module ${mod.order} "${mod.title}"?`,
+      message: "The module and its topic breakdown are removed from the syllabus. This can't be undone.",
+      confirmLabel: "Remove module",
+      danger: true,
+    });
+    if (!ok) return;
+    await courseActions.removeSyllabusModule(course.id, mod.id);
+  }
 
   return (
     <div className="space-y-4">
@@ -62,7 +77,7 @@ export function SyllabusTab({ detail }: { detail: CourseDetailModel }) {
                   <Button
                     size="sm"
                     variant="ghost"
-                    onClick={() => courseActions.removeSyllabusModule(course.id, mod.id)}
+                    onClick={() => void handleRemove(mod)}
                   >
                     Remove
                   </Button>
@@ -74,6 +89,7 @@ export function SyllabusTab({ detail }: { detail: CourseDetailModel }) {
       )}
 
       {showAdd ? <AddModuleModal detail={detail} onClose={() => setShowAdd(false)} /> : null}
+      {dialog}
     </div>
   );
 }

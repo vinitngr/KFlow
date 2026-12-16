@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { useKFlow } from "@/hooks/use-kflow";
+import { useConfirm } from "@/hooks/use-confirm";
 import { TAGC } from "@/lib/mock-data";
 import type { AdminSettingsDoc, EscalationRuleSetting } from "@/lib/types";
 import type { Tone } from "@/components/ui/primitives";
@@ -84,13 +85,21 @@ export function EscalationTab({
   update: (value: AdminSettingsDoc["escalation"]) => void;
 }) {
   const [adding, setAdding] = useState(false);
+  const { confirm, dialog } = useConfirm();
   const escalation = doc.escalation;
 
   function setRuleSla(tag: string, sla: number) {
     update({ ...escalation, rules: escalation.rules.map((r) => (r.tag === tag ? { ...r, sla } : r)) });
   }
 
-  function removeRule(tag: string) {
+  async function removeRule(tag: string) {
+    const ok = await confirm({
+      title: `Remove the escalation rule for "${tag}"?`,
+      message: "Escalations for this tag will no longer get a pickup target. Changes apply when you save Escalation.",
+      confirmLabel: "Remove rule",
+      danger: true,
+    });
+    if (!ok) return;
     update({ ...escalation, rules: escalation.rules.filter((r) => r.tag !== tag) });
   }
 
@@ -159,7 +168,7 @@ export function EscalationTab({
                   </td>
                   <td className="px-3 py-2 text-right">
                     {canEdit ? (
-                      <Button size="sm" variant="ghost" onClick={() => removeRule(r.tag)}>
+                      <Button size="sm" variant="ghost" onClick={() => void removeRule(r.tag)}>
                         Remove
                       </Button>
                     ) : null}
@@ -179,6 +188,7 @@ export function EscalationTab({
       </SettingsCard>
 
       {adding && available.length ? <AddRuleModal available={available} onSave={addRule} onClose={() => setAdding(false)} /> : null}
+      {dialog}
     </>
   );
 }

@@ -2,7 +2,9 @@
 
 import { useState } from "react";
 import { useKFlow } from "@/hooks/use-kflow";
+import { useConfirm } from "@/hooks/use-confirm";
 import type { CourseDetailModel } from "@/hooks/use-course-detail";
+import type { DemoJoiner } from "@/lib/types";
 import { AdminLabel, AdminPanel, EmptyState, panelInputClass, panelSelectSmClass } from "@/components/course/course-ui";
 import { Button, Lozenge, Pill, Toggle } from "@/components/ui/primitives";
 import { formatDateTime } from "@/lib/course-schedule";
@@ -16,10 +18,34 @@ const DEMO_STATUS_TONE = {
 
 export function DemoTab({ detail }: { detail: CourseDetailModel }) {
   const { courseActions } = useKFlow();
+  const { confirm, dialog } = useConfirm();
   const { course, batchFilter } = detail;
   const [approveBatch, setApproveBatch] = useState<Record<string, string>>({});
 
   if (!course) return null;
+
+  async function handleApprove(joiner: DemoJoiner, chosenBatch: string) {
+    if (!course) return;
+    const ok = await confirm({
+      title: `Approve ${joiner.name} for ${course.title}?`,
+      message: "They are admitted to the demo and enrolled in the course if they aren't already.",
+      confirmLabel: "Approve joiner",
+    });
+    if (!ok) return;
+    await courseActions.approveDemoJoiner(course.id, joiner.id, chosenBatch || null);
+  }
+
+  async function handleReject(joiner: DemoJoiner) {
+    if (!course) return;
+    const ok = await confirm({
+      title: `Reject ${joiner.name}?`,
+      message: "Their demo request is marked rejected. This can't be undone from here.",
+      confirmLabel: "Reject joiner",
+      danger: true,
+    });
+    if (!ok) return;
+    await courseActions.rejectDemoJoiner(course.id, joiner.id);
+  }
 
   const { demo, demoJoiners } = course;
   const visibleJoiners =
@@ -151,7 +177,7 @@ export function DemoTab({ detail }: { detail: CourseDetailModel }) {
                     <Button
                       size="sm"
                       variant="pri"
-                      onClick={() => courseActions.approveDemoJoiner(course.id, joiner.id, chosenBatch || null)}
+                      onClick={() => void handleApprove(joiner, chosenBatch)}
                     >
                       Approve
                     </Button>
@@ -170,7 +196,7 @@ export function DemoTab({ detail }: { detail: CourseDetailModel }) {
                     <Button
                       size="sm"
                       variant="ghost"
-                      onClick={() => courseActions.rejectDemoJoiner(course.id, joiner.id)}
+                      onClick={() => void handleReject(joiner)}
                     >
                       Reject
                     </Button>
@@ -181,6 +207,7 @@ export function DemoTab({ detail }: { detail: CourseDetailModel }) {
           </div>
         )}
       </AdminPanel>
+      {dialog}
     </div>
   );
 }
