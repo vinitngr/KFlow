@@ -2,31 +2,25 @@
 
 Two tables: `demand_topics` (one row per wanted topic) and `demand_entries`
 (one row per ask, optionally linked to a `contacts` row by phone). Matching
-and merge rules live in `kflow_core.demand`.
+and merge rules live in `kflow_core`. Kipps capture lives in `demand_capture`;
+derived wishlist tags live in `demand_tags`.
 """
 
 from __future__ import annotations
 
 from datetime import timedelta
 
-from sqlalchemy import delete, func, select
+from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
 from kflow_core import (
     DEMAND_STATUSES,
-    MATCH_THRESHOLD,
-    candidate_score,
-    demand_tag_name,
     demand_tag_slug,
-    merge_entry_fields,
-    normalize_phone,
     normalize_topic,
-    topic_match_score,
     topic_tokens,
 )
 from kflow_db import (
     Contact,
-    ContactTag,
     Course,
     DemandEntry,
     DemandTopic,
@@ -43,12 +37,11 @@ from kflow_api.schemas.demand import (
     DemandSignalOut,
     DemandSummaryOut,
     DemandUpdateRequest,
-    ToolDemandMatchedCourseOut,
-    ToolDemandRequest,
-    ToolDemandResponse,
 )
-from kflow_api.services import contacts as contact_service
+from kflow_api.services import demand_tags
 from kflow_api.services import tags as tag_service
+from kflow_api.services.demand_capture import record_demand  # re-export for callers
+from kflow_api.services.demand_tags import backfill_demand_tags  # re-export for callers
 
 
 def list_demand(db: Session) -> list[DemandTopic]:
@@ -66,119 +59,6 @@ def demand_or_404(db: Session, demand_id: str) -> DemandTopic:
     return topic
 
 
-def _course_matches(course: Course, topic: str) -> float:
-    tokens = topic_tokens(topic)
-    title_score = topic_match_score(course.title, topic)
-    tag_score = 0.0
-    for tag in course.tags or []:
-        tag_tokens = topic_tokens(str(tag))
-        if tag_tokens & tokens:
-            tag_score = max(tag_score, len(tag_tokens & tokens) / max(len(tokens), 1))
-    return max(title_score, tag_score)
-
-
-def _matching_course(db: Session, topic: str) -> Course | None:
-    best: tuple[float, Course] | None = None
-    for course in db.scalars(select(Course)):
-        score = _course_matches(course, topic)
-        if score < MATCH_THRESHOLD:
-            continue
-        adjusted = score + (0.05 if course.status == "Live" else 0.0)
-        if best is None or adjusted > best[0]:
-            best = (adjusted, course)
-    return best[1] if best else None
-
-
-def _matched_course_out(course: Course) -> ToolDemandMatchedCourseOut:
-    return ToolDemandMatchedCourseOut(
-        id=course.id,
-        title=course.title,
-        status=course.status,
-        price=course.price,
-        mode=course.mode,
-        tags=list(course.tags or []),
-    )
-
-
-def _find_topic_for_topic(
-    db: Session,
-    topic: str,
-    *,
-    preferred_mode: str | None,
-    level: str | None,
-) -> DemandTopic | None:
-    key = normalize_topic(topic)
-    exact = db.scalar(select(DemandTopic).where(DemandTopic.normalized_key == key))
-    if exact is not None:
-        return exact
-    best: tuple[float, DemandTopic] | None = None
-    for candidate in db.scalars(select(DemandTopic)):
-        topic_score = topic_match_score(candidate.topic, topic)
-        if topic_score < MATCH_THRESHOLD:
-            continue
-        score = candidate_score(
-            topic_score,
-            existing_format=candidate.format,
-            incoming_format=preferred_mode,
-            existing_level=candidate.level,
-            incoming_level=level,
-        )
-        if best is None or score > best[0]:
-            best = (score, candidate)
-    return best[1] if best else None
-
-
-def _contact_for_phone(db: Session, phone: str | None) -> Contact | None:
-    """Map a provided phone to the shared contacts table, creating a minimal
-    waitlist lead when it does not exist yet. Name/email are never taken from
-    the agent — they come from contacts once known."""
-    canonical = normalize_phone(phone or "")
-    if not canonical:
-        return None
-    contact = contact_service.find_contact_by_phone(db, canonical)
-    if contact is not None:
-        if contact.phone != canonical:
-            contact.phone = canonical
-        return contact
-    contact = Contact(
-        name=contact_service.display_name_for_phone(canonical),
-        phone=canonical,
-        source="waitlist",
-    )
-    db.add(contact)
-    db.flush()
-    return contact
-
-
-def _ensure_demand_tag(db: Session, topic: DemandTopic) -> Tag:
-    return tag_service.ensure_tag(
-        db,
-        slug=demand_tag_slug(topic.id),
-        name=demand_tag_name(topic.topic),
-        type="wishlist",
-    )
-
-
-def _assign_entry_tag(db: Session, topic: DemandTopic, entry: DemandEntry) -> None:
-    if entry.contact_id is None:
-        return
-    tag = _ensure_demand_tag(db, topic)
-    tag_service.assign_tag(
-        db,
-        contact_id=entry.contact_id,
-        tag_id=tag.id,
-        source_type="wishlist",
-        source_id=entry.id,
-    )
-
-
-def _merge_budget(topic: DemandTopic, min_value: int | None, max_value: int | None) -> None:
-    if min_value is not None:
-        topic.budget_min = min_value if topic.budget_min is None else min(topic.budget_min, min_value)
-    if max_value is not None:
-        topic.budget_max = max_value if topic.budget_max is None else max(topic.budget_max, max_value)
-
-
 def _entries_for_topic(db: Session, topic_id: str) -> list[DemandEntry]:
     return list(
         db.scalars(
@@ -189,18 +69,6 @@ def _entries_for_topic(db: Session, topic_id: str) -> list[DemandEntry]:
     )
 
 
-def _entry_counts(db: Session, topic_id: str) -> tuple[int, int]:
-    asks = db.scalar(
-        select(func.count()).select_from(DemandEntry).where(DemandEntry.topic_id == topic_id)
-    ) or 0
-    waitlist = db.scalar(
-        select(func.count())
-        .select_from(DemandEntry)
-        .where(DemandEntry.topic_id == topic_id, DemandEntry.contact_id.is_not(None))
-    ) or 0
-    return int(asks), int(waitlist)
-
-
 def _unit_price(db: Session, topic: DemandTopic) -> int:
     if topic.linked_course_id:
         course = db.get(Course, topic.linked_course_id)
@@ -209,142 +77,6 @@ def _unit_price(db: Session, topic: DemandTopic) -> int:
     if topic.budget_min is not None and topic.budget_max is not None:
         return (topic.budget_min + topic.budget_max) // 2
     return topic.budget_max or topic.budget_min or 0
-
-
-def record_demand(
-    db: Session,
-    payload: ToolDemandRequest,
-    *,
-    conversation_phone: str | None,
-    config: Settings | None = None,
-) -> ToolDemandResponse:
-    """Capture an unmet-course ask from Kipps. If a matching live course
-    exists the agent is told about it and no demand row is written."""
-    topic_text = " ".join(payload.topic.split())
-    raw_phone = (payload.phone or conversation_phone or "").strip()
-    phone = normalize_phone(raw_phone) if raw_phone else None
-
-    course = _matching_course(db, topic_text)
-    if course is not None and course.status == "Live":
-        return ToolDemandResponse(
-            action="matched_course",
-            topic=topic_text,
-            matchedCourse=_matched_course_out(course),
-            summary=f"A live course already matches: {course.title}. Offer it instead of a waitlist.",
-        )
-
-    topic = _find_topic_for_topic(
-        db, topic_text, preferred_mode=payload.preferredMode, level=payload.level
-    )
-    created_topic = topic is None
-    if topic is None:
-        topic = DemandTopic(
-            topic=topic_text,
-            normalized_key=normalize_topic(topic_text),
-            keywords=sorted(topic_tokens(topic_text)),
-            category="General",
-        )
-        db.add(topic)
-        db.flush()
-    else:
-        merged_keywords = set(topic.keywords or []) | topic_tokens(topic_text)
-        if merged_keywords != set(topic.keywords or []):
-            topic.keywords = sorted(merged_keywords)
-
-    if course is not None and topic.linked_course_id is None:
-        topic.linked_course_id = course.id
-        if topic.status == "detected":
-            topic.status = "building"
-
-    if payload.preferredMode:
-        topic.format = payload.preferredMode.strip()
-    if payload.level:
-        topic.level = payload.level.strip()
-    _merge_budget(topic, payload.budgetMin, payload.budgetMax)
-
-    contact = _contact_for_phone(db, phone)
-    incoming = {
-        "format": payload.preferredMode,
-        "level": payload.level,
-        "budget_min": payload.budgetMin,
-        "budget_max": payload.budgetMax,
-        "notes": payload.notes,
-        "asked_topic": topic_text,
-        "source": (payload.source or "kipps").strip() or "kipps",
-        "conversation_id": payload.conversationId,
-    }
-    now = utcnow()
-    existing = (
-        db.scalar(
-            select(DemandEntry).where(DemandEntry.topic_id == topic.id, DemandEntry.phone == phone)
-        )
-        if phone
-        else None
-    )
-    if existing is not None:
-        existing_fields = {key: getattr(existing, key) for key in incoming}
-        merged, changed = merge_entry_fields(existing_fields, incoming)
-        for key, value in merged.items():
-            setattr(existing, key, value)
-        if contact is not None and existing.contact_id is None:
-            existing.contact_id = contact.id
-            changed = True
-        if changed:
-            existing.updated_at = now
-        entry = existing
-        added = False
-        updated = changed
-    else:
-        entry = DemandEntry(
-            topic_id=topic.id,
-            contact_id=contact.id if contact else None,
-            phone=phone,
-            created_at=now,
-            updated_at=now,
-            **incoming,
-        )
-        db.add(entry)
-        db.flush()
-        added = True
-        updated = False
-
-    _assign_entry_tag(db, topic, entry)
-    topic.updated_at = now
-    db.commit()
-    db.refresh(topic)
-    if contact is not None and config is not None:
-        from kflow_api.services.tag_sync import push_contact_tags
-
-        push_contact_tags(db, config, contact.id)
-    asks, waitlist_count = _entry_counts(db, topic.id)
-
-    if created_topic:
-        action = "created"
-    elif added:
-        action = "merged"
-    elif updated:
-        action = "updated"
-    else:
-        action = "existing"
-    if added or updated:
-        summary = (
-            f"Recorded demand for {topic.topic} ({asks} asks, {waitlist_count} on waitlist)."
-        )
-    else:
-        summary = f"Demand for {topic.topic} already exists; no duplicate added."
-    if course is not None:
-        summary += f" A draft course exists: {course.title}."
-    return ToolDemandResponse(
-        action=action,
-        demandId=topic.id,
-        topic=topic.topic,
-        status=topic.status,
-        asks=asks,
-        waitlistCount=waitlist_count,
-        addedToWaitlist=bool(contact) and (added or updated),
-        matchedCourse=_matched_course_out(course) if course is not None else None,
-        summary=summary,
-    )
 
 
 def _day_window(entries: list[DemandEntry], days: int) -> tuple[list[int], int | None]:
@@ -495,9 +227,7 @@ def update_demand(db: Session, topic: DemandTopic, payload: DemandUpdateRequest)
         topic.topic = text
         topic.normalized_key = key
         topic.keywords = sorted(topic_tokens(text))
-        tag = db.scalar(select(Tag).where(Tag.slug == demand_tag_slug(topic.id)))
-        if tag is not None:
-            tag.name = demand_tag_name(text)
+        demand_tags.rename_demand_tag(db, topic.id, text)
     if payload.category is not None:
         topic.category = payload.category
     if payload.format is not None:
@@ -537,44 +267,3 @@ def delete_demand(
     db.delete(topic)
     db.commit()
     return topic.id
-
-
-def backfill_demand_tags(db: Session) -> int:
-    """Attach the wishlist tag to existing demand entries (idempotent)."""
-    assigned = 0
-    topics = list(db.scalars(select(DemandTopic).order_by(DemandTopic.created_at, DemandTopic.id)))
-    for topic in topics:
-        tag = _ensure_demand_tag(db, topic)
-        entries = list(
-            db.scalars(
-                select(DemandEntry)
-                .where(DemandEntry.topic_id == topic.id)
-                .order_by(DemandEntry.created_at, DemandEntry.id)
-            )
-        )
-        for entry in entries:
-            if entry.contact_id is None and entry.phone:
-                contact = contact_service.find_contact_by_phone(db, entry.phone)
-                if contact is not None:
-                    entry.contact_id = contact.id
-            if entry.contact_id is None:
-                continue
-            existing = db.scalar(
-                select(ContactTag).where(
-                    ContactTag.contact_id == entry.contact_id,
-                    ContactTag.tag_id == tag.id,
-                    ContactTag.source_type == "wishlist",
-                    ContactTag.source_id == entry.id,
-                )
-            )
-            if existing is None:
-                tag_service.assign_tag(
-                    db,
-                    contact_id=entry.contact_id,
-                    tag_id=tag.id,
-                    source_type="wishlist",
-                    source_id=entry.id,
-                )
-                assigned += 1
-    db.commit()
-    return assigned
