@@ -1,0 +1,201 @@
+# Tag management
+
+How KFlow groups contacts with tags, how tags are assigned/removed, and how
+they mirror to Kipps. This is the source of truth for agents working on tags.
+
+## Core decision
+
+**KFlow's database is the source of truth for tags and assignments.** Kipps is
+a best-effort mirror so Kipps inbox/campaigns can group the same contacts.
+
+Why:
+
+- Kipps' contact PATCH replaces the **whole** `tags` array — a blind write can
+  wipe tags added in Kipps.
+- KFlow needs tags when Kipps is down or unconfigured.
+- We need to know *why* a tag exists (which enrollment/refund/wishlist record
+  created it).
+
+Business records still own the facts:
+
+| Fact | Owner |
+| --- | --- |
+| Learner is enrolled in a course | `enrollments` |
+| Refund was requested | future `refund_requests` |
+| Learner wants a course | future `wishlists` |
+| Contact belongs to a group | `tags` + `contact_tags` |
+
+A tag never owns business state. Deleting/removing a tag assignment never
+deletes the underlying business record.
+
+## Do tags go to Kipps AI?
+
+No business rule may depend on Kipps-side tags. Kipps tags are contact metadata
+for grouping/filtering in Kipps (inbox/campaigns/human team); whether Kipps' AI
+sees them is a Kipps-side configuration choice. KFlow reads its own tables.
+
+Mirroring to Kipps is behind config (`KIPPS_CONTACT_SYNC_ENABLED`) and is
+failure-tolerant: local writes succeed even when Kipps fails.
+
+## Tag types
+
+`tags.type` is a closed set in application code (stored as a short string):
+
+| Type | Meaning | Status |
+| --- | --- | --- |
+| `manual` | Admin-added label | Reserved (not implemented yet) |
+| `enrollment` | Derived from an enrollment | **Only active auto-tag now** |
+| `refund` | Derived from a refund request | Reserve type; add when refund domain exists |
+| `wishlist` | Derived from a wishlist entry | Reserve type; add when wishlist exists |
+| `waitlist` | Derived from a waitlist entry | Reserve type; add when waitlist exists |
+| `campaign` | Campaign audience tag | Reserve type; add when campaigns exist |
+| `system` | System rule (e.g. inactive) | Reserve type; add when rules exist |
+| `kipps` | Tag imported from Kipps that KFlow did not create | Reserved for contact pull |
+
+**Current implementation scope:** only `enrollment` auto-tagging. Do not seed
+or emit tags for refund/wishlist/waitlist/etc. until those domains are built.
+When each domain is added, define its tag slug/rule here first.
+
+## Data model
+
+### `tags`
+
+One row per tag definition.
+
+| Column | Notes |
+| --- | --- |
+| `id` | UUID string, primary key |
+| `org_id` | FK `organizations.id`, default `1` (single-org rule) |
+| `name` | Display name, e.g. `Enrolled: Golang` |
+| `slug` | Stable key, lowercase kebab-case, unique per org |
+| `type` | One of the tag types above |
+| `kipps_tag_id` | Nullable string (UUID from Kipps); Kipps tag id once mirrored/imported |
+| `created_at`, `updated_at` | Timestamps |
+
+- Kipps tag `name` is the local `slug` (matches Kipps examples like
+  `kubernetes-waitlist`). `name` is for KFlow display only.
+- `slug` is immutable after creation. Renames change `name` only.
+- Unique constraint: `(org_id, slug)`.
+
+### `contact_tags`
+
+One row per assignment; a contact can have many tags from many sources.
+
+| Column | Notes |
+| --- | --- |
+| `id` | UUID string, primary key |
+| `org_id` | FK `organizations.id`, default `1` |
+| `contact_id` | FK `contacts.id` ON DELETE CASCADE |
+| `tag_id` | FK `tags.id` ON DELETE CASCADE |
+| `source_type` | `manual`, `enrollment`, … |
+| `source_id` | Source record id; use `""` for manual |
+| `created_at` | Timestamp |
+
+- Unique constraint: `(contact_id, tag_id, source_type, source_id)`.
+- `source_type` + `source_id` is polymorphic: no DB foreign key to source
+  tables. Enforce integrity in the service layer.
+- **Never remove all tags of a type from a contact.** Remove by
+  `source_type + source_id` so one cancelled enrollment does not remove
+  another enrollment's tag.
+
+### `contacts` additions
+
+- `kipps_contact_id` (nullable string UUID) — Kipps contact id, unique when present.
+- `kipps_synced_at` (nullable datetime).
+
+## Enrollment auto-tag rule (current scope)
+
+- Create tag per course:
+  - `slug = "enrolled-{course_id}"` lowercased, e.g. `enrolled-crs-01`
+  - `name = "Enrolled: {course.title}"`
+  - `type = "enrollment"`
+- When an enrollment is created or becomes active (`active`, `stalled`,
+  `completed`): ensure tag exists and upsert assignment with
+  `source_type="enrollment"`, `source_id=enrollment.id`.
+- When an enrollment is dropped/cancelled: delete the assignment matching
+  `source_type="enrollment"`, `source_id=enrollment.id`.
+- Re-enrolling the same enrollment row (dropped → active) recreates that
+  assignment.
+- No other auto-tag rules yet.
+
+## Service API (target shape)
+
+All tag reads/writes go through named service functions in `apps/api` (no SQL
+in routes/components):
+
+```python
+ensure_tag(db, *, slug, name, type) -> Tag
+assign_tag(db, *, contact_id, tag_id, source_type, source_id) -> ContactTag
+remove_assignment(db, *, source_type, source_id) -> int
+remove_contact_tag(db, *, contact_id, tag_id, source_type="manual", source_id="") -> bool
+contact_tags_for(db, contact_id) -> list[Tag]
+tags_for_contact_sync(db, contact_id) -> list[Tag]  # includes kipps_tag_id
+on_enrollment_changed(db, enrollment) -> None
+```
+
+Kipps sync is triggered from the service layer **after** the local transaction
+commits, wrapped so failures are logged and never fail the local action.
+
+## Kipps sync rules
+
+### Pull (Kipps → KFlow)
+
+- Paginate `GET /api/v1/contacts/contacts/`; upsert local contact by normalized
+  phone; store `kipps_contact_id`, `kipps_synced_at`.
+- Only fill missing local fields; never overwrite local name/email blindly.
+- Imported unknown Kipps tags are created locally as `type="kipps"` with
+  `kipps_tag_id` set, so removal logic knows which tags are ours.
+- Pull is on-demand (script/admin trigger) for now; no background worker.
+
+### Push (KFlow → Kipps)
+
+1. Ensure contact exists in Kipps: use `kipps_contact_id`, otherwise
+   `get_by_phone`, otherwise `create` with `source="kflow"`. Save id.
+2. Ensure every local tag has a Kipps tag:
+   - use `tags.kipps_tag_id` (UUID string) when present;
+   - otherwise match `GET /api/v1/contacts/tags/` by name == local `slug`;
+   - otherwise `POST /api/v1/contacts/tags/` with `name=slug`.
+   - Save the returned UUID string on the local `tags` row.
+3. Fetch current Kipps contact by phone; its `tags` are **names** (strings).
+4. Compute the final array of **tag names**:
+   - preserve Kipps tag names that are **not** mapped to any local tag;
+   - drop Kipps names mapped to local tags that are no longer assigned;
+   - add the `slug` of every currently assigned local tag.
+5. `PATCH /api/v1/contacts/contacts/{id}/` with the full final `tags` array of
+   names (Kipps replaces the array; unknown names silently create tags, so only
+   send names ensured/mapped in step 2).
+6. Failures: log, leave local state intact; reconcile script/trigger can retry
+   (tag DELETE is available for cleanup; live changes are in `BUGS.md`).
+
+## Kipps contact API facts
+
+From the user-provided Kipps API reference (2026-12-16):
+
+- Base URL: `https://backend.kipps.ai` (configurable)
+- Auth: `Authorization: Api-Key <KIPPS_API_KEY>`
+- Credential test: `GET /tenant/credential-test/`
+- Contacts: list/search, get by phone, create, PATCH update
+- Contact and tag ids are UUID strings; contact PATCH `tags` is a full
+  replacement of **tag names** (not ids). Passing an unknown name auto-creates
+  a tag. `view-details` returns a sparse contact with tag-name strings. Tag
+  `DELETE` exists. See `BUGS.md` for exact doc mismatches.
+- Assignees: list; custom fields: list/create
+
+Wire models and client live only in `packages/kipps-client/`.
+
+## API surface (later, when dashboard needs it)
+
+- `GET /api/admin/tags`, `POST /api/admin/tags`
+- `POST /api/admin/contacts/{id}/tags`, `DELETE /api/admin/contacts/{id}/tags/{tagId}`
+- `POST /api/admin/contacts/sync` (pull from Kipps + push pending)
+- Do not expose Kipps tokens or raw Kipps payloads.
+
+## Agent rules
+
+1. Never call Kipps outside `packages/kipps-client/`.
+2. Never put Kipps wire JSON inline in a service/route/test — use the schemas.
+3. Never delete all of a contact's tags of one type; use source identity.
+4. Removing a tag never deletes the source business record.
+5. Don't add auto-tags for domains that do not exist yet; put them in TODO.
+6. Local DB writes must not depend on Kipps availability.
+7. Keep `docs/kipps/discovery-log.md` updated when Kipps behaviour is confirmed.

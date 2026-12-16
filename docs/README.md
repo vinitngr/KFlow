@@ -21,6 +21,8 @@ Two audiences, two tracks. Keep them separate.
   commands, conventions, how to add a tool or a Kipps call, testing strategy.
 - [`domain/edtech.md`](./domain/edtech.md) — the business domain: learners,
   orders, courses, refunds, demand, routing, escalation, policies.
+- [`domain/tags.md`](./domain/tags.md) — tag management: local source of truth,
+  assignment rules, enrollment auto-tags, Kipps tag mirror/sync.
 - [`refactor-plan.md`](./refactor-plan.md) — how to decouple the demo UI, move
   logic into the FastAPI API, and split the oversized files.
 - [`examples/payload-models.md`](./examples/payload-models.md) — build request
@@ -37,7 +39,9 @@ Two audiences, two tracks. Keep them separate.
 - [`kipps/sending-messages.md`](./kipps/sending-messages.md) — our send flow and
   internal endpoint; Kipps request/response **TBD**.
 - [`kipps/client-api.md`](./kipps/client-api.md) — outbound Kipps integration;
-  **TBD until Kipps provides the real API**.
+  contacts API verified, messaging/events **TBD**.
+- [`kipps/contacts-api.md`](./kipps/contacts-api.md) — verified Kipps contacts,
+  tags, assignees, custom-fields API and SDK surface.
 - [`kipps/events-api.md`](./kipps/events-api.md) — our inbound event receiver;
   Kipps payloads **TBD**.
 - [`kipps/discovery-log.md`](./kipps/discovery-log.md) — the single place to

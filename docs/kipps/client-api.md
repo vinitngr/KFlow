@@ -1,26 +1,42 @@
 # Outbound Kipps client (KFlow → Kipps)
 
-> **Status: not specified yet.**
+> **Status: contacts live-verified.**
 >
-> We know KFlow has a Kipps API token and must call Kipps from the server. We do
-> **not** know Kipps' base URL, paths, auth header, request bodies, response
-> fields, or error codes. This file must not contain invented Kipps JSON. It
-> records what we need and the internal interface we will build once the real
-> API is known.
+> **Contacts, tags, assignees, and custom fields** were verified live against
+> `https://backend.kipps.ai` on 2026-12-16. Live behaviour and known Kipps-side
+> mismatches are in [`contacts-api.md`](./contacts-api.md) and
+> [`../../BUGS.md`](../../BUGS.md). They are implemented in
+> `packages/kipps-client/`.
+>
+> **Messaging, templates, conversations, voice, and events** are still **TBD**:
+> base URL/auth are now known for the contacts API, but send payloads, response
+> fields, idempotency, and error envelopes are not verified.
 
 ## Where the wire schemas live
 
-Kipps-owned payloads are defined **only** in `packages/kipps-client/schemas/`
-(flat — no subfolders). One module per payload family once verified:
+Kipps-owned payloads are defined **only** in
+`packages/kipps-client/src/kflow_kipps_client/schemas/` (flat — no subfolders).
+One module per payload family:
 
-- `common.py` — envelope, auth, and error shapes shared by sends and events
-- `messages.py` — outbound sends: text, template, media
-- `events.py` — inbound webhook/event payloads from Kipps
+- `common.py` — credential test, pagination, shared shapes
+- `contacts.py` — contact object + create/update requests
+- `tags.py` — contact tag object + create/update requests
+- `assignees.py` — contact assignees
+- `custom_fields.py` — custom field definitions
+- `messages.py` — outbound sends: text, template, media (**TBD; not added yet**)
+- `events.py` — inbound webhook/event payloads from Kipps (**TBD; not added yet**)
 
 Our inbound contract — the tools and event receiver Kipps calls — stays in
 `apps/api/src/kflow_api/schemas/`. Do not put a Kipps-owned shape there, and do
-not inline one in a route or service. The folder stays empty until this file
-records the shape as verified.
+not inline one in a route or service.
+
+## Verified: Contacts / Tags / Assignees / Custom fields
+
+Auth: `Authorization: Api-Key <KIPPS_API_KEY>`. Base URL:
+`https://backend.kipps.ai` (configurable). Full endpoint table, payload fields,
+and the tag full-array replacement rule are in
+[`contacts-api.md`](./contacts-api.md). Client usage and tag sync design are in
+[`../domain/tags.md`](../domain/tags.md).
 
 ## What we know
 
@@ -28,8 +44,8 @@ records the shape as verified.
 - KFlow holds a Kipps API token.
 - Calls are server-to-server only.
 - One Kipps workspace per deployment.
-- KFlow needs at least: send a message, send a template, and (later) read
-  conversations and place voice calls.
+- KFlow needs contacts/tags sync now; send message/template, conversations and
+  voice remain future integrations.
 
 ## What we do not know (TBD)
 

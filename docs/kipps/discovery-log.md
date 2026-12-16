@@ -57,12 +57,33 @@ Everything below is **not** confirmed unless a row says `verified`.
 | 15 | Templates | Who creates/approves | TBD |
 | 16 | Delivery status | Values and source | TBD |
 | 17 | Tool calls | What Kipps sends on tool calls — headers (incl. the learner-phone header name), body fields. Discoverable via `POST /api/tools/ping` | TBD |
+| 18 | Contacts | List/search contacts, look up by phone, create, update (tags full-array replace), source values, error envelope for contacts API | verified from user-provided API reference (2026-12-16); live smoke script pending |
 
 ## Verified endpoints
 
 | Date | Area | Method + path | What we learned | Source | Doc updated |
 | --- | --- | --- | --- | --- | --- |
 | 2026-12-16 | Tool calls (inbound) | `POST /api/tools/ping` | Kipps sends **no learner-phone header**; body is `{message, source}` only; remaining headers are tracing (sentry-trace, baggage, cf-*, x-forwarded-*). Learner identity must arrive as a tool argument or a Kipps-side header — see open question 5 | real Kipps tool call via ping | `kipps-config/ping-tool.md`, `tools-catalog.md` |
+| 2026-12-16 | Credentials | `GET /tenant/credential-test/` | Response `{ "message": "Credentials are valid." }`; auth header `Authorization: Api-Key <key>`; base URL `https://backend.kipps.ai` | user-provided Kipps API reference | `client-api.md` |
+| 2026-12-16 | Contacts | `GET /api/v1/contacts/contacts/` | Paginated list; query `page`, `page_size`, `search` (phone/name/email); response `count`, `next`, `previous`, `results[]` | user-provided Kipps API reference | `client-api.md` |
+| 2026-12-16 | Contacts | `GET /api/v1/contacts/view-details/{phone_number}/` | Single contact object by phone | user-provided Kipps API reference | `client-api.md` |
+| 2026-12-16 | Contacts | `POST /api/v1/contacts/contacts/` | Create contact; only `phone_number` required; optional `first_name`, `last_name`, `email`, `tags`, `custom_fields`, `source`, `assignee`; returns `201` contact | user-provided Kipps API reference | `client-api.md` |
+| 2026-12-16 | Contacts | `PATCH /api/v1/contacts/contacts/{id}/` | Partial update; `tags` is the **full replacement** int id array (omitting an id removes it); returns `200` contact | user-provided Kipps API reference | `client-api.md` |
+| 2026-12-16 | Contact tags | `GET /api/v1/contacts/tags/` | Returns JSON array of tags (`id`, `name`, `created_at`, `updated_at`) | user-provided Kipps API reference | `client-api.md` |
+| 2026-12-16 | Contact tags | `POST /api/v1/contacts/tags/` | Body `{ "name": "..." }`; returns `201` tag | user-provided Kipps API reference | `client-api.md` |
+| 2026-12-16 | Contact tags | `PATCH /api/v1/contacts/tags/{id}/` | Body `{ "name": "..." }`; returns `200` tag | user-provided Kipps API reference | `client-api.md` |
+| 2026-12-16 | Assignees | `GET /api/v1/contacts/contacts/assignees/` | Paginated list of `{id: uuid-string, name}` | user-provided Kipps API reference | `client-api.md` |
+| 2026-12-16 | Custom fields | `GET /api/v1/contacts/custom-fields/` | List custom fields | user-provided Kipps API reference | `client-api.md` |
+| 2026-12-16 | Custom fields | `POST /api/v1/contacts/custom-fields/` | Body `{name, type, options[]}`; returns `201` custom field | user-provided Kipps API reference | `client-api.md` |
+
+## Live verification notes (2026-12-16 smoke)
+
+Live host differed from the reference in several places; details are in
+[`../../BUGS.md`](../../BUGS.md) and [`contacts-api.md`](./contacts-api.md).
+Key facts: UUID string ids, `PATCH` contact `tags` takes **tag names** (full
+replacement; unknown names auto-create tags), `view-details` is sparse with
+tag-name strings, `credential-test` returns 404, assignees return an array, and
+tag `DELETE` works.
 
 ## Verified payload fields
 
