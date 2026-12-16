@@ -17,6 +17,7 @@ from sqlalchemy import (
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from .base import Base, utcnow
+from .organization import DEFAULT_ORG_ID
 
 # ---------------------------------------------------------------------------
 # Course domain
@@ -43,6 +44,9 @@ class Contact(Base):
     __tablename__ = "contacts"
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid4()))
+    org_id: Mapped[int] = mapped_column(
+        ForeignKey("organizations.id"), nullable=False, default=DEFAULT_ORG_ID, index=True
+    )
     name: Mapped[str] = mapped_column(String(120), nullable=False)
     phone: Mapped[str] = mapped_column(String(40), nullable=False, index=True)
     email: Mapped[str | None] = mapped_column(String(320), nullable=True)
@@ -61,6 +65,9 @@ class Course(Base):
     __tablename__ = "courses"
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid4()))
+    org_id: Mapped[int] = mapped_column(
+        ForeignKey("organizations.id"), nullable=False, default=DEFAULT_ORG_ID, index=True
+    )
     title: Mapped[str] = mapped_column(String(200), nullable=False)
     category: Mapped[str] = mapped_column(String(40), nullable=False)
     mode: Mapped[str] = mapped_column(String(40), nullable=False)
@@ -113,6 +120,9 @@ class CourseBatch(Base):
     __tablename__ = "course_batches"
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid4()))
+    org_id: Mapped[int] = mapped_column(
+        ForeignKey("organizations.id"), nullable=False, default=DEFAULT_ORG_ID, index=True
+    )
     course_id: Mapped[str] = mapped_column(
         ForeignKey("courses.id", ondelete="CASCADE"), index=True, nullable=False
     )
@@ -150,6 +160,9 @@ class Enrollment(Base):
     __table_args__ = (UniqueConstraint("contact_id", "course_id", name="uq_enrollment_contact_course"),)
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid4()))
+    org_id: Mapped[int] = mapped_column(
+        ForeignKey("organizations.id"), nullable=False, default=DEFAULT_ORG_ID, index=True
+    )
     contact_id: Mapped[str] = mapped_column(
         ForeignKey("contacts.id", ondelete="CASCADE"), index=True, nullable=False
     )
@@ -183,6 +196,9 @@ class Attendance(Base):
     __table_args__ = (UniqueConstraint("enrollment_id", "date", name="uq_attendance_enrollment_date"),)
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid4()))
+    org_id: Mapped[int] = mapped_column(
+        ForeignKey("organizations.id"), nullable=False, default=DEFAULT_ORG_ID, index=True
+    )
     enrollment_id: Mapped[str] = mapped_column(
         ForeignKey("enrollments.id", ondelete="CASCADE"), index=True, nullable=False
     )
@@ -200,6 +216,9 @@ class CourseSyllabus(Base):
     __tablename__ = "course_syllabus"
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid4()))
+    org_id: Mapped[int] = mapped_column(
+        ForeignKey("organizations.id"), nullable=False, default=DEFAULT_ORG_ID, index=True
+    )
     course_id: Mapped[str] = mapped_column(
         ForeignKey("courses.id", ondelete="CASCADE"), index=True, nullable=False
     )
@@ -225,6 +244,9 @@ class CourseAsset(Base):
     __tablename__ = "course_assets"
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid4()))
+    org_id: Mapped[int] = mapped_column(
+        ForeignKey("organizations.id"), nullable=False, default=DEFAULT_ORG_ID, index=True
+    )
     course_id: Mapped[str] = mapped_column(
         ForeignKey("courses.id", ondelete="CASCADE"), index=True, nullable=False
     )
@@ -252,6 +274,9 @@ class DemoJoiner(Base):
     __tablename__ = "demo_joiners"
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid4()))
+    org_id: Mapped[int] = mapped_column(
+        ForeignKey("organizations.id"), nullable=False, default=DEFAULT_ORG_ID, index=True
+    )
     course_id: Mapped[str] = mapped_column(
         ForeignKey("courses.id", ondelete="CASCADE"), index=True, nullable=False
     )

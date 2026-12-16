@@ -6,7 +6,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from kflow_email import available_providers
-from kflow_db import TeamProfile, WorkspaceSettings, utcnow
+from kflow_db import DEFAULT_ORG_ID, TeamProfile, WorkspaceSettings, utcnow
 
 from kflow_api.config import Settings
 from kflow_api.plugins.errors import ApiError
@@ -98,13 +98,15 @@ def available_email_providers(config: Settings) -> list[str]:
 
 
 def get_workspace_settings(db: Session, settings: Settings) -> WorkspaceSettings:
-    """Get-or-create the single settings row. Config seeds it on first boot;
-    from then on the DB is the source of truth."""
-    row = db.get(WorkspaceSettings, 1)
+    """Get-or-create the settings row for the default org. Config seeds it on
+    first boot; from then on the DB is the source of truth."""
+    row = db.scalar(
+        select(WorkspaceSettings).where(WorkspaceSettings.org_id == DEFAULT_ORG_ID)
+    )
     if row is not None:
         return row
     row = WorkspaceSettings(
-        id=1,
+        org_id=DEFAULT_ORG_ID,
         workspace_name=settings.workspace_name,
         support_email=settings.support_email,
         # Seed Brevo when its key exists so "I put the key in .env" means

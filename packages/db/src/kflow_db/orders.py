@@ -8,6 +8,7 @@ from sqlalchemy import DateTime, ForeignKey, Integer, JSON, String, UniqueConstr
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from .base import Base, utcnow
+from .organization import DEFAULT_ORG_ID
 
 # ---------------------------------------------------------------------------
 # Payments / orders domain
@@ -31,6 +32,9 @@ class Order(Base):
 
     id: Mapped[str] = mapped_column(
         String(36), primary_key=True, default=lambda: str(uuid4())
+    )
+    org_id: Mapped[int] = mapped_column(
+        ForeignKey("organizations.id"), nullable=False, default=DEFAULT_ORG_ID, index=True
     )
     contact_id: Mapped[str] = mapped_column(
         ForeignKey("contacts.id", ondelete="CASCADE"), index=True, nullable=False
@@ -90,6 +94,9 @@ class PaymentEvent(Base):
 
     id: Mapped[str] = mapped_column(
         String(36), primary_key=True, default=lambda: str(uuid4())
+    )
+    org_id: Mapped[int] = mapped_column(
+        ForeignKey("organizations.id"), nullable=False, default=DEFAULT_ORG_ID, index=True
     )
     provider: Mapped[str] = mapped_column(
         String(40), nullable=False, default="razorpay"

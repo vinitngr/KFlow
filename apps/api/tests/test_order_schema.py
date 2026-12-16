@@ -55,6 +55,7 @@ def test_orders_and_payment_events_round_trip() -> None:
 
         stored = db.get(Order, order.id)
         assert stored is not None
+        assert stored.org_id == 1
         assert stored.status == "pending"
         assert stored.currency == "INR"
         assert stored.provider == "razorpay"

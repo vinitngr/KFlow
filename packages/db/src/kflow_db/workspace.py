@@ -3,24 +3,33 @@ from __future__ import annotations
 from datetime import datetime
 from uuid import uuid4
 
-from sqlalchemy import JSON, DateTime, ForeignKey, LargeBinary, String
+from sqlalchemy import JSON, DateTime, ForeignKey, Integer, LargeBinary, String
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from .auth import User
 from .base import Base, utcnow
+from .organization import DEFAULT_ORG_ID
 
 
 class WorkspaceSettings(Base):
-    """Single-org workspace configuration. Exactly one row (id=1).
+    """Per-organization workspace configuration and policies.
 
-    Stable fields get real columns; evolving sections (escalation, refund
-    policy, …) live in `extra` as a wire-shaped JSON document so new fields
-    never need a migration while the product is still moving fast.
+    One row per org. Single-org deployments use the seeded default org
+    (org_id=1). Stable fields get real columns; evolving sections (escalation,
+    refund policy, …) live in `extra` as a wire-shaped JSON document so new
+    fields never need a migration while the product is still moving fast.
     """
 
     __tablename__ = "workspace_settings"
 
-    id: Mapped[int] = mapped_column(primary_key=True, default=1)
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    org_id: Mapped[int] = mapped_column(
+        ForeignKey("organizations.id"),
+        nullable=False,
+        default=DEFAULT_ORG_ID,
+        unique=True,
+        index=True,
+    )
     workspace_name: Mapped[str] = mapped_column(String(120), nullable=False, default="Kipps.ai")
     support_email: Mapped[str | None] = mapped_column(String(320), nullable=True)
     email_provider: Mapped[str] = mapped_column(String(40), nullable=False, default="console")
@@ -47,6 +56,12 @@ class ApiKey(Base):
     __tablename__ = "api_keys"
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid4()))
+    org_id: Mapped[int] = mapped_column(
+        ForeignKey("organizations.id"),
+        nullable=False,
+        default=DEFAULT_ORG_ID,
+        index=True,
+    )
     name: Mapped[str] = mapped_column(String(120), nullable=False)
     prefix: Mapped[str] = mapped_column(String(32), nullable=False)
     token_hash: Mapped[str] = mapped_column(String(64), unique=True, index=True, nullable=False)
@@ -69,6 +84,9 @@ class BootstrapState(Base):
     __tablename__ = "bootstrap_state"
 
     id: Mapped[int] = mapped_column(primary_key=True, default=1)
+    org_id: Mapped[int] = mapped_column(
+        ForeignKey("organizations.id"), nullable=False, default=DEFAULT_ORG_ID, index=True
+    )
     token: Mapped[str] = mapped_column(String(64), nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=utcnow)
 
@@ -91,6 +109,9 @@ class TeamProfile(Base):
 
     user_id: Mapped[str] = mapped_column(
         ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
+    )
+    org_id: Mapped[int] = mapped_column(
+        ForeignKey("organizations.id"), nullable=False, default=DEFAULT_ORG_ID, index=True
     )
     status: Mapped[str] = mapped_column(String(20), nullable=False, default="active")
     # Personal presence: the member's own on/off switch for escalations.

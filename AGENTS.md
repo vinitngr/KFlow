@@ -117,9 +117,12 @@ Follow these unless the user explicitly overrides them.
 6. **Domain logic is framework-free.** Refund policy, routing score, demand
    dedupe, and status transitions live in `packages/core/` as pure functions or
    classes so they can be tested without FastAPI or Next.js.
-7. **Single org, no tenant plumbing.** Do not add `tenantId`, `workspaceId`
-   to domain entities, route params, or tool inputs. The Kipps workspace id is
-   server configuration.
+7. **Single org, default organization anchor.** The API and dashboard stay
+   single-org: there is no org create/switch API or UI yet. Every table except
+   `organizations` carries `org_id` (FK to `organizations`) defaulting to the
+   seeded row (id=1); new rows are always created under the default org. Do not add
+   `tenantId`/`workspaceId` to domain wire contracts or tool inputs. Future
+   multi-tenant adds the org API, URL scoping, and request-level org resolution.
 8. **Secrets stay server-side.** The dashboard must never receive Kipps tokens.
    Config is read by `apps/api` only. Never prefix Kipps tokens with
    `NEXT_PUBLIC_`.

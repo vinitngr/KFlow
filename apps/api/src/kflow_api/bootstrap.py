@@ -11,6 +11,9 @@ from fastapi.responses import HTMLResponse, JSONResponse
 from kflow_db import (
     Base,
     BootstrapState,
+    DEFAULT_ORG_ID,
+    DEFAULT_ORG_NAME,
+    Organization,
     TeamProfile,
     User,
     create_engine_from_url,
@@ -113,6 +116,17 @@ def _ensure_owner(session_factory) -> None:
         logger.info("Promoted %s to Owner (workspaces need exactly one)", promoted.email)
 
 
+def _ensure_default_organization(session_factory) -> None:
+    """Ensure the default organization row exists; all rows link to it until
+    an org API exists."""
+    with session_factory() as db:
+        if db.get(Organization, DEFAULT_ORG_ID) is not None:
+            return
+        db.add(Organization(id=DEFAULT_ORG_ID, name=DEFAULT_ORG_NAME))
+        db.commit()
+        logger.info("Seeded the default organization (id=%d)", DEFAULT_ORG_ID)
+
+
 def _ensure_team_profiles(session_factory) -> None:
     """Every user gets a team profile row (the 1:1 ops profile). Users that
     predate the table — e.g. the bootstrapped owner — get an active profile."""
@@ -178,6 +192,27 @@ def _migrate_sqlite(engine) -> None:
         _ensure_columns(conn, "demo_joiners", {"note": "TEXT"})
         # Assets describe what they are for, not just a file name.
         _ensure_columns(conn, "course_assets", {"description": "TEXT"})
+        # Single-org rows predate organizations; point them at the default org.
+        for table in (
+            "users",
+            "auth_sessions",
+            "password_tokens",
+            "workspace_settings",
+            "api_keys",
+            "bootstrap_state",
+            "team_profiles",
+            "contacts",
+            "courses",
+            "course_batches",
+            "enrollments",
+            "attendance",
+            "course_syllabus",
+            "course_assets",
+            "demo_joiners",
+            "orders",
+            "payment_events",
+        ):
+            _ensure_columns(conn, table, {"org_id": "INTEGER NOT NULL DEFAULT 1"})
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
@@ -203,6 +238,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     if settings.auto_create_tables:
         Base.metadata.create_all(engine)
     _migrate_sqlite(engine)
+    _ensure_default_organization(session_factory)
     _ensure_owner(session_factory)
     _ensure_bootstrap_claim(session_factory, settings)
     _ensure_team_profiles(session_factory)

@@ -11,6 +11,7 @@ from .courses import (
     Enrollment,
 )
 from .orders import Order, PaymentEvent
+from .organization import DEFAULT_ORG_ID, DEFAULT_ORG_NAME, Organization
 from .session import create_engine_from_url, create_session_factory
 from .workspace import ApiKey, BootstrapState, TeamProfile, WorkspaceSettings
 
@@ -25,9 +26,12 @@ __all__ = [
     "CourseAsset",
     "CourseBatch",
     "CourseSyllabus",
+    "DEFAULT_ORG_ID",
+    "DEFAULT_ORG_NAME",
     "DemoJoiner",
     "Enrollment",
     "Order",
+    "Organization",
     "PasswordToken",
     "PaymentEvent",
     "TeamProfile",

@@ -146,6 +146,35 @@ def test_sqlite_migration_adds_course_demo_columns(tmp_path) -> None:
         "demo_meet_url",
         "demo_next_session",
         "last_meet_sync_at",
+        "org_id",
     } <= course_columns
     assert "note" in joiner_columns
     assert "description" in asset_columns
+
+
+def test_default_org_is_seeded_and_used_by_created_rows(admin_client: TestClient) -> None:
+    from kflow_db import (
+        DEFAULT_ORG_ID,
+        Contact,
+        Course,
+        Organization,
+        User,
+        WorkspaceSettings,
+    )
+
+    from tests.course_fixtures import create_course
+
+    course = create_course(admin_client, publish=True)
+    with admin_client.app.state.session_factory() as db:
+        org = db.get(Organization, DEFAULT_ORG_ID)
+        assert org is not None
+        assert org.id == DEFAULT_ORG_ID
+        assert db.query(Organization).count() == 1
+
+        user = db.query(User).first()
+        assert user is not None and user.org_id == DEFAULT_ORG_ID
+        settings = db.query(WorkspaceSettings).first()
+        assert settings is not None and settings.org_id == DEFAULT_ORG_ID
+        stored_course = db.query(Course).filter(Course.title == course["title"]).one()
+        assert stored_course.org_id == DEFAULT_ORG_ID
+        assert db.query(Contact).count() == 0
