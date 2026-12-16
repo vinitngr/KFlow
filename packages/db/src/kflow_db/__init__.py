@@ -10,6 +10,7 @@ from .courses import (
     DemoJoiner,
     Enrollment,
 )
+from .orders import Order, PaymentEvent
 from .session import create_engine_from_url, create_session_factory
 from .workspace import ApiKey, BootstrapState, TeamProfile, WorkspaceSettings
 
@@ -26,7 +27,9 @@ __all__ = [
     "CourseSyllabus",
     "DemoJoiner",
     "Enrollment",
+    "Order",
     "PasswordToken",
+    "PaymentEvent",
     "TeamProfile",
     "User",
     "WorkspaceSettings",
