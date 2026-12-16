@@ -128,5 +128,5 @@ def drop_enrollment(
     enrollment, order = enrollments.row_target(db, row_id)
     if enrollment is None and order is None:
         raise ApiError(404, "NOT_FOUND", f"No enrollment or order with id {row_id}")
-    enrollments.drop_row(db, enrollment, order)
+    enrollments.drop_row(db, enrollment, order, config=config)
     return DropResponse(removedId=row_id)

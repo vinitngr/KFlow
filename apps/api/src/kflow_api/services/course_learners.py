@@ -19,6 +19,7 @@ from kflow_core import (
     check_batch_enrollable,
     evaluate_enrollment,
 )
+from kflow_api.config import Settings
 from kflow_api.plugins.errors import ApiError
 from kflow_api.schemas.course_inputs import AttendanceUpsertRequest, EnrollmentCreateRequest
 from kflow_api.services import tags
@@ -75,6 +76,7 @@ def enroll_learner(
     payload: EnrollmentCreateRequest,
     *,
     policy: dict | None = None,
+    config: Settings | None = None,
 ) -> Enrollment:
     """Enroll a contact, reusing the contact row when the phone already exists."""
     policy = policy or {}
@@ -159,6 +161,9 @@ def enroll_learner(
     tags.on_enrollment_changed(db, enrollment)
     db.commit()
     db.refresh(enrollment)
+    from kflow_api.services.tag_sync import push_contact_tags
+
+    push_contact_tags(db, config, contact.id)
     return enrollment
 
 

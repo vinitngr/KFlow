@@ -9,8 +9,9 @@ from __future__ import annotations
 from fastapi import APIRouter, Depends, File, UploadFile, status
 from sqlalchemy.orm import Session
 
+from kflow_api.config import Settings
 from kflow_api.plugins.auth import get_current_user
-from kflow_api.plugins.dependencies import get_db, require_admin
+from kflow_api.plugins.dependencies import get_db, get_settings, require_admin
 from kflow_api.plugins.errors import ApiError
 from kflow_api.schemas.course_inputs import CourseCreateRequest
 from kflow_api.schemas.course_outputs import (
@@ -104,10 +105,13 @@ def delete_course(
     course_id: str,
     actor: AuthenticatedUser = Depends(require_admin),
     db: Session = Depends(get_db),
+    config: Settings = Depends(get_settings),
 ) -> CourseDeletedResponse:
     """Remove a course and its batches, syllabus, files, joiners, enrollments.
 
     Contacts are workspace data and are not deleted with the course.
     """
     course = course_service.course_or_404(db, course_id)
-    return CourseDeletedResponse(removedId=course_service.delete_course(db, course))
+    return CourseDeletedResponse(
+        removedId=course_service.delete_course(db, course, config=config)
+    )

@@ -27,6 +27,8 @@ def client() -> Iterator[TestClient]:
         password_token_ttl_minutes=5,
         brevo_api_key="",
         kipps_tool_key="",
+        kipps_api_token="",
+        kipps_contact_sync_enabled=False,
     )
     app = create_app(settings)
     with TestClient(app) as test_client:

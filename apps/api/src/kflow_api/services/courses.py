@@ -176,7 +176,7 @@ def publish_course(db: Session, course: Course) -> Course:
     return course
 
 
-def delete_course(db: Session, course: Course) -> str:
+def delete_course(db: Session, course: Course, *, config=None) -> str:
     """Delete a course and everything that hangs off it.
 
     Batches, syllabus, assets, demo joiners, enrollments and their attendance
@@ -185,13 +185,22 @@ def delete_course(db: Session, course: Course) -> str:
     from kflow_api.services import tags
 
     course_id = course.id
-    enrollment_ids = list(
-        db.scalars(select(Enrollment.id).where(Enrollment.course_id == course_id))
+    rows = list(
+        db.execute(
+            select(Enrollment.id, Enrollment.contact_id).where(
+                Enrollment.course_id == course_id
+            )
+        ).all()
     )
-    for enrollment_id in enrollment_ids:
+    for enrollment_id, _contact_id in rows:
         tags.remove_assignment(db, source_type="enrollment", source_id=enrollment_id)
     db.delete(course)
     db.commit()
+    if config is not None:
+        from kflow_api.services.tag_sync import push_contact_tags
+
+        for _enrollment_id, contact_id in rows:
+            push_contact_tags(db, config, contact_id)
     return course_id
 
 

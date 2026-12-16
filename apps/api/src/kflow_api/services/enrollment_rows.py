@@ -123,7 +123,7 @@ def _row_out(
 def enrollment_rows(db: Session, config) -> tuple[list[EnrollmentRowOut], EnrollmentCounts]:
     """Sweep lazily, then serialize every enrollment + orphan order row."""
     ws = get_workspace_settings(db, config)
-    sweep_orders(db, ws)
+    sweep_orders(db, ws, config)
     enrollment_policy = enrollment_policy_of(ws)
     payment_policy = payment_policy_of(ws)
 

@@ -43,14 +43,14 @@ failure-tolerant: local writes succeed even when Kipps fails.
 
 | Type | Meaning | Status |
 | --- | --- | --- |
-| `manual` | Admin-added label | Reserved (not implemented yet) |
+| `manual` | Admin-added label | Service + sync supported; admin UI in K7 |
 | `enrollment` | Derived from an enrollment | **Only active auto-tag now** |
 | `refund` | Derived from a refund request | Reserve type; add when refund domain exists |
 | `wishlist` | Derived from a wishlist entry | Reserve type; add when wishlist exists |
 | `waitlist` | Derived from a waitlist entry | Reserve type; add when waitlist exists |
 | `campaign` | Campaign audience tag | Reserve type; add when campaigns exist |
 | `system` | System rule (e.g. inactive) | Reserve type; add when rules exist |
-| `kipps` | Tag imported from Kipps that KFlow did not create | Reserved for contact pull |
+| `kipps` | Tag imported from Kipps that KFlow did not create | Active — imported by pull |
 
 **Current implementation scope:** only `enrollment` auto-tagging. Do not seed
 or emit tags for refund/wishlist/waitlist/etc. until those domains are built.
@@ -118,12 +118,19 @@ One row per assignment; a contact can have many tags from many sources.
   assignment.
 - No other auto-tag rules yet.
 
-## Service API (target shape)
+## Service API
 
 All tag reads/writes go through named service functions in `apps/api` (no SQL
-in routes/components):
+in routes/components). Local core functions flush; commit-only `create_tag` /
+`delete_tag` commit locally, and the `tag_sync` wrappers add the Kipps mirror.
+
+Local service (`services/tags.py`):
 
 ```python
+list_tags(db) -> list[Tag]
+tag_or_404(db, tag_id) -> Tag
+create_tag(db, *, slug, name, type="manual") -> Tag
+delete_tag(db, tag) -> None
 ensure_tag(db, *, slug, name, type) -> Tag
 assign_tag(db, *, contact_id, tag_id, source_type, source_id) -> ContactTag
 remove_assignment(db, *, source_type, source_id) -> int
@@ -133,8 +140,23 @@ tags_for_contact_sync(db, contact_id) -> list[Tag]  # includes kipps_tag_id
 on_enrollment_changed(db, enrollment) -> None
 ```
 
-Kipps sync is triggered from the service layer **after** the local transaction
-commits, wrapped so failures are logged and never fail the local action.
+Kipps mirror (`services/tag_sync.py`, `services/contact_sync.py`):
+
+```python
+tag_sync.create_tag(db, config, *, slug, name, type="manual", client=None) -> Tag
+tag_sync.delete_tag(db, config, *, tag_id, client=None) -> bool
+tag_sync.assign_contact_tag(db, config, *, contact_id, tag_id, source_type="manual", source_id="", client=None) -> ContactTag
+tag_sync.remove_contact_tag(db, config, *, contact_id, tag_id, source_type="manual", source_id="", client=None) -> bool
+tag_sync.push_contact_tags(db, config, contact_id, *, client=None) -> bool
+contact_sync.pull_contacts(db, config, *, client=None) -> PullResult
+contact_sync.reconcile(db, config, *, client=None) -> SyncSummary
+```
+
+Enrollment/payment/course flows call `push_contact_tags` after the local
+transaction commits, wrapped so failures are logged and never fail the local
+action. `reconcile` pulls Kipps into KFlow, then pushes every local contact and
+all local tags (creating missing Kipps contacts/tags). The CLI wrapper is
+`scripts/kipps_contacts_sync.py` (`--pull-only` skips the push phase).
 
 ## Kipps sync rules
 
@@ -144,16 +166,21 @@ commits, wrapped so failures are logged and never fail the local action.
   phone; store `kipps_contact_id`, `kipps_synced_at`.
 - Only fill missing local fields; never overwrite local name/email blindly.
 - Imported unknown Kipps tags are created locally as `type="kipps"` with
-  `kipps_tag_id` set, so removal logic knows which tags are ours.
-- Pull is on-demand (script/admin trigger) for now; no background worker.
+  `kipps_tag_id` set, and assigned with `source_type="kipps"`,
+  `source_id=<kipps tag id>`.
+- Pull is on-demand (`contact_sync.pull_contacts` / `scripts/kipps_contacts_sync.py`)
+  for now; no background worker.
 
 ### Push (KFlow → Kipps)
 
-1. Ensure contact exists in Kipps: use `kipps_contact_id`, otherwise
-   `get_by_phone`, otherwise `create` with `source="kflow"`. Save id.
+1. Ensure contact exists in Kipps: get by phone first, otherwise create with
+   `source="MANUAL"`. Save returned id in `contacts.kipps_contact_id` and stamp
+   `kipps_synced_at`.
 2. Ensure every local tag has a Kipps tag:
-   - use `tags.kipps_tag_id` (UUID string) when present;
-   - otherwise match `GET /api/v1/contacts/tags/` by name == local `slug`;
+   - use `tags.kipps_tag_id` (UUID string) when present (rename the remote tag
+     to the local slug if its name drifted);
+   - otherwise match `GET /api/v1/contacts/contacts/tags/` by name == local
+     `slug`;
    - otherwise `POST /api/v1/contacts/tags/` with `name=slug`.
    - Save the returned UUID string on the local `tags` row.
 3. Fetch current Kipps contact by phone; its `tags` are **names** (strings).
@@ -164,8 +191,15 @@ commits, wrapped so failures are logged and never fail the local action.
 5. `PATCH /api/v1/contacts/contacts/{id}/` with the full final `tags` array of
    names (Kipps replaces the array; unknown names silently create tags, so only
    send names ensured/mapped in step 2).
-6. Failures: log, leave local state intact; reconcile script/trigger can retry
-   (tag DELETE is available for cleanup; live changes are in `BUGS.md`).
+6. Tag create/delete and contact tag assign/remove mirror to Kipps directly:
+   local commit first, then best-effort remote call; remote delete uses the
+   stored id or matches by slug.
+7. Failures: log, leave local state intact; `reconcile` / the sync script can
+   retry (tag DELETE is available for cleanup; live changes are in `BUGS.md`).
+
+- Mirroring is a no-op when `kipps_api_token` is empty or
+  `kipps_contact_sync_enabled=false`. Token is read from `KIPPS_API_TOKEN`,
+  `KIPPS_API_KEY`, or `KIPPS` (server env only).
 
 ## Kipps contact API facts
 

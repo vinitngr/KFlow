@@ -2,5 +2,6 @@
 -e ../../packages/db
 -e ../../packages/payments
 -e ../../packages/email
+-e ../../packages/kipps-client
 -e .[dev]
 python-multipart

@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from pydantic import BaseModel, EmailStr, Field
+from pydantic import AliasChoices, BaseModel, EmailStr, Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 # One env file for the whole repo: <repo>/.env. Resolved from this file's
@@ -54,6 +54,39 @@ class Settings(BaseSettings):
     # Inbound credential Kipps uses to call KFlow's tools API. DB keys
     # (Settings → Integrations) take precedence when one exists.
     kipps_tool_key: str = Field(default="", validation_alias="KIPPS_TOOL_KEY")
+
+    # Outbound Kipps contacts mirror. Empty token disables mirroring entirely;
+    # local tag/contact writes never fail because Kipps is unavailable.
+    kipps_api_base_url: str = Field(
+        default="https://backend.kipps.ai",
+        validation_alias=AliasChoices("KIPPS_API_BASE_URL", "KFLOW_KIPPS_API_BASE_URL"),
+    )
+    kipps_api_token: str = Field(
+        default="",
+        validation_alias=AliasChoices("KIPPS_API_TOKEN", "KIPPS_API_KEY", "KIPPS"),
+    )
+    kipps_api_timeout_ms: int = Field(
+        default=10000,
+        validation_alias=AliasChoices(
+            "KIPPS_API_TIMEOUT_MS", "KFLOW_KIPPS_API_TIMEOUT_MS"
+        ),
+    )
+    kipps_api_max_retries: int = Field(
+        default=2,
+        validation_alias=AliasChoices(
+            "KIPPS_API_MAX_RETRIES", "KFLOW_KIPPS_API_MAX_RETRIES"
+        ),
+    )
+    kipps_contact_sync_enabled: bool = Field(
+        default=True,
+        validation_alias=AliasChoices(
+            "KIPPS_CONTACT_SYNC_ENABLED", "KFLOW_KIPPS_CONTACT_SYNC_ENABLED"
+        ),
+    )
+
+    @property
+    def kipps_api_timeout_seconds(self) -> float:
+        return max(0.1, self.kipps_api_timeout_ms / 1000)
 
     # Read-only values surfaced in Settings → Integrations.
     kipps_inbox_url: str = "https://app.kipps.ai/inbox"

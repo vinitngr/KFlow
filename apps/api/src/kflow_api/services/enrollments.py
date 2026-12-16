@@ -205,6 +205,9 @@ def enroll_with_payment(
     db.refresh(order)
     if enrollment is not None:
         db.refresh(enrollment)
+    from kflow_api.services.tag_sync import push_contact_tags
+
+    push_contact_tags(db, config, contact.id)
     return order, enrollment
 
 
@@ -334,10 +337,19 @@ def mark_order_paid(db: Session, config: Settings, order: Order, actor_id: str) 
     ensure_paid_enrollment(db, order)
     db.commit()
     db.refresh(order)
+    from kflow_api.services.tag_sync import push_contact_tags
+
+    push_contact_tags(db, config, order.contact_id)
     return order
 
 
-def drop_row(db: Session, enrollment: Enrollment | None, order: Order | None) -> None:
+def drop_row(
+    db: Session,
+    enrollment: Enrollment | None,
+    order: Order | None,
+    *,
+    config: Settings | None = None,
+) -> None:
     """Human-only drop: releases the seat and closes a pending order."""
     if enrollment is not None and order is None:
         order = order_for_row(db, enrollment, None)
@@ -350,6 +362,11 @@ def drop_row(db: Session, enrollment: Enrollment | None, order: Order | None) ->
 
         cancel_unpaid_order(db, order)
     db.commit()
+    if enrollment is not None:
+        from kflow_api.services.tag_sync import push_contact_tags
+
+        db.refresh(enrollment)
+        push_contact_tags(db, config, enrollment.contact_id)
 
 
 def class_access_allowed(order: Order | None, enrollment_policy: dict) -> bool:

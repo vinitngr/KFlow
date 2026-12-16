@@ -202,7 +202,7 @@ def regenerate_link(
     return order
 
 
-def sweep_orders(db: Session, ws: WorkspaceSettings) -> int:
+def sweep_orders(db: Session, ws: WorkspaceSettings, config=None) -> int:
     """Enforce the unpaid-order timing policies (lazy, also callable as a job).
 
     - `expireUnpaidOrdersAfterDays`: a pending order older than N days is
@@ -221,6 +221,7 @@ def sweep_orders(db: Session, ws: WorkspaceSettings) -> int:
     now = utcnow()
 
     changed = 0
+    touched_contacts: set[str] = set()
     for order in db.scalars(select(Order).where(Order.status == "pending")):
         overdue = is_overdue(
             now,
@@ -231,10 +232,18 @@ def sweep_orders(db: Session, ws: WorkspaceSettings) -> int:
         )
         expired = now > order_expires_at(order.created_at, expire_after_days)
         if expired or (auto_drop and overdue):
+            enrollment = order.enrollment
+            if enrollment is not None and enrollment.status != "dropped":
+                touched_contacts.add(order.contact_id)
             cancel_unpaid_order(db, order)
             changed += 1
     if changed:
         db.commit()
+        if config is not None:
+            from kflow_api.services.tag_sync import push_contact_tags
+
+            for contact_id in touched_contacts:
+                push_contact_tags(db, config, contact_id)
     return changed
 
 
@@ -305,6 +314,10 @@ def apply_payment_webhook(
         return {"ok": True, "duplicate": True, "applied": False}
     if order is not None:
         db.refresh(order)
+    if applied and order is not None and order.enrollment_id:
+        from kflow_api.services.tag_sync import push_contact_tags
+
+        push_contact_tags(db, config, order.contact_id)
     return {
         "ok": True,
         "duplicate": False,

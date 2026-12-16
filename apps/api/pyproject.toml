@@ -16,6 +16,7 @@ dependencies = [
   "kflow-core>=0.1.0",
   "kflow-db>=0.1.0",
   "kflow-payments>=0.1.0",
+  "kflow-kipps-client>=0.1.0",
 ]
 
 [project.optional-dependencies]
@@ -29,4 +30,4 @@ where = ["src"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-pythonpath = ["src", "../../packages/core/src", "../../packages/db/src", "../../packages/payments/src"]
+pythonpath = ["src", "../../packages/core/src", "../../packages/db/src", "../../packages/payments/src", "../../packages/kipps-client"]

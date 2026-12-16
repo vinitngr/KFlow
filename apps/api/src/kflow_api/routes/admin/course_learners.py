@@ -42,7 +42,7 @@ def enroll_learner(
     """Enroll a learner. The contact is reused when the phone already exists."""
     course = course_service.course_or_404(db, course_id)
     policy = enrollment_policy_of(get_workspace_settings(db, config))
-    enrollment = learner_service.enroll_learner(db, course, payload, policy=policy)
+    enrollment = learner_service.enroll_learner(db, course, payload, policy=policy, config=config)
     return LearnerResponse(learner=learner_detail(db, enrollment))
 
 
