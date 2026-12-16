@@ -137,6 +137,7 @@ hand. Do not include secrets or internal policy constants in descriptions.
 
 | Tool | Purpose | Mutates |
 | --- | --- | --- |
+| `ping` | Connectivity + discovery probe: org the key belongs to, identity, and what Kipps sent | no |
 | `lookup_order` | Find order + course progress + refund state | no |
 | `get_refund_status` | Read a refund claim and its timeline | no |
 | `create_refund_request` | Evaluate policy and create a claim | yes |
@@ -144,6 +145,39 @@ hand. Do not include secrets or internal policy constants in descriptions.
 | `join_waitlist` | Add a learner to a waitlist and record demand | yes |
 | `escalate_conversation` | Route a conversation to the best teammate | yes |
 | `send_whatsapp_message` | Send text/template through Kipps | yes (external) |
+
+---
+
+## `ping`
+
+**Live as:** `POST /api/tools/ping` (API-key guarded, but stays permissive: an
+unverified key answers `authorized: false` so connectivity can be tested
+before keys exist).
+
+Diagnostic + discovery. Reports:
+
+- `organization` — the workspace the API key belongs to, resolved from the DB
+  via the key's `org_id` (never hardcoded).
+- `identity` — the conversation phone and where it came from (`header`,
+  development-only `query`/`body` fallback, or `none`).
+- `observed` — the caller's headers (secret-bearing ones redacted) and body,
+  so what Kipps sends can be verified before it is modelled.
+
+```json
+{
+  "ok": true,
+  "authorized": true,
+  "keyName": "Kipps agent",
+  "organization": { "id": 1, "name": "Default Organization" },
+  "identity": { "phone": "+9198…", "source": "header" },
+  "observed": { "headers": { "…": "…" }, "body": { "…": "…" } },
+  "service": "kflow-api",
+  "env": "development",
+  "echo": "ping",
+  "source": "kipps",
+  "receivedAt": "2026-12-16T…"
+}
+```
 
 ---
 

@@ -44,7 +44,7 @@ Everything below is **not** confirmed unless a row says `verified`.
 | 2 | Versioning | Path/header/date versioning | TBD |
 | 3 | Auth | Token header, scopes, expiry, rotation | TBD |
 | 4 | Workspace | How workspace is identified | TBD |
-| 5 | Sender | How phone number id is identified | TBD |
+| 5 | Sender | How phone number id is identified — ping showed **no header at all**; likely tool argument mapped in Kipps config (see `kipps-config/ping-tool.md`) | TBD |
 | 6 | Send text | Method, path, body, response | TBD |
 | 7 | Send template | Name/language/variables/components | TBD |
 | 8 | Send media | Link vs upload, kinds, limits | TBD |
@@ -56,12 +56,13 @@ Everything below is **not** confirmed unless a row says `verified`.
 | 14 | Events | Names, payloads, signature, retries | TBD |
 | 15 | Templates | Who creates/approves | TBD |
 | 16 | Delivery status | Values and source | TBD |
+| 17 | Tool calls | What Kipps sends on tool calls — headers (incl. the learner-phone header name), body fields. Discoverable via `POST /api/tools/ping` | TBD |
 
 ## Verified endpoints
 
 | Date | Area | Method + path | What we learned | Source | Doc updated |
 | --- | --- | --- | --- | --- | --- |
-| — | — | — | No verified Kipps endpoint yet | — | — |
+| 2026-12-16 | Tool calls (inbound) | `POST /api/tools/ping` | Kipps sends **no learner-phone header**; body is `{message, source}` only; remaining headers are tracing (sentry-trace, baggage, cf-*, x-forwarded-*). Learner identity must arrive as a tool argument or a Kipps-side header — see open question 5 | real Kipps tool call via ping | `kipps-config/ping-tool.md`, `tools-catalog.md` |
 
 ## Verified payload fields
 

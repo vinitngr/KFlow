@@ -28,6 +28,7 @@ from kflow_api.plugins.auth import AdminAuthMiddleware
 from kflow_api.plugins.errors import register_error_handlers
 from kflow_api.plugins.logging import RequestLoggingMiddleware, configure_logging
 from kflow_api.plugins.request_context import RequestContextMiddleware
+from kflow_api.plugins.tool_identity import ToolIdentityMiddleware
 from kflow_api.routes.account import router as account_router
 from kflow_api.routes.admin.router import router as admin_router
 from kflow_api.routes.auth import router as auth_router
@@ -317,10 +318,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     register_error_handlers(app)
 
-    # Added first => innermost. Request context wraps it, then request logging,
-    # then CORS.
+    # Added first => innermost. Request context wraps it, then tool identity,
+    # then request logging, then CORS.
     app.add_middleware(AdminAuthMiddleware)
     app.add_middleware(RequestContextMiddleware)
+    app.add_middleware(ToolIdentityMiddleware)
     app.add_middleware(RequestLoggingMiddleware)
     if settings.allowed_origins:
         app.add_middleware(

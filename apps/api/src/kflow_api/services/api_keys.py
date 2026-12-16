@@ -5,7 +5,7 @@ import secrets
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from kflow_db import ApiKey, utcnow
+from kflow_db import ApiKey, Organization, utcnow
 
 from .auth import hash_token
 
@@ -48,6 +48,13 @@ def revoke_api_key(db: Session, key: ApiKey) -> ApiKey:
         db.commit()
         db.refresh(key)
     return key
+
+
+def organization_for_key(db: Session, key: ApiKey) -> Organization | None:
+    """The workspace an API key belongs to, resolved from the key's `org_id`.
+    Deliberately not a hardcoded org name, so per-organization keys keep
+    resolving correctly if multi-tenant support arrives."""
+    return db.get(Organization, key.org_id)
 
 
 def resolve_api_key(db: Session, raw_token: str | None) -> ApiKey | None:

@@ -6,11 +6,17 @@ means adding it to `docs/kipps/tools-api.md` and `docs/tools-catalog.md`.
 
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, Header
+from fastapi import APIRouter, Depends
 from sqlalchemy.orm import Session
 
 from kflow_api.config import Settings
-from kflow_api.plugins.dependencies import get_db, get_payment_gateway, get_settings, require_tool_key
+from kflow_api.plugins.dependencies import (
+    get_db,
+    get_payment_gateway,
+    get_settings,
+    require_tool_key,
+    tool_phone_from_request,
+)
 from kflow_api.schemas.tool_payments import (
     ToolEnrollRequest,
     ToolEnrollResponse,
@@ -35,13 +41,13 @@ router = APIRouter()
 )
 def enroll_learner(
     payload: ToolEnrollRequest,
-    x_phone_number: str | None = Header(default=None),
+    phone: str | None = Depends(tool_phone_from_request),
     key=Depends(require_tool_key),
     db: Session = Depends(get_db),
     config: Settings = Depends(get_settings),
     gateway=Depends(get_payment_gateway),
 ) -> ToolEnrollResponse:
-    return tool_payments.enroll_learner(db, config, gateway, payload, x_phone_number)
+    return tool_payments.enroll_learner(db, config, gateway, payload, phone)
 
 
 @router.post(
@@ -56,13 +62,13 @@ def enroll_learner(
 )
 def create_order(
     payload: ToolOrderRequest,
-    x_phone_number: str | None = Header(default=None),
+    phone: str | None = Depends(tool_phone_from_request),
     key=Depends(require_tool_key),
     db: Session = Depends(get_db),
     config: Settings = Depends(get_settings),
     gateway=Depends(get_payment_gateway),
 ) -> ToolEnrollResponse:
-    return tool_payments.create_order(db, config, gateway, payload, x_phone_number)
+    return tool_payments.create_order(db, config, gateway, payload, phone)
 
 
 @router.post(
@@ -77,12 +83,12 @@ def create_order(
 )
 def check_payment_status(
     payload: ToolOrderRequest,
-    x_phone_number: str | None = Header(default=None),
+    phone: str | None = Depends(tool_phone_from_request),
     key=Depends(require_tool_key),
     db: Session = Depends(get_db),
     config: Settings = Depends(get_settings),
 ) -> ToolOrderStatusResponse:
-    return tool_payments.payment_status(db, config, payload, x_phone_number)
+    return tool_payments.payment_status(db, config, payload, phone)
 
 
 @router.post(
@@ -97,10 +103,10 @@ def check_payment_status(
 )
 def regenerate_payment_link(
     payload: ToolOrderRequest,
-    x_phone_number: str | None = Header(default=None),
+    phone: str | None = Depends(tool_phone_from_request),
     key=Depends(require_tool_key),
     db: Session = Depends(get_db),
     config: Settings = Depends(get_settings),
     gateway=Depends(get_payment_gateway),
 ) -> ToolEnrollResponse:
-    return tool_payments.regenerate_link(db, config, gateway, payload, x_phone_number)
+    return tool_payments.regenerate_link(db, config, gateway, payload, phone)

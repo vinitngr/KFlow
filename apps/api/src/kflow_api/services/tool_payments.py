@@ -24,11 +24,14 @@ from kflow_api.schemas.tool_payments import (
 from kflow_api.services import enrollments
 
 
-def tool_phone(settings: Settings, header_phone: str | None, body_phone: str | None) -> str:
+def tool_phone(header_phone: str | None, body_phone: str | None) -> str:
     """Resolve the conversation identity for a tool call.
 
-    Production requires the `X-Phone-Number` header; development also accepts
-    the body phone so the flow can be tested without the channel. When both are
+    Preference order: the `X-Phone-Number` header (Kipps may inject it one
+    day), then the `phone` tool argument. Verified via the discovery ping:
+    Kipps currently sends no header at all (kipps-config/ping-tool.md), so the
+    argument is the working identity — the API key already authenticates the
+    caller, the phone only says which conversation it serves. When both are
     present they must agree — a mismatch means the agent sent the wrong number.
     """
     header = (header_phone or "").strip()
@@ -42,17 +45,11 @@ def tool_phone(settings: Settings, header_phone: str | None, body_phone: str | N
     if header:
         return header
     if body:
-        if settings.is_production:
-            raise ApiError(
-                400,
-                "MISSING_PHONE_IDENTITY",
-                "Send the X-Phone-Number header for the conversation this call belongs to",
-            )
         return body
     raise ApiError(
         400,
         "MISSING_PHONE_IDENTITY",
-        "Send the X-Phone-Number header for the conversation this call belongs to",
+        "Send the X-Phone-Number header or the phone argument for the conversation this call belongs to",
     )
 
 
@@ -107,7 +104,7 @@ def enroll_learner(
     payload: ToolEnrollRequest,
     header_phone: str | None,
 ) -> ToolEnrollResponse:
-    phone = tool_phone(settings, header_phone, payload.phone)
+    phone = tool_phone(header_phone, payload.phone)
     payload.phone = phone
     order, enrollment = enrollments.enroll_with_payment(
         db,
@@ -136,7 +133,7 @@ def create_order(
     payload: ToolOrderRequest,
     header_phone: str | None,
 ) -> ToolEnrollResponse:
-    phone = tool_phone(settings, header_phone, payload.phone)
+    phone = tool_phone(header_phone, payload.phone)
     course = db.get(Course, payload.courseId or "")
     if course is None:
         raise ApiError(404, "NOT_FOUND", f"No course with id {payload.courseId}")
@@ -178,7 +175,7 @@ def payment_status(
     payload: ToolOrderRequest,
     header_phone: str | None,
 ) -> ToolOrderStatusResponse:
-    phone = tool_phone(settings, header_phone, payload.phone)
+    phone = tool_phone(header_phone, payload.phone)
     order = phone_locked_order(db, phone, payload)
     if order is None:
         return ToolOrderStatusResponse(
@@ -214,7 +211,7 @@ def regenerate_link(
     payload: ToolOrderRequest,
     header_phone: str | None,
 ) -> ToolEnrollResponse:
-    phone = tool_phone(settings, header_phone, payload.phone)
+    phone = tool_phone(header_phone, payload.phone)
     order = phone_locked_order(db, phone, payload)
     if order is None:
         raise ApiError(404, "NOT_FOUND", "No payment order for this phone")

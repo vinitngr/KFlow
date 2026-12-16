@@ -43,6 +43,30 @@ wrong.
    their API contract.
 8. **Run the first-hour test** (below).
 
+## Verify the connection with the ping tool
+
+The first tool to wire on the Kipps side — it confirms reachability, auth, and
+shows exactly what Kipps sends on a tool call.
+
+| Setting | Value |
+| --- | --- |
+| Method | `POST` |
+| URL | `{public API URL}/api/tools/ping` — e.g. `https://kflowb.orcn.dev/api/tools/ping` |
+| Header | `Authorization: Bearer <KFlow API key>` (or `X-API-Key: <key>`) — create the key in Dashboard → Settings → Integrations |
+| Header | `Content-Type: application/json` |
+| Body | optional; `{"message": "ping", "source": "kipps"}`. Extra JSON fields are echoed back. |
+
+The response includes the **organization the key belongs to** (DB lookup, not
+hardcoded), the **conversation identity** (phone + where it came from), and the
+**redacted headers + body** Kipps sent.
+
+When Kipps is configured to pass the learner's WhatsApp number (e.g. an
+`X-Phone-Number` header), the ping shows its exact header name and value —
+that is how the identity contract gets verified in
+[`kipps/discovery-log.md`](./kipps/discovery-log.md). In development the same
+endpoints accept a `?phone=` query parameter or a `phone` body field so tools
+can be exercised outside Kipps.
+
 ## First-hour test (planned)
 
 A script in `scripts/` will exercise the integration end to end. It does not

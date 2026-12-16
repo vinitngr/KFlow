@@ -17,7 +17,10 @@ tool is ready to implement.
   phone number of the conversation in progress. The agent can never enumerate
   people, browse other learners, or query by email/name.
 - **The WhatsApp phone number is the identity.** No OTP in v1; the channel
-  already binds the number. Write tools still validate server-side.
+  already binds the number. It arrives as the `X-Phone-Number` header when
+  Kipps injects one, otherwise as the `phone` tool argument (verified via the
+  discovery ping: Kipps currently sends no header —
+  `kipps-config/ping-tool.md`). Write tools still validate server-side.
 - **Money is never confirmed by chat.** Payment tools report gateway-webhook
   truth or nothing ("not visible yet").
 - **Human-only actions stay human:** approving a refund, approving a demo
@@ -32,6 +35,12 @@ tool is ready to implement.
 ---
 
 ## ✅ Implemented
+
+### `ping` — connectivity + discovery probe
+- **Input:** optional `{ message, source }`. Any other JSON fields are echoed back untouched.
+- **Returns:** whether the API key verified, the organization the key belongs to (resolved from the DB via the key's `org_id` — never a hardcoded org), the conversation identity (phone + where it came from: header / dev query param / dev body field), and the redacted headers + body the caller actually sent.
+- **Live as:** `POST /api/tools/ping`.
+- **Discovery note:** use this to learn what Kipps actually includes on tool calls (custom headers, the learner-phone header name and value). Every finding gets verified in [`kipps/discovery-log.md`](./kipps/discovery-log.md) before it is modelled anywhere.
 
 ### `list_courses` — course discovery
 - **Input:** optional `category`, `mode`, `search` (topic/title keywords).

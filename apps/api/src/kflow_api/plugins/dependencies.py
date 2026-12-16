@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session
 from kflow_api.config import Settings
 from kflow_api.plugins.auth import get_current_user
 from kflow_api.plugins.errors import ApiError
+from kflow_api.plugins.tool_identity import tool_identity_of
 from kflow_api.services.api_keys import resolve_api_key
 from kflow_api.services.auth import AuthenticatedUser
 from kflow_api.services.settings import get_workspace_settings
@@ -53,6 +54,13 @@ def require_tool_key(
     if key is None:
         raise ApiError(401, "UNAUTHORIZED", "A valid KFlow API key is required")
     return key
+
+
+def tool_phone_from_request(request: Request) -> str | None:
+    """The conversation identity for this tool call, resolved once per request
+    by `ToolIdentityMiddleware` into `request.state` (header, or a development
+    `?phone=` query override)."""
+    return tool_identity_of(request).phone
 
 
 def get_payment_gateway(request: Request, db: Session = Depends(get_db)):
