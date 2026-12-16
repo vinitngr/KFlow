@@ -21,6 +21,7 @@ from kflow_core import (
 )
 from kflow_api.plugins.errors import ApiError
 from kflow_api.schemas.course_inputs import AttendanceUpsertRequest, EnrollmentCreateRequest
+from kflow_api.services import tags
 from kflow_api.services.courses import batch_or_404
 
 
@@ -154,6 +155,8 @@ def enroll_learner(
         ),
     )
     db.add(enrollment)
+    db.flush()
+    tags.on_enrollment_changed(db, enrollment)
     db.commit()
     db.refresh(enrollment)
     return enrollment

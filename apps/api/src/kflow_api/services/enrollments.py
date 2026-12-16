@@ -26,6 +26,7 @@ from kflow_db import Contact, Course, CourseBatch, Enrollment, Order, utcnow
 from kflow_api.config import Settings
 from kflow_api.plugins.errors import ApiError
 from kflow_api.schemas.payments import EnrollmentOrderRequest
+from kflow_api.services import tags
 from kflow_api.services.payments import (
     ACTIVE_ORDER_STATUSES,
     call_gateway,
@@ -183,6 +184,7 @@ def enroll_with_payment(
         )
         db.add(enrollment)
         db.flush()
+        tags.on_enrollment_changed(db, enrollment)
 
     order = Order(
         id=new_order_id(db),
@@ -289,6 +291,7 @@ def ensure_paid_enrollment(db: Session, order: Order) -> Enrollment:
         if enrollment is not None:
             if enrollment.status == "dropped":
                 enrollment.status = "active"
+            tags.on_enrollment_changed(db, enrollment)
             return enrollment
     batch = order.batch
     if batch is not None and batch.status != "enrolling":
@@ -302,6 +305,7 @@ def ensure_paid_enrollment(db: Session, order: Order) -> Enrollment:
     )
     db.add(enrollment)
     db.flush()
+    tags.on_enrollment_changed(db, enrollment)
     order.enrollment_id = enrollment.id
     return enrollment
 
@@ -339,6 +343,8 @@ def drop_row(db: Session, enrollment: Enrollment | None, order: Order | None) ->
         order = order_for_row(db, enrollment, None)
     if enrollment is not None and enrollment.status in ACTIVE_ENROLLMENT_STATUSES:
         enrollment.status = "dropped"
+    if enrollment is not None:
+        tags.on_enrollment_changed(db, enrollment)
     if order is not None and order.status in ("pending", "failed"):
         from kflow_api.services.payments import cancel_unpaid_order
 

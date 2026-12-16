@@ -249,6 +249,9 @@ def cancel_unpaid_order(db: Session, order: Order) -> None:
     enrollment = order.enrollment
     if enrollment is not None and enrollment.status != "dropped":
         enrollment.status = "dropped"
+        from kflow_api.services import tags
+
+        tags.on_enrollment_changed(db, enrollment)
 
 
 def apply_payment_webhook(

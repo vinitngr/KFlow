@@ -32,6 +32,7 @@ from .orders import (
     can_transition,
     is_terminal,
 )
+from .tags import enrollment_tag_name, enrollment_tag_slug, tag_slug
 
 __all__ = [
     "ACTIVE_ENROLLMENT_STATUSES",
@@ -46,6 +47,8 @@ __all__ = [
     "check_batch_enrollable",
     "check_course_enrollable",
     "evaluate_enrollment",
+    "enrollment_tag_name",
+    "enrollment_tag_slug",
     "grace_ends_at",
     "is_overdue",
     "is_terminal",
@@ -54,5 +57,6 @@ __all__ = [
     "order_expires_at",
     "payment_amount_accepted",
     "seats_left",
+    "tag_slug",
     "to_subunits",
 ]

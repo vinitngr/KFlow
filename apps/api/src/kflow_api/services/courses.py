@@ -11,7 +11,7 @@ import re
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from kflow_db import Course, CourseAsset, CourseBatch, CourseSyllabus
+from kflow_db import Course, CourseAsset, CourseBatch, CourseSyllabus, Enrollment
 
 from kflow_api.plugins.errors import ApiError
 from kflow_api.schemas.course_inputs import (
@@ -182,7 +182,14 @@ def delete_course(db: Session, course: Course) -> str:
     Batches, syllabus, assets, demo joiners, enrollments and their attendance
     cascade with the row. Contacts survive: a person is workspace data, not
     course data, and may be enrolled elsewhere."""
+    from kflow_api.services import tags
+
     course_id = course.id
+    enrollment_ids = list(
+        db.scalars(select(Enrollment.id).where(Enrollment.course_id == course_id))
+    )
+    for enrollment_id in enrollment_ids:
+        tags.remove_assignment(db, source_type="enrollment", source_id=enrollment_id)
     db.delete(course)
     db.commit()
     return course_id
