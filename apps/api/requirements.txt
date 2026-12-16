@@ -1,3 +1,4 @@
+-e ../../packages/core
 -e ../../packages/db
 -e ../../packages/email
 -e .[dev]
