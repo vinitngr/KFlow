@@ -118,6 +118,7 @@ export interface ApiCourse {
   mode: string;
   price: number;
   status: string;
+  bannerUrl?: string | null;
   enrolled: number;
   prog: number;
   comp: number;
@@ -259,6 +260,7 @@ export function toCourse(course: ApiCourse): Course {
     stalled: course.stalled,
     demand: course.demand,
     files: course.files.map(toFile),
+    bannerUrl: course.bannerUrl ?? null,
     description: text(course.description),
     level: text(course.level),
     language: text(course.language),

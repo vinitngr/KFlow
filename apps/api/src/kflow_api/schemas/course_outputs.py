@@ -38,6 +38,7 @@ class CourseBatchOut(BaseModel):
     name: str
     schedule: CourseScheduleOut
     capacity: int
+    enrolled: int = 0
     mentor: str | None = None
     status: str
 
@@ -137,6 +138,7 @@ class CourseOut(BaseModel):
     stalled: int = 0
     demand: str | None = None
     files: list[CourseAssetOut] = Field(default_factory=list)
+    bannerUrl: str | None = None
     description: str | None = None
     level: str | None = None
     language: str | None = None

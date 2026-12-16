@@ -31,6 +31,7 @@ type DataRef = { current: MockData };
 
 export interface CourseActions extends PeopleActions, ContentActions {
   createCourse: (payload: CourseCreatePayload, publish: boolean) => Promise<Course | null>;
+  uploadBanner: (courseId: string, file: File) => Promise<void>;
   deleteCourse: (courseId: string) => Promise<void>;
   publishCourse: (id: string) => Promise<void>;
   addCourseBatch: (courseId: string, input: CourseBatchInput) => Promise<boolean>;
@@ -114,6 +115,15 @@ export function useCourseSlice({ dataRef, commit, toast }: SliceDeps): CourseAct
       applyCourse(await api.getCourse(courseId));
     } catch (error) {
       toast("Could not load the course", messageOf(error, "Try again in a moment."));
+    }
+  }
+
+  async function uploadBanner(courseId: string, file: File): Promise<void> {
+    try {
+      await api.uploadCourseBanner(courseId, file);
+      await refreshCourse(courseId);
+    } catch (error) {
+      toast("Banner upload failed", messageOf(error, "Try a smaller PNG, JPEG or WebP image."));
     }
   }
 
@@ -309,6 +319,7 @@ export function useCourseSlice({ dataRef, commit, toast }: SliceDeps): CourseAct
 
   return {
     createCourse,
+    uploadBanner,
     deleteCourse,
     publishCourse,
     addCourseBatch,

@@ -77,6 +77,15 @@ export function NewCourseView({ demandId }: { demandId: string | null }) {
               />
             </label>
             <label className="block">
+              <AdminLabel>Banner image (optional, PNG/JPEG/WebP up to 2 MB)</AdminLabel>
+              <input
+                type="file"
+                accept="image/png,image/jpeg,image/webp"
+                onChange={(e) => form.setBannerFile(e.target.files?.[0] ?? null)}
+                className="block w-full text-[12.5px] text-mute file:mr-3 file:rounded-md file:border-0 file:bg-col file:px-3 file:py-1.5 file:text-[12.5px] file:font-medium hover:file:bg-brand-bg"
+              />
+            </label>
+            <label className="block">
               <AdminLabel>Category</AdminLabel>
               <select
                 value={form.category}

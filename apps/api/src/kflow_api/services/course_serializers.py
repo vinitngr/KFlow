@@ -61,12 +61,13 @@ def schedule_out(batch: CourseBatch) -> CourseScheduleOut:
     )
 
 
-def batch_out(batch: CourseBatch) -> CourseBatchOut:
+def batch_out(batch: CourseBatch, enrolled: int = 0) -> CourseBatchOut:
     return CourseBatchOut(
         id=batch.id,
         name=batch.name,
         schedule=schedule_out(batch),
         capacity=batch.capacity,
+        enrolled=enrolled,
         mentor=batch.mentor,
         status=batch.status,
     )
@@ -220,6 +221,7 @@ def course_out(db: Session, course: Course, *, include_learners: bool = True) ->
     joiners = sorted(course.demo_joiners, key=lambda joiner: joiner.requested_at, reverse=True)
     batches = sorted(course.batches, key=lambda batch: (batch.created_at, batch.id))
     files = sorted(course.assets, key=lambda asset: (asset.created_at, asset.id))
+    batch_counts = batch_enrollment_counts(db, course.id)
 
     return CourseOut(
         id=course.id,
@@ -240,6 +242,7 @@ def course_out(db: Session, course: Course, *, include_learners: bool = True) ->
         stalled=stalled,
         demand=course.demand_id,
         files=[asset_out(asset) for asset in files],
+        bannerUrl=course.banner_url,
         description=course.description,
         level=course.level,
         language=course.language,
@@ -247,7 +250,9 @@ def course_out(db: Session, course: Course, *, include_learners: bool = True) ->
         instructor=course.instructor,
         durationWeeks=course.duration_weeks,
         seats=course.seats,
-        batches=[batch_out(batch) for batch in batches],
+        batches=[
+            batch_out(batch, batch_counts.get(batch.id, 0)) for batch in batches
+        ],
         syllabus=[module_out(module) for module in modules],
         learners=learners,
         demo=demo_out(course, joiners),

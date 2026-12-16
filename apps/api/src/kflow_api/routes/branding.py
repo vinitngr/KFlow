@@ -7,6 +7,7 @@ from sqlalchemy.orm import Session
 
 from kflow_api.plugins.dependencies import get_db
 from kflow_api.plugins.errors import ApiError
+from kflow_api.services import courses as course_service
 from kflow_api.services.branding import has_logo
 from kflow_api.services.settings import get_workspace_settings
 
@@ -36,4 +37,21 @@ def get_logo(request: Request, db: Session = Depends(get_db)) -> Response:
         content=body,
         media_type=ws.logo_mime or "application/octet-stream",
         headers={**LOGO_HEADERS, "ETag": etag},
+    )
+
+
+@router.get("/courses/{course_id}/banner", include_in_schema=True)
+def get_course_banner(course_id: str, request: Request, db: Session = Depends(get_db)) -> Response:
+    """Public: the course banner image, stored like the workspace logo. The
+    upload only ever accepts png/jpeg/webp, so CSP can stay strict."""
+    course = course_service.course_or_404(db, course_id)
+    if not course.banner_data:
+        raise ApiError(404, "NOT_FOUND", "No banner uploaded yet")
+    etag = f'"{hashlib.sha256(course.banner_data).hexdigest()[:32]}"'
+    if request.headers.get("if-none-match") == etag:
+        return Response(status_code=304, headers=LOGO_HEADERS)
+    return Response(
+        content=course.banner_data,
+        media_type=course.banner_mime or "application/octet-stream",
+        headers=LOGO_HEADERS,
     )

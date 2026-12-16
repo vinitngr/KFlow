@@ -6,11 +6,12 @@ signed-in member can read. Logic lives in `services/courses.py`.
 
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, status
+from fastapi import APIRouter, Depends, File, UploadFile, status
 from sqlalchemy.orm import Session
 
 from kflow_api.plugins.auth import get_current_user
 from kflow_api.plugins.dependencies import get_db, require_admin
+from kflow_api.plugins.errors import ApiError
 from kflow_api.schemas.course_inputs import CourseCreateRequest
 from kflow_api.schemas.course_outputs import (
     CourseDeletedResponse,
@@ -22,6 +23,8 @@ from kflow_api.services.auth import AuthenticatedUser
 from kflow_api.services.course_serializers import course_detail_out, course_out
 
 router = APIRouter(tags=["courses"])
+
+MAX_BANNER_BYTES = 2 * 1024 * 1024
 
 
 @router.get("/courses", response_model=CourseListResponse)
@@ -66,6 +69,33 @@ def publish_course(
 ) -> CourseDetailResponse:
     """Draft → Live. Publishing an already-live course is a no-op."""
     course = course_service.publish_course(db, course_service.course_or_404(db, course_id))
+    return course_detail_out(db, course)
+
+
+@router.post("/courses/{course_id}/banner", response_model=CourseDetailResponse)
+def upload_course_banner(
+    course_id: str,
+    banner: UploadFile = File(...),
+    actor: AuthenticatedUser = Depends(require_admin),
+    db: Session = Depends(get_db),
+) -> CourseDetailResponse:
+    """Store the course banner image (max 2 MB, png/jpeg/webp). The bytes live
+    in the DB like the workspace logo; `banner_url` points at the public
+    serving route so the dashboard and tools only ever see a URL."""
+    allowed = {"image/png", "image/jpeg", "image/webp"}
+    content_type = (banner.content_type or "").split(";")[0].strip().lower()
+    if content_type not in allowed:
+        raise ApiError(415, "UNSUPPORTED_MEDIA_TYPE", "Banner must be a PNG, JPEG or WebP image")
+    data = banner.file.read(MAX_BANNER_BYTES + 1)
+    if len(data) > MAX_BANNER_BYTES:
+        raise ApiError(413, "PAYLOAD_TOO_LARGE", "Banner must be 2 MB or smaller")
+    if not data:
+        raise ApiError(400, "VALIDATION_ERROR", "The uploaded file is empty")
+    course = course_service.course_or_404(db, course_id)
+    course.banner_data = data
+    course.banner_mime = content_type
+    course.banner_url = f"/api/courses/{course_id}/banner"
+    db.commit()
     return course_detail_out(db, course)
 
 

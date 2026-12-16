@@ -69,6 +69,20 @@ export async function getCourse(courseId: string): Promise<Course> {
   return toCourse(body.course);
 }
 
+/** Multipart upload — no JSON content-type header, the browser sets it. */
+export async function uploadCourseBanner(courseId: string, file: File): Promise<void> {
+  const body = new FormData();
+  body.append("banner", file);
+  const response = await fetch(`${BASE}/courses/${courseId}/banner`, {
+    method: "POST",
+    body,
+    cache: "no-store",
+  });
+  if (!response.ok) {
+    throw new Error(await apiErrorMessage(response, "The banner upload failed."));
+  }
+}
+
 export async function createCourse(payload: CourseCreatePayload, publish: boolean): Promise<Course> {
   const body = await request<{ course: ApiCourse }>("/courses", {
     method: "POST",

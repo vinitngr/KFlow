@@ -4,10 +4,11 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/hooks/use-auth";
 import { useKFlow } from "@/hooks/use-kflow";
-import { Button, Chip, Kpi, Lozenge, Pill, Track } from "@/components/ui/primitives";
+import { CourseHero } from "@/components/course/course-hero";
+import { Button, Chip, Kpi } from "@/components/ui/primitives";
 import { formatCourseMode } from "@/lib/course-schedule";
 import { canManageTeam } from "@/lib/roles";
-import { inr, sum } from "@/lib/utils";
+import { sum } from "@/lib/utils";
 
 export function CoursesView() {
   const router = useRouter();
@@ -54,84 +55,22 @@ export function CoursesView() {
           ) : null}
         </div>
 
-        <table className="mt-4 w-full border-collapse overflow-hidden rounded-lg border border-line">
-          <thead>
-            <tr>
-              {["Course", "Format", "Batches", "Price", "Learners", "Avg progress", "Completion", "Rating", "Biggest drop", "Status", ""].map((h) => (
-                <th key={h || "actions"} className="bg-col px-3.5 py-2.5 text-left text-[11px] font-semibold tracking-[0.06em] text-mute uppercase">{h}</th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {list.map((c) => {
-              const demand = c.demand ? data.demand.find((d) => d.id === c.demand) : undefined;
-              const open = () => router.push(`/courses/${c.id}`);
-              return (
-                <tr
-                  key={c.id}
-                  tabIndex={0}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter") open();
-                  }}
-                  onClick={open}
-                  className="cursor-pointer border-t border-line hover:bg-col/60 focus:bg-col/60 focus:outline-none"
-                >
-                  <td className="px-3.5 py-2.5 align-top">
-                    <b className="text-[13px] font-semibold">{c.title}</b>
-                    <div className="mt-1 flex flex-wrap gap-1.5">
-                      <Lozenge tone={c.cat === "Tech" ? "brand" : "accent"}>{c.cat}</Lozenge>
-                      <span className="font-mono text-[11px] text-mute">{c.id}</span>
-                    </div>
-                  </td>
-                  <td className="px-3.5 py-2.5 align-top text-[13px]">{formatCourseMode(c.mode)}</td>
-                  <td className="px-3.5 py-2.5 align-top text-[13px] tabular-nums">
-                    {c.batches.length}
-                    <small className="block text-[11px] text-mute">{c.batches.filter((b) => b.status === "enrolling").length} enrolling</small>
-                  </td>
-                  <td className="px-3.5 py-2.5 align-top text-[13px] font-medium tabular-nums">{inr(c.price)}</td>
-                  <td className="px-3.5 py-2.5 align-top text-[13px]">
-                    {c.enrolled ? c.enrolled.toLocaleString("en-IN") : <span className="text-mute">{demand ? `${demand.wait} waiting` : "—"}</span>}
-                  </td>
-                  <td className="px-3.5 py-2.5 align-top">
-                    <div className="flex items-center gap-2.5 text-xs">
-                      <Track value={c.prog} tone={c.prog >= 60 ? "success" : "brand"} className="w-[92px]" />
-                      <em className="w-8 text-right font-mono text-[11px] font-medium not-italic text-mute">{c.prog}%</em>
-                    </div>
-                  </td>
-                  <td className="px-3.5 py-2.5 align-top text-[13px] tabular-nums">{c.enrolled ? `${c.comp}%` : "—"}</td>
-                  <td className="px-3.5 py-2.5 align-top text-[13px] tabular-nums">{c.enrolled ? `★ ${c.rating.toFixed(1)}` : "—"}</td>
-                  <td className="px-3.5 py-2.5 align-top text-[12.5px]">
-                    {c.enrolled ? (
-                      <span className={c.rating < 4.3 ? "text-danger" : "text-warn"}>M{c.drop.m} · {c.drop.name}</span>
-                    ) : (
-                      <span className="text-mute">No data yet</span>
-                    )}
-                  </td>
-                  <td className="px-3.5 py-2.5 align-top">
-                    <Pill tone={c.status === "Live" ? "success" : "warn"}>{c.status}</Pill>
-                  </td>
-                  <td className="px-3.5 py-2.5 align-top text-right">
-                    {canManageCourses ? (
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          courseActions.deleteCourse(c.id);
-                        }}
-                      >
-                        Delete
-                      </Button>
-                    ) : null}
-                  </td>
-                </tr>
-              );
-            })}
-            {list.length === 0 ? (
-              <tr><td colSpan={11} className="py-[22px] text-center text-[12.5px] text-mute">No courses</td></tr>
-            ) : null}
-          </tbody>
-        </table>
+        <div className="mt-4 grid gap-3">
+          {list.map((c) => (
+            <CourseHero
+              key={c.id}
+              course={c}
+              canManage={canManageCourses}
+              onOpen={() => router.push(`/courses/${c.id}`)}
+              onDelete={canManageCourses ? () => void courseActions.deleteCourse(c.id) : undefined}
+            />
+          ))}
+          {list.length === 0 ? (
+            <div className="rounded-lg border border-line bg-card py-[22px] text-center text-[12.5px] text-mute">
+              No courses
+            </div>
+          ) : null}
+        </div>
       </div>
     </>
   );

@@ -144,6 +144,7 @@ export interface CourseBatch {
   /** Each batch owns its own calendar, timing, meet link and leave dates. */
   schedule: CourseSchedule;
   capacity: number;
+  enrolled?: number;
   mentor: string;
   status: "enrolling" | "active" | "paused" | "completed";
 }
@@ -216,6 +217,7 @@ export interface Course {
   stalled: number;
   demand?: string | null;
   files?: CourseFile[];
+  bannerUrl?: string | null;
   description: string;
   level: string;
   language: string;

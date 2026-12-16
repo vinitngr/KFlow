@@ -3,3 +3,4 @@
 -e ../../packages/payments
 -e ../../packages/email
 -e .[dev]
+python-multipart

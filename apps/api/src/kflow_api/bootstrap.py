@@ -242,6 +242,9 @@ def _migrate_sqlite(engine) -> None:
             conn,
             "courses",
             {
+                "banner_url": "VARCHAR(500)",
+                "banner_data": "BLOB",
+                "banner_mime": "VARCHAR(80)",
                 "demo_enabled": "BOOLEAN NOT NULL DEFAULT 0",
                 "demo_max_per_learner": "INTEGER NOT NULL DEFAULT 1",
                 "demo_capacity": "INTEGER NOT NULL DEFAULT 0",

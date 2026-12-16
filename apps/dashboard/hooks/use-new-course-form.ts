@@ -37,6 +37,7 @@ export function useNewCourseForm(demandId: string | null) {
   const today = todayISO();
 
   const [title, setTitle] = useState(demand?.topic ?? "");
+  const [bannerFile, setBannerFile] = useState<File | null>(null);
   const [category, setCategory] = useState<"Tech" | "Non-tech">(
     demand?.cat === "Non-tech" ? "Non-tech" : "Tech",
   );
@@ -150,7 +151,18 @@ export function useNewCourseForm(demandId: string | null) {
       const created = await courseActions.createCourse(payload, publish);
       // The form stays on screen when the API rejects the payload; the toast
       // carries the server's message.
-      if (created) router.push(`/courses/${created.id}`);
+      if (created) {
+        // A failed banner upload must not lose the course — the toast from
+        // the slice explains it and the banner can be re-uploaded later.
+        if (bannerFile) {
+          try {
+            await courseActions.uploadBanner(created.id, bannerFile);
+          } catch {
+            // uploadBanner already surfaced the error.
+          }
+        }
+        router.push(`/courses/${created.id}`);
+      }
     } finally {
       setSubmitting(false);
     }
@@ -160,6 +172,7 @@ export function useNewCourseForm(demandId: string | null) {
     demand,
     submitting,
     title, setTitle,
+    bannerFile, setBannerFile,
     category, setCategory,
     mode, setMode,
     level, setLevel,

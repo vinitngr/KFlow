@@ -10,6 +10,7 @@ from sqlalchemy import (
     ForeignKey,
     Integer,
     JSON,
+    LargeBinary,
     String,
     Text,
     UniqueConstraint,
@@ -75,6 +76,9 @@ class Course(Base):
     language: Mapped[str | None] = mapped_column(String(80), nullable=True)
     instructor: Mapped[str | None] = mapped_column(String(120), nullable=True)
     description: Mapped[str | None] = mapped_column(Text, nullable=True)
+    banner_url: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    banner_data: Mapped[bytes | None] = mapped_column(LargeBinary, nullable=True)
+    banner_mime: Mapped[str | None] = mapped_column(String(80), nullable=True)
     tags: Mapped[list] = mapped_column(JSON, nullable=False, default=list)
     price: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     seats: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
