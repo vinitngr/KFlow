@@ -42,6 +42,8 @@ def check_batch_enrollable(
     batch_status: str,
     capacity: int,
     enrolled_count: int,
+    *,
+    enforce_capacity: bool = True,
 ) -> RuleResult:
     if batch_status not in ENROLLABLE_BATCH_STATUSES:
         return RuleResult(
@@ -49,6 +51,8 @@ def check_batch_enrollable(
             code="BATCH_CLOSED",
             message=f"This batch is not open for enrollment (status: {batch_status})",
         )
+    if not enforce_capacity:
+        return RuleResult(allowed=True)
     remaining = seats_left(capacity, enrolled_count)
     if remaining is not None and remaining <= 0:
         return RuleResult(
@@ -67,6 +71,8 @@ def evaluate_enrollment(
     batch_capacity: int = 0,
     enrolled_count: int = 0,
     require_batch: bool = False,
+    require_live_course: bool = True,
+    enforce_capacity: bool = True,
 ) -> RuleResult:
     """Full eligibility check for creating an enrollment."""
     if already_enrolled:
@@ -75,9 +81,10 @@ def evaluate_enrollment(
             code="ALREADY_ENROLLED",
             message="This learner is already enrolled in this course",
         )
-    course_result = check_course_enrollable(course_status)
-    if not course_result.allowed:
-        return course_result
+    if require_live_course:
+        course_result = check_course_enrollable(course_status)
+        if not course_result.allowed:
+            return course_result
     if batch_status is None:
         if require_batch:
             return RuleResult(
@@ -86,4 +93,9 @@ def evaluate_enrollment(
                 message="A batch is required to enroll in this course",
             )
         return RuleResult(allowed=True)
-    return check_batch_enrollable(batch_status, batch_capacity, enrolled_count)
+    return check_batch_enrollable(
+        batch_status,
+        batch_capacity,
+        enrolled_count,
+        enforce_capacity=enforce_capacity,
+    )

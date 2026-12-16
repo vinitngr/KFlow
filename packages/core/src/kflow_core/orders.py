@@ -12,7 +12,8 @@ ORDER_STATUSES = frozenset({"pending", "paid", "failed", "cancelled"})
 
 ALLOWED_TRANSITIONS: dict[str, frozenset[str]] = {
     "pending": frozenset({"paid", "failed", "cancelled"}),
-    "failed": frozenset({"pending", "cancelled"}),
+    # A failed attempt can still succeed later (retry on the same order).
+    "failed": frozenset({"pending", "paid", "cancelled"}),
     "paid": frozenset(),
     "cancelled": frozenset(),
 }

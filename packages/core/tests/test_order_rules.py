@@ -28,6 +28,9 @@ def test_invalid_transitions_are_refused() -> None:
     cancelled_to_paid = apply_transition("cancelled", "paid")
     assert not cancelled_to_paid.allowed
 
+    failed_to_paid = apply_transition("failed", "paid")
+    assert failed_to_paid.allowed and failed_to_paid.changed
+
     unknown = apply_transition("pending", "refunded")
     assert not unknown.allowed and unknown.code == "UNKNOWN_ORDER_STATUS"
 
