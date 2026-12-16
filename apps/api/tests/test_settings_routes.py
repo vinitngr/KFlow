@@ -243,7 +243,163 @@ def test_patch_refund_policy(admin_client: TestClient) -> None:
         "highValue": 25000,
         "windowDays": 14,
         "progressLimit": 40,
+        "processingDays": 5,
+        "allowPartialRefunds": False,
+        "requireProof": True,
     }
+
+
+def test_patch_new_policy_sections(admin_client: TestClient) -> None:
+    response = admin_client.patch(
+        "/api/admin/settings",
+        json={
+            "enrollmentPolicy": {
+                "enforceBatchCapacity": False,
+                "requireLiveCourse": False,
+                "requireBatch": False,
+                "requireEmail": True,
+                "allowUnpaidSeatHold": False,
+                "oneActiveEnrollmentPerCourse": False,
+                "allowReenrollAfterDrop": False,
+                "autoAssignDefaultBatch": True,
+            },
+            "paymentPolicy": {
+                "currency": "INR",
+                "paymentLinkExpiryMinutes": 60,
+                "paymentGraceDays": 2,
+                "allowLinkRegeneration": False,
+                "maxLinkRegenerations": 2,
+                "autoDropUnpaidAfterGrace": True,
+                "allowManualMarkPaid": False,
+                "allowPartialPayments": True,
+                "expireUnpaidOrdersAfterDays": 15,
+            },
+            "demoPolicy": {
+                "enabledByDefault": False,
+                "defaultMaxPerLearner": 2,
+                "defaultCapacity": 10,
+                "defaultDurationMinutes": 30,
+                "autoApprove": True,
+                "sendJoinLink": False,
+                "waitlistWhenFull": False,
+            },
+            "notifications": {
+                "enrollmentConfirmed": False,
+                "paymentLinkCreated": False,
+                "paymentReceived": False,
+                "paymentReminder": False,
+                "paymentOverdue": False,
+                "demoApproved": False,
+                "demoWaitlisted": False,
+                "demoRejected": False,
+                "classStartingSoon": False,
+                "classStartingMinutes": 30,
+                "refundStatusUpdated": False,
+                "coursePublished": False,
+                "waitlistJoined": False,
+                "quietHoursEnabled": True,
+                "quietHoursStart": "22:00",
+                "quietHoursEnd": "08:00",
+            },
+        },
+    )
+    assert response.status_code == 200, response.text
+    settings = response.json()["settings"]
+    assert settings["enrollmentPolicy"]["requireEmail"] is True
+    assert settings["enrollmentPolicy"]["autoAssignDefaultBatch"] is True
+    assert settings["paymentPolicy"]["paymentLinkExpiryMinutes"] == 60
+    assert settings["paymentPolicy"]["allowPartialPayments"] is True
+    assert settings["demoPolicy"]["autoApprove"] is True
+    assert settings["demoPolicy"]["defaultDurationMinutes"] == 30
+    assert settings["notifications"]["quietHoursEnabled"] is True
+    assert settings["notifications"]["quietHoursStart"] == "22:00"
+    assert settings["notifications"]["classStartingMinutes"] == 30
+
+    # Persisted across a fresh read.
+    reread = admin_client.get("/api/admin/settings").json()["settings"]
+    assert reread["paymentPolicy"]["maxLinkRegenerations"] == 2
+    assert reread["notifications"]["enrollmentConfirmed"] is False
+
+
+def test_patch_escalation_extended_options(admin_client: TestClient) -> None:
+    response = admin_client.patch(
+        "/api/admin/settings",
+        json={
+            "escalation": {
+                "reroute": True,
+                "welcome": True,
+                "leaveNotice": False,
+                "waitingNotice": False,
+                "maxReroutes": 5,
+                "autoReassignWhenOffline": False,
+                "notifyAssigneeEmail": False,
+                "notifyAssigneeWhatsapp": True,
+                "rules": [],
+            }
+        },
+    )
+    assert response.status_code == 200, response.text
+    escalation = response.json()["settings"]["escalation"]
+    assert escalation["leaveNotice"] is False
+    assert escalation["waitingNotice"] is False
+    assert escalation["maxReroutes"] == 5
+    assert escalation["autoReassignWhenOffline"] is False
+    assert escalation["notifyAssigneeWhatsapp"] is True
+
+
+def test_new_sections_have_defaults(admin_client: TestClient) -> None:
+    settings = admin_client.get("/api/admin/settings").json()["settings"]
+    assert settings["enrollmentPolicy"]["enforceBatchCapacity"] is True
+    assert settings["enrollmentPolicy"]["allowClassAccessWithoutPayment"] is True
+    assert settings["paymentPolicy"]["paymentLinkExpiryMinutes"] == 1440
+    assert settings["demoPolicy"]["defaultMaxPerLearner"] == 1
+    assert settings["notifications"]["paymentReminder"] is True
+    assert settings["escalation"]["leaveNotice"] is True
+    assert settings["refundPolicy"]["processingDays"] == 5
+
+
+def test_settings_include_field_schema_for_all_policy_sections(admin_client: TestClient) -> None:
+    settings = admin_client.get("/api/admin/settings").json()["settings"]
+    schema = settings["fieldSchema"]
+    enrollment_fields = {field["key"]: field for field in schema["enrollmentPolicy"]}
+    assert enrollment_fields["allowClassAccessWithoutPayment"]["kind"] == "boolean"
+    assert enrollment_fields["allowClassAccessWithoutPayment"]["label"]
+
+    payment_fields = {field["key"]: field for field in schema["paymentPolicy"]}
+    assert payment_fields["currency"]["kind"] == "select"
+    assert payment_fields["currency"]["options"] == ["INR"]
+    assert payment_fields["paymentLinkExpiryMinutes"]["kind"] == "number"
+    assert payment_fields["paymentLinkExpiryMinutes"]["min"] == 5
+
+    notification_fields = {field["key"]: field for field in schema["notifications"]}
+    assert notification_fields["quietHoursStart"]["kind"] == "time"
+    # Escalation rules stay a custom table, so only scalar fields are described.
+    escalation_keys = {field["key"] for field in schema["escalation"]}
+    assert "rules" not in escalation_keys
+    assert "leaveNotice" in escalation_keys
+
+
+def test_patch_allow_class_access_without_payment(admin_client: TestClient) -> None:
+    response = admin_client.patch(
+        "/api/admin/settings",
+        json={"enrollmentPolicy": {"allowClassAccessWithoutPayment": False}},
+    )
+    assert response.status_code == 200, response.text
+    assert response.json()["settings"]["enrollmentPolicy"]["allowClassAccessWithoutPayment"] is False
+
+
+def test_patch_rejects_invalid_policy_bounds(admin_client: TestClient) -> None:
+    bad_expiry = admin_client.patch(
+        "/api/admin/settings",
+        json={"paymentPolicy": {"paymentLinkExpiryMinutes": 1}},
+    )
+    assert bad_expiry.status_code == 422
+
+    bad_quiet_hours = admin_client.patch(
+        "/api/admin/settings",
+        json={"notifications": {"quietHoursStart": "25:99"}},
+    )
+    assert bad_quiet_hours.status_code == 422
 
 
 def test_patch_rejects_out_of_range_refund_values(admin_client: TestClient) -> None:

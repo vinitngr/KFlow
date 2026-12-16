@@ -408,6 +408,12 @@ export interface EscalationRuleSetting {
 export interface EscalationSettingsSection {
   reroute: boolean;
   welcome: boolean;
+  leaveNotice: boolean;
+  waitingNotice: boolean;
+  maxReroutes: number;
+  autoReassignWhenOffline: boolean;
+  notifyAssigneeEmail: boolean;
+  notifyAssigneeWhatsapp: boolean;
   rules: EscalationRuleSetting[];
 }
 
@@ -416,6 +422,84 @@ export interface RefundPolicySection {
   highValue: number;
   windowDays: number;
   progressLimit: number;
+  processingDays: number;
+  allowPartialRefunds: boolean;
+  requireProof: boolean;
+}
+
+export interface EnrollmentPolicySection {
+  enforceBatchCapacity: boolean;
+  requireLiveCourse: boolean;
+  requireBatch: boolean;
+  requireEmail: boolean;
+  allowUnpaidSeatHold: boolean;
+  oneActiveEnrollmentPerCourse: boolean;
+  allowReenrollAfterDrop: boolean;
+  autoAssignDefaultBatch: boolean;
+}
+
+export interface PaymentPolicySection {
+  currency: "INR";
+  paymentLinkExpiryMinutes: number;
+  paymentGraceDays: number;
+  allowLinkRegeneration: boolean;
+  maxLinkRegenerations: number;
+  autoDropUnpaidAfterGrace: boolean;
+  allowManualMarkPaid: boolean;
+  allowPartialPayments: boolean;
+  expireUnpaidOrdersAfterDays: number;
+}
+
+export interface DemoPolicySection {
+  enabledByDefault: boolean;
+  defaultMaxPerLearner: number;
+  defaultCapacity: number;
+  defaultDurationMinutes: number;
+  autoApprove: boolean;
+  sendJoinLink: boolean;
+  waitlistWhenFull: boolean;
+}
+
+export interface NotificationSettingsSection {
+  enrollmentConfirmed: boolean;
+  paymentLinkCreated: boolean;
+  paymentReceived: boolean;
+  paymentReminder: boolean;
+  paymentOverdue: boolean;
+  demoApproved: boolean;
+  demoWaitlisted: boolean;
+  demoRejected: boolean;
+  classStartingSoon: boolean;
+  classStartingMinutes: number;
+  refundStatusUpdated: boolean;
+  coursePublished: boolean;
+  waitlistJoined: boolean;
+  quietHoursEnabled: boolean;
+  quietHoursStart: string;
+  quietHoursEnd: string;
+}
+
+export type SettingFieldKind = "boolean" | "number" | "time" | "select" | "text";
+
+export interface SettingFieldSpec {
+  key: string;
+  kind: SettingFieldKind;
+  label: string;
+  description: string;
+  min: number | null;
+  max: number | null;
+  unit: string | null;
+  options: string[] | null;
+}
+
+/** Per-section field metadata from the API drives the settings controls. */
+export interface PolicyFieldSchema {
+  escalation: SettingFieldSpec[];
+  refundPolicy: SettingFieldSpec[];
+  enrollmentPolicy: SettingFieldSpec[];
+  paymentPolicy: SettingFieldSpec[];
+  demoPolicy: SettingFieldSpec[];
+  notifications: SettingFieldSpec[];
 }
 
 export interface AdminSettingsDoc {
@@ -427,6 +511,11 @@ export interface AdminSettingsDoc {
   email: EmailSettingsSection;
   escalation: EscalationSettingsSection;
   refundPolicy: RefundPolicySection;
+  enrollmentPolicy: EnrollmentPolicySection;
+  paymentPolicy: PaymentPolicySection;
+  demoPolicy: DemoPolicySection;
+  notifications: NotificationSettingsSection;
+  fieldSchema: PolicyFieldSchema;
 }
 
 /** Read-only values owned by server env, surfaced for display only. */

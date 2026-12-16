@@ -5,6 +5,13 @@ from datetime import datetime
 from pydantic import BaseModel, EmailStr, Field
 
 from kflow_api.schemas.auth import OkResponse
+from kflow_api.schemas.settings_policies import (
+    DemoPolicySettings,
+    EnrollmentPolicySettings,
+    NotificationSettings,
+    PaymentPolicySettings,
+    SettingFieldSpec,
+)
 
 
 # --- Settings ------------------------------------------------------------
@@ -23,7 +30,13 @@ class EscalationRuleIn(BaseModel):
 
 class EscalationSettingsIn(BaseModel):
     reroute: bool
-    welcome: bool
+    welcome: bool = True
+    leaveNotice: bool = True
+    waitingNotice: bool = True
+    maxReroutes: int = Field(3, ge=0, le=20)
+    autoReassignWhenOffline: bool = True
+    notifyAssigneeEmail: bool = True
+    notifyAssigneeWhatsapp: bool = False
     rules: list[EscalationRuleIn] = Field(max_length=64)
 
 
@@ -32,6 +45,9 @@ class RefundPolicyIn(BaseModel):
     highValue: int = Field(ge=0, le=100_000_000)
     windowDays: int = Field(ge=1, le=90)
     progressLimit: int = Field(ge=0, le=100)
+    processingDays: int = Field(5, ge=1, le=60)
+    allowPartialRefunds: bool = False
+    requireProof: bool = True
 
 
 class WorkspacePatchIn(BaseModel):
@@ -41,6 +57,10 @@ class WorkspacePatchIn(BaseModel):
     email: EmailSettingsIn | None = None
     escalation: EscalationSettingsIn | None = None
     refundPolicy: RefundPolicyIn | None = None
+    enrollmentPolicy: EnrollmentPolicySettings | None = None
+    paymentPolicy: PaymentPolicySettings | None = None
+    demoPolicy: DemoPolicySettings | None = None
+    notifications: NotificationSettings | None = None
 
 
 class EmailSettingsOut(BaseModel):
@@ -57,6 +77,12 @@ class EscalationRuleOut(BaseModel):
 class EscalationSettingsOut(BaseModel):
     reroute: bool
     welcome: bool
+    leaveNotice: bool = True
+    waitingNotice: bool = True
+    maxReroutes: int = 3
+    autoReassignWhenOffline: bool = True
+    notifyAssigneeEmail: bool = True
+    notifyAssigneeWhatsapp: bool = False
     rules: list[EscalationRuleOut]
 
 
@@ -65,6 +91,18 @@ class RefundPolicyOut(BaseModel):
     highValue: int
     windowDays: int
     progressLimit: int
+    processingDays: int = 5
+    allowPartialRefunds: bool = False
+    requireProof: bool = True
+
+
+class PolicyFieldSchemaOut(BaseModel):
+    escalation: list[SettingFieldSpec]
+    refundPolicy: list[SettingFieldSpec]
+    enrollmentPolicy: list[SettingFieldSpec]
+    paymentPolicy: list[SettingFieldSpec]
+    demoPolicy: list[SettingFieldSpec]
+    notifications: list[SettingFieldSpec]
 
 
 class AdminSettingsOut(BaseModel):
@@ -74,6 +112,11 @@ class AdminSettingsOut(BaseModel):
     email: EmailSettingsOut
     escalation: EscalationSettingsOut
     refundPolicy: RefundPolicyOut
+    enrollmentPolicy: EnrollmentPolicySettings
+    paymentPolicy: PaymentPolicySettings
+    demoPolicy: DemoPolicySettings
+    notifications: NotificationSettings
+    fieldSchema: PolicyFieldSchemaOut
 
 
 class AdminServerInfoOut(BaseModel):

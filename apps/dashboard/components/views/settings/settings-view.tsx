@@ -12,7 +12,7 @@ import { ini } from "@/lib/utils";
 import { GeneralTab } from "./general-tab";
 import { EmailTab } from "./email-tab";
 import { EscalationTab } from "./escalation-tab";
-import { RefundPolicyTab } from "./refund-policy-tab";
+import { SchemaPolicyTab } from "./schema-policy-tab";
 import { IntegrationsTab } from "./integrations-tab";
 import { AccountTab } from "./account-tab";
 
@@ -22,6 +22,10 @@ type TabId =
   | "kipps-voice"
   | "escalation"
   | "refund-policy"
+  | "enrollment"
+  | "payments"
+  | "demo-classes"
+  | "notifications"
   | "integrations"
   | "account";
 
@@ -33,6 +37,10 @@ const TABS: TabDef[] = [
   { id: "kipps-voice", label: "Kipps Voice", icon: "call", soon: true },
   { id: "escalation", label: "Escalation", icon: "routing" },
   { id: "refund-policy", label: "Refund policy", icon: "refund" },
+  { id: "enrollment", label: "Enrollment", icon: "user" },
+  { id: "payments", label: "Payments", icon: "refund" },
+  { id: "demo-classes", label: "Demo classes", icon: "call" },
+  { id: "notifications", label: "Notifications", icon: "mail" },
   { id: "integrations", label: "Integrations", icon: "broadcast" },
   { id: "account", label: "Account", icon: "user" },
 ];
@@ -43,6 +51,41 @@ const SAVEABLE: Partial<Record<TabId, SettingsSection>> = {
   email: "email",
   escalation: "escalation",
   "refund-policy": "refundPolicy",
+  enrollment: "enrollmentPolicy",
+  payments: "paymentPolicy",
+  "demo-classes": "demoPolicy",
+  notifications: "notifications",
+};
+
+/** Policy tabs rendered entirely from the API field schema. */
+const SCHEMA_TABS: Partial<
+  Record<TabId, { section: "refundPolicy" | "enrollmentPolicy" | "paymentPolicy" | "demoPolicy" | "notifications"; title: string; desc: string }>
+> = {
+  "refund-policy": {
+    section: "refundPolicy",
+    title: "Refund policy",
+    desc: "Used by the automated check on the Refunds board.",
+  },
+  enrollment: {
+    section: "enrollmentPolicy",
+    title: "Enrollment policy",
+    desc: "Who can enroll and how seats are held while payment is pending.",
+  },
+  payments: {
+    section: "paymentPolicy",
+    title: "Payment policy",
+    desc: "Payment link lifetime, grace period, and how unpaid orders are handled.",
+  },
+  "demo-classes": {
+    section: "demoPolicy",
+    title: "Demo class defaults",
+    desc: "Defaults applied to newly created courses for their demo classes.",
+  },
+  notifications: {
+    section: "notifications",
+    title: "Notifications",
+    desc: "WhatsApp and email notices for enrollments, payments, demos, and classes.",
+  },
 };
 
 /** The signed-in user, pinned above the tab list. Opens the Account tab. */
@@ -183,11 +226,33 @@ export function SettingsView() {
                   />
                 ) : null}
                 {active === "escalation" ? (
-                  <EscalationTab doc={settings.doc} canEdit={canEdit} update={(value) => settings.update("escalation", value)} />
+                  <EscalationTab
+                    doc={settings.doc}
+                    canEdit={canEdit}
+                    update={(value) => settings.update("escalation", value)}
+                  />
                 ) : null}
-                {active === "refund-policy" ? (
-                  <RefundPolicyTab doc={settings.doc} canEdit={canEdit} update={(value) => settings.update("refundPolicy", value)} />
-                ) : null}
+                {Object.entries(SCHEMA_TABS).map(([tabId, cfg]) => {
+                  if (active !== tabId) return null;
+                  const section = cfg.section;
+                  const values = settings.doc![section] as unknown as Record<string, unknown>;
+                  return (
+                    <SchemaPolicyTab
+                      key={tabId}
+                      title={cfg.title}
+                      desc={cfg.desc}
+                      fields={settings.doc!.fieldSchema[section]}
+                      values={values}
+                      canEdit={canEdit}
+                      onChange={(next) =>
+                        settings.update(
+                          section,
+                          next as unknown as (typeof settings.doc)[typeof section]
+                        )
+                      }
+                    />
+                  );
+                })}
                 {active === "integrations" ? <IntegrationsTab server={settings.server} canEdit={canEdit} /> : null}
                 {active === "account" ? <AccountTab /> : null}
               </>

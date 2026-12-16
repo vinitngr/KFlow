@@ -5,8 +5,9 @@ import { useKFlow } from "@/hooks/use-kflow";
 import { TAGC } from "@/lib/mock-data";
 import type { AdminSettingsDoc, EscalationRuleSetting } from "@/lib/types";
 import type { Tone } from "@/components/ui/primitives";
-import { Button, Lozenge, Toggle } from "@/components/ui/primitives";
-import { Field, SettingRow, SettingsBody, SettingsCard, SettingsHead, settingsInput } from "@/components/ui/settings";
+import { Button, Lozenge } from "@/components/ui/primitives";
+import { Field, SettingsBody, SettingsCard, SettingsHead, settingsInput } from "@/components/ui/settings";
+import { PolicyFields } from "./policy-fields";
 
 /** Small modal for adding an escalation rule. Tags come from the workspace
  * vocabulary (managed in General); here you only pick one and set its
@@ -108,20 +109,12 @@ export function EscalationTab({
       <SettingsCard>
         <SettingsHead title="Escalation behaviour" desc="How chats hand over from AI to the team." />
         <SettingsBody>
-          <SettingRow title="Auto re-route on missed SLA" desc="If nobody grabs a chat in time, email the next best person.">
-            <Toggle
-              on={escalation.reroute}
-              disabled={!canEdit}
-              onClick={() => update({ ...escalation, reroute: !escalation.reroute })}
-            />
-          </SettingRow>
-          <SettingRow title="Tell the customer when a person joins" desc="Sends a short WhatsApp message when someone grabs the chat.">
-            <Toggle
-              on={escalation.welcome}
-              disabled={!canEdit}
-              onClick={() => update({ ...escalation, welcome: !escalation.welcome })}
-            />
-          </SettingRow>
+          <PolicyFields
+            fields={doc.fieldSchema.escalation}
+            values={escalation as unknown as Record<string, unknown>}
+            canEdit={canEdit}
+            onChange={(next) => update(next as unknown as AdminSettingsDoc["escalation"])}
+          />
         </SettingsBody>
       </SettingsCard>
 

@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import copy
+
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -15,8 +17,16 @@ from kflow_api.schemas.admin import (
     EmailSettingsOut,
     EscalationRuleOut,
     EscalationSettingsOut,
+    PolicyFieldSchemaOut,
     RefundPolicyOut,
     WorkspacePatchIn,
+)
+from kflow_api.schemas.settings_policies import (
+    DemoPolicySettings,
+    EnrollmentPolicySettings,
+    NotificationSettings,
+    PaymentPolicySettings,
+    section_field_specs,
 )
 
 # Wire-shaped defaults, seeded on first boot. Kept here (not in mock-data) so
@@ -45,13 +55,41 @@ DEFAULT_TAGS: list[str] = [
     "Feedback",
 ]
 
-DEFAULT_ESCALATION: dict[str, object] = {"reroute": True, "welcome": True, "rules": DEFAULT_RULES}
+DEFAULT_ESCALATION: dict[str, object] = {
+    "reroute": True,
+    "welcome": True,
+    "leaveNotice": True,
+    "waitingNotice": True,
+    "maxReroutes": 3,
+    "autoReassignWhenOffline": True,
+    "notifyAssigneeEmail": True,
+    "notifyAssigneeWhatsapp": False,
+    "rules": DEFAULT_RULES,
+}
 DEFAULT_REFUND_POLICY: dict[str, object] = {
     "autoThreshold": 85,
     "highValue": 10000,
     "windowDays": 7,
     "progressLimit": 20,
+    "processingDays": 5,
+    "allowPartialRefunds": False,
+    "requireProof": True,
 }
+DEFAULT_ENROLLMENT_POLICY: dict[str, object] = EnrollmentPolicySettings().model_dump()
+DEFAULT_PAYMENT_POLICY: dict[str, object] = PaymentPolicySettings().model_dump()
+DEFAULT_DEMO_POLICY: dict[str, object] = DemoPolicySettings().model_dump()
+DEFAULT_NOTIFICATIONS: dict[str, object] = NotificationSettings().model_dump()
+
+
+def _default_extra() -> dict[str, object]:
+    return {
+        "escalation": copy.deepcopy(DEFAULT_ESCALATION),
+        "refundPolicy": copy.deepcopy(DEFAULT_REFUND_POLICY),
+        "enrollmentPolicy": copy.deepcopy(DEFAULT_ENROLLMENT_POLICY),
+        "paymentPolicy": copy.deepcopy(DEFAULT_PAYMENT_POLICY),
+        "demoPolicy": copy.deepcopy(DEFAULT_DEMO_POLICY),
+        "notifications": copy.deepcopy(DEFAULT_NOTIFICATIONS),
+    }
 
 
 def available_email_providers(config: Settings) -> list[str]:
@@ -74,7 +112,7 @@ def get_workspace_settings(db: Session, settings: Settings) -> WorkspaceSettings
         email_provider="brevo" if settings.brevo_api_key else "console",
         email_from_name=settings.email_from_name,
         email_from_address=settings.email_from_address,
-        extra={"escalation": DEFAULT_ESCALATION, "refundPolicy": DEFAULT_REFUND_POLICY},
+        extra=_default_extra(),
     )
     db.add(row)
     db.commit()
@@ -87,14 +125,37 @@ def tags_of(ws: WorkspaceSettings) -> list[str]:
     return stored if isinstance(stored, list) else list(DEFAULT_TAGS)
 
 
+def _section_of(ws: WorkspaceSettings, key: str, default: dict[str, object]) -> dict[str, object]:
+    """Stored section merged over defaults so older rows gain new fields."""
+    stored = (ws.extra or {}).get(key)
+    merged = copy.deepcopy(default)
+    if isinstance(stored, dict):
+        merged.update(stored)
+    return merged
+
+
 def escalation_of(ws: WorkspaceSettings) -> dict[str, object]:
-    stored = (ws.extra or {}).get("escalation")
-    return stored if isinstance(stored, dict) else dict(DEFAULT_ESCALATION)
+    return _section_of(ws, "escalation", DEFAULT_ESCALATION)
 
 
 def refund_policy_of(ws: WorkspaceSettings) -> dict[str, object]:
-    stored = (ws.extra or {}).get("refundPolicy")
-    return stored if isinstance(stored, dict) else dict(DEFAULT_REFUND_POLICY)
+    return _section_of(ws, "refundPolicy", DEFAULT_REFUND_POLICY)
+
+
+def enrollment_policy_of(ws: WorkspaceSettings) -> dict[str, object]:
+    return _section_of(ws, "enrollmentPolicy", DEFAULT_ENROLLMENT_POLICY)
+
+
+def payment_policy_of(ws: WorkspaceSettings) -> dict[str, object]:
+    return _section_of(ws, "paymentPolicy", DEFAULT_PAYMENT_POLICY)
+
+
+def demo_policy_of(ws: WorkspaceSettings) -> dict[str, object]:
+    return _section_of(ws, "demoPolicy", DEFAULT_DEMO_POLICY)
+
+
+def notifications_of(ws: WorkspaceSettings) -> dict[str, object]:
+    return _section_of(ws, "notifications", DEFAULT_NOTIFICATIONS)
 
 
 def admin_settings_response(
@@ -103,6 +164,10 @@ def admin_settings_response(
     """Serialize the settings row + read-only server info into the wire shape."""
     refund = refund_policy_of(ws)
     escalation = escalation_of(ws)
+    enrollment_policy = enrollment_policy_of(ws)
+    payment_policy = payment_policy_of(ws)
+    demo_policy = demo_policy_of(ws)
+    notifications = notifications_of(ws)
     updated_by = None
     if ws.updated_by:
         from kflow_api.services.auth import get_user_by_id  # avoids import cycle at module load
@@ -121,6 +186,12 @@ def admin_settings_response(
             escalation=EscalationSettingsOut(
                 reroute=bool(escalation.get("reroute", True)),
                 welcome=bool(escalation.get("welcome", True)),
+                leaveNotice=bool(escalation.get("leaveNotice", True)),
+                waitingNotice=bool(escalation.get("waitingNotice", True)),
+                maxReroutes=int(escalation.get("maxReroutes", 3)),
+                autoReassignWhenOffline=bool(escalation.get("autoReassignWhenOffline", True)),
+                notifyAssigneeEmail=bool(escalation.get("notifyAssigneeEmail", True)),
+                notifyAssigneeWhatsapp=bool(escalation.get("notifyAssigneeWhatsapp", False)),
                 rules=[
                     EscalationRuleOut(tag=str(rule.get("tag", "")), sla=int(rule.get("sla", 0)))
                     for rule in escalation.get("rules", [])
@@ -132,6 +203,23 @@ def admin_settings_response(
                 highValue=int(refund.get("highValue", 10000)),
                 windowDays=int(refund.get("windowDays", 7)),
                 progressLimit=int(refund.get("progressLimit", 20)),
+                processingDays=int(refund.get("processingDays", 5)),
+                allowPartialRefunds=bool(refund.get("allowPartialRefunds", False)),
+                requireProof=bool(refund.get("requireProof", True)),
+            ),
+            enrollmentPolicy=EnrollmentPolicySettings(**enrollment_policy),
+            paymentPolicy=PaymentPolicySettings(**payment_policy),
+            demoPolicy=DemoPolicySettings(**demo_policy),
+            notifications=NotificationSettings(**notifications),
+            fieldSchema=PolicyFieldSchemaOut(
+                escalation=section_field_specs(
+                    "escalation", {k: v for k, v in escalation.items() if k != "rules"}
+                ),
+                refundPolicy=section_field_specs("refundPolicy", refund),
+                enrollmentPolicy=section_field_specs("enrollmentPolicy", enrollment_policy),
+                paymentPolicy=section_field_specs("paymentPolicy", payment_policy),
+                demoPolicy=section_field_specs("demoPolicy", demo_policy),
+                notifications=section_field_specs("notifications", notifications),
             ),
         ),
         server=AdminServerInfoOut(
@@ -222,11 +310,7 @@ def apply_patch(
             raise ApiError(400, "VALIDATION_ERROR", "Escalation rules must have unique topics")
         ws.extra = {
             **(ws.extra or {}),
-            "escalation": {
-                "reroute": patch.escalation.reroute,
-                "welcome": patch.escalation.welcome,
-                "rules": rules,
-            },
+            "escalation": patch.escalation.model_dump(),
         }
 
     if patch.refundPolicy is not None:
@@ -234,6 +318,19 @@ def apply_patch(
             **(ws.extra or {}),
             "refundPolicy": patch.refundPolicy.model_dump(),
         }
+
+    for attr, key in (
+        ("enrollmentPolicy", "enrollmentPolicy"),
+        ("paymentPolicy", "paymentPolicy"),
+        ("demoPolicy", "demoPolicy"),
+        ("notifications", "notifications"),
+    ):
+        section = getattr(patch, attr)
+        if section is not None:
+            ws.extra = {
+                **(ws.extra or {}),
+                key: section.model_dump(),
+            }
 
     ws.updated_by = actor_id
     ws.updated_at = utcnow()

@@ -5,7 +5,15 @@ import { apiErrorMessage } from "@/lib/api-error";
 import type { AdminSettingsDoc, ServerInfo } from "@/lib/types";
 
 /** Editable sections of the settings document; each maps to one Save bar. */
-export type SettingsSection = "general" | "email" | "escalation" | "refundPolicy";
+export type SettingsSection =
+  | "general"
+  | "email"
+  | "escalation"
+  | "refundPolicy"
+  | "enrollmentPolicy"
+  | "paymentPolicy"
+  | "demoPolicy"
+  | "notifications";
 
 interface SettingsResponse {
   ok: boolean;
@@ -26,6 +34,14 @@ function sliceOf(doc: AdminSettingsDoc, section: SettingsSection): object {
       return doc.escalation;
     case "refundPolicy":
       return doc.refundPolicy;
+    case "enrollmentPolicy":
+      return doc.enrollmentPolicy;
+    case "paymentPolicy":
+      return doc.paymentPolicy;
+    case "demoPolicy":
+      return doc.demoPolicy;
+    case "notifications":
+      return doc.notifications;
   }
 }
 
@@ -138,6 +154,14 @@ export function useSettings() {
           return { ...prev, escalation: savedRef.current.escalation };
         case "refundPolicy":
           return { ...prev, refundPolicy: savedRef.current.refundPolicy };
+        case "enrollmentPolicy":
+          return { ...prev, enrollmentPolicy: savedRef.current.enrollmentPolicy };
+        case "paymentPolicy":
+          return { ...prev, paymentPolicy: savedRef.current.paymentPolicy };
+        case "demoPolicy":
+          return { ...prev, demoPolicy: savedRef.current.demoPolicy };
+        case "notifications":
+          return { ...prev, notifications: savedRef.current.notifications };
       }
     });
   }, []);

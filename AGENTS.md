@@ -129,6 +129,13 @@ Follow these unless the user explicitly overrides them.
     accept/emit an idempotency key so retries do not duplicate side effects.
 11. **No silent failures.** Throw typed errors, log with redaction, and return
     the standard API error envelope.
+12. **Data access goes through named functions.** Routes, jobs, and components
+    must not issue SQLAlchemy queries or call `Session` methods directly. Put
+    reads/writes in a named function in the service/repository layer so caching
+    or a different access path can be added later without touching callers.
+    `get_db` hands the session to those functions only; do not scatter
+    `db.get` / `db.scalar` / `select(...)` calls across routes, serializers, or
+    other modules.
 
 ## File and module conventions
 
