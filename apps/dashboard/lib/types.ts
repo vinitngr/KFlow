@@ -618,6 +618,48 @@ export interface WorkspaceBranding {
   logoUrl: string | null;
 }
 
+/* ---------- Tags & contacts (admin /api/admin/tags, /api/admin/contacts) ---------- */
+
+export interface Tag {
+  id: string;
+  name: string;
+  slug: string;
+  type: string;
+  kippsTagId: string | null;
+  createdAt: string;
+}
+
+export interface ContactEnrollmentRef {
+  id: string;
+  courseId: string;
+  courseTitle: string;
+  batchId: string | null;
+  batchName: string | null;
+  status: string;
+  progress: number;
+  enrolledAt: string;
+}
+
+export interface Contact {
+  id: string;
+  name: string;
+  phone: string;
+  email: string | null;
+  source: string;
+  createdAt: string;
+  enrollments: ContactEnrollmentRef[];
+  tags: Tag[];
+  kippsContactId: string | null;
+  kippsSyncedAt: string | null;
+}
+
+export interface ContactSyncSummary {
+  pulled: { created: number; updated: number; tagsImported: number };
+  pushed: number;
+  failed: number;
+  skipped: boolean;
+}
+
 export type ModalState =
   | { k: "chat"; id: string }
   | { k: "refund"; id: string }

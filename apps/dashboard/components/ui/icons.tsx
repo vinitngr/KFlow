@@ -1,7 +1,7 @@
 import type { SVGProps } from "react";
 
 type IconName =
-  | "grid" | "chat" | "refund" | "demand" | "course" | "team" | "routing" | "activity" | "settings"
+  | "grid" | "chat" | "refund" | "demand" | "course" | "team" | "routing" | "activity" | "settings" | "tag"
   | "check" | "bang" | "lock" | "mail" | "bot" | "broadcast" | "call" | "mic" | "user" | "enroll"
   | "edit" | "trash" | "power";
 
@@ -39,6 +39,8 @@ export function Icon({ name, size = 16, strokeWidth = 1.5, ...props }: SVGProps<
       return <svg {...common}><path d="M2 8h3l2-5 2 10 2-5h3" /></svg>;
     case "settings":
       return <svg {...common}><circle cx="8" cy="8" r="2" /><path d="M8 1.5v2M8 12.5v2M1.5 8h2M12.5 8h2M3.4 3.4l1.4 1.4M11.2 11.2l1.4 1.4M3.4 12.6l1.4-1.4M11.2 4.8l1.4-1.4" /></svg>;
+    case "tag":
+      return <svg {...common}><path d="M2.5 2.5h5.2l5.8 5.8-5.2 5.2-5.8-5.8z" /><circle cx="5.5" cy="5.5" r="1" /></svg>;
     case "check":
       return <svg {...common}><path d="M3.5 8.5l3 3 6-6.5" /></svg>;
     case "bang":

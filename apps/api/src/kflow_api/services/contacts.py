@@ -18,6 +18,7 @@ from kflow_api.schemas.contacts import (
     ContactEnrollmentOut,
     ContactOut,
 )
+from kflow_api.services import tags as tag_service
 
 
 def contact_or_404(db: Session, contact_id: str) -> Contact:
@@ -59,6 +60,9 @@ def contact_out(db: Session, contact: Contact) -> ContactOut:
         source=contact.source,
         createdAt=contact.created_at,
         enrollments=refs,
+        tags=[tag_service.tag_out(tag) for tag in tag_service.contact_tags_for(db, contact.id)],
+        kippsContactId=contact.kipps_contact_id,
+        kippsSyncedAt=contact.kipps_synced_at,
     )
 
 

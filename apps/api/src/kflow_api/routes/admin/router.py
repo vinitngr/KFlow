@@ -13,6 +13,7 @@ from kflow_api.routes.admin import (
     enrollments,
     health,
     settings,
+    tags,
     team,
 )
 
@@ -28,5 +29,6 @@ router.include_router(course_learners.router)
 router.include_router(course_content.router)
 router.include_router(course_demo.router)
 router.include_router(contacts.router)
+router.include_router(tags.router)
 router.include_router(enrollments.router)
 router.include_router(health.router)

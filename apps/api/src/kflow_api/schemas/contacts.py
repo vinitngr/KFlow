@@ -13,6 +13,7 @@ from typing import Literal
 from pydantic import BaseModel, EmailStr, Field
 
 from kflow_api.schemas.auth import OkResponse
+from kflow_api.schemas.tags import TagOut
 
 ContactSource = Literal["chat", "order", "demo", "manual", "waitlist"]
 
@@ -37,6 +38,9 @@ class ContactOut(BaseModel):
     source: str
     createdAt: datetime
     enrollments: list[ContactEnrollmentOut] = Field(default_factory=list)
+    tags: list[TagOut] = Field(default_factory=list)
+    kippsContactId: str | None = None
+    kippsSyncedAt: datetime | None = None
 
 
 class ContactListResponse(OkResponse):

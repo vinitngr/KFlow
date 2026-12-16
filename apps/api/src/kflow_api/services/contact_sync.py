@@ -15,6 +15,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from kflow_api.config import Settings
+from kflow_api.schemas.tags import SyncPullOut, SyncSummaryOut
 from kflow_api.services import tags as tag_service
 from kflow_core import tag_slug
 from kflow_db import Contact as DbContact
@@ -233,3 +234,17 @@ def reconcile(
                 },
             )
     return SyncSummary(pulled=pulled, pushed=pushed, failed=failed)
+
+
+def summary_out(summary: SyncSummary) -> SyncSummaryOut:
+    """One place maps the sync result to the admin wire model."""
+    return SyncSummaryOut(
+        pulled=SyncPullOut(
+            created=summary.pulled.created,
+            updated=summary.pulled.updated,
+            tagsImported=summary.pulled.tags_imported,
+        ),
+        pushed=summary.pushed,
+        failed=summary.failed,
+        skipped=summary.skipped,
+    )

@@ -194,13 +194,19 @@ def delete_course(db: Session, course: Course, *, config=None) -> str:
     )
     for enrollment_id, _contact_id in rows:
         tags.remove_assignment(db, source_type="enrollment", source_id=enrollment_id)
+    course_tag = tags.enrollment_tag_for_course(db, course_id)
+    tag_id = course_tag.id if course_tag is not None else None
     db.delete(course)
     db.commit()
-    if config is not None:
-        from kflow_api.services.tag_sync import push_contact_tags
+    from kflow_api.services.tag_sync import delete_tag, push_contact_tags
 
-        for _enrollment_id, contact_id in rows:
+    if config is not None:
+        for contact_id in dict.fromkeys(_contact_id for _, _contact_id in rows):
             push_contact_tags(db, config, contact_id)
+    # Push first while the tag is still mapped so contact PATCHes can strip it,
+    # then remove the now-orphaned course tag (and its Kipps mirror).
+    if tag_id is not None:
+        delete_tag(db, config, tag_id=tag_id)
     return course_id
 
 

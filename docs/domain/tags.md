@@ -43,7 +43,7 @@ failure-tolerant: local writes succeed even when Kipps fails.
 
 | Type | Meaning | Status |
 | --- | --- | --- |
-| `manual` | Admin-added label | Service + sync supported; admin UI in K7 |
+| `manual` | Admin-added label | Active: admin UI creates/assigns/deletes |
 | `enrollment` | Derived from an enrollment | **Only active auto-tag now** |
 | `refund` | Derived from a refund request | Reserve type; add when refund domain exists |
 | `wishlist` | Derived from a wishlist entry | Reserve type; add when wishlist exists |
@@ -154,9 +154,16 @@ contact_sync.reconcile(db, config, *, client=None) -> SyncSummary
 
 Enrollment/payment/course flows call `push_contact_tags` after the local
 transaction commits, wrapped so failures are logged and never fail the local
-action. `reconcile` pulls Kipps into KFlow, then pushes every local contact and
-all local tags (creating missing Kipps contacts/tags). The CLI wrapper is
-`scripts/kipps_contacts_sync.py` (`--pull-only` skips the push phase).
+action. When a course is deleted, its contacts are pushed first while the
+course tag is still mapped (so the contact PATCH strips it from Kipps), then
+the orphaned `enrolled-{course_id}` tag is deleted locally and in Kipps.
+Dropping/cancelling an enrollment removes only that enrollment's assignment
+and pushes the contact; the course tag stays for other/future learners.
+Deleting a manual tag removes it from every contact locally and deletes the
+same Kipps tag. `reconcile` pulls Kipps into KFlow, then pushes every local
+contact and all local tags (creating missing Kipps contacts/tags). The CLI
+wrapper is `scripts/kipps_contacts_sync.py` (`--pull-only` skips the push
+phase).
 
 ## Kipps sync rules
 
@@ -217,11 +224,28 @@ From the user-provided Kipps API reference (2026-12-16):
 
 Wire models and client live only in `packages/kipps-client/`.
 
-## API surface (later, when dashboard needs it)
+## Admin API
 
-- `GET /api/admin/tags`, `POST /api/admin/tags`
-- `POST /api/admin/contacts/{id}/tags`, `DELETE /api/admin/contacts/{id}/tags/{tagId}`
-- `POST /api/admin/contacts/sync` (pull from Kipps + push pending)
+Dashboard routes (session auth). Reads need any signed-in user; mutations need
+admin/owner. Wired in `routes/admin/tags.py` and the dashboard `/admin/tags`
+page.
+
+- `GET /api/admin/tags` — list tags (including enrollment/imported tags).
+- `POST /api/admin/tags` — create a `manual` tag (`name`, optional `slug`) and
+  mirror it to Kipps.
+- `DELETE /api/admin/tags/{tagId}` — delete a manual/imported tag locally and
+  in Kipps. Derived tags (`enrollment`, `refund`, `wishlist`, `waitlist`,
+  `campaign`, `system`) return 409; change their source record instead.
+- `POST /api/admin/contacts/{id}/tags` — assign a `manual` tag to a contact
+  (`{tagId}`) and push the contact's tags to Kipps. Non-manual tags return 409.
+- `DELETE /api/admin/contacts/{id}/tags/{tagId}` — remove the manual
+  assignment and push the contact. If the tag is still held by a source record
+  (e.g. an active enrollment), return 409 instead of overriding the source.
+- `POST /api/admin/contacts/sync` — run `contact_sync.reconcile`; returns
+  `{summary: {pulled, pushed, failed, skipped}}`. A disabled/unconfigured
+  mirror returns `skipped: true`; a hard Kipps failure returns a generic 502
+  `UPSTREAM_ERROR` without exposing Kipps payloads.
+- `ContactOut` now includes `tags`, `kippsContactId`, `kippsSyncedAt`.
 - Do not expose Kipps tokens or raw Kipps payloads.
 
 ## Agent rules

@@ -20,9 +20,15 @@ from kflow_core import (
 from kflow_db import ContactTag, Course, Enrollment, Tag
 
 from kflow_api.plugins.errors import ApiError
+from kflow_api.schemas.tags import TagOut
 
 TAG_TYPES = frozenset(
     {"manual", "enrollment", "refund", "wishlist", "waitlist", "campaign", "system", "kipps"}
+)
+# Tags owned by a business record. Their assignments follow that record's
+# lifecycle instead of manual admin edits.
+DERIVED_TAG_TYPES = frozenset(
+    {"enrollment", "refund", "wishlist", "waitlist", "campaign", "system"}
 )
 
 
@@ -35,6 +41,27 @@ def tag_or_404(db: Session, tag_id: str) -> Tag:
     if tag is None:
         raise ApiError(404, "NOT_FOUND", f"No tag with id {tag_id}")
     return tag
+
+
+def enrollment_tag_for_course(db: Session, course_id: str) -> Tag | None:
+    return db.scalar(
+        select(Tag).where(Tag.slug == enrollment_tag_slug(course_id))
+    )
+
+
+def tag_out(tag: Tag) -> TagOut:
+    return TagOut(
+        id=tag.id,
+        name=tag.name,
+        slug=tag.slug,
+        type=tag.type,
+        kippsTagId=tag.kipps_tag_id,
+        createdAt=tag.created_at,
+    )
+
+
+def is_derived_tag(tag: Tag) -> bool:
+    return tag.type in DERIVED_TAG_TYPES
 
 
 def ensure_tag(db: Session, *, slug: str, name: str, type: str) -> Tag:
@@ -155,6 +182,17 @@ def contact_tags_for(db: Session, contact_id: str) -> list[Tag]:
             .where(ContactTag.contact_id == contact_id)
             .distinct()
             .order_by(Tag.name, Tag.slug)
+        )
+    )
+
+
+def contact_tag_sources(db: Session, *, contact_id: str, tag_id: str) -> list[str]:
+    return list(
+        db.scalars(
+            select(ContactTag.source_type)
+            .where(ContactTag.contact_id == contact_id, ContactTag.tag_id == tag_id)
+            .distinct()
+            .order_by(ContactTag.source_type)
         )
     )
 
