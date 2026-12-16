@@ -433,6 +433,7 @@ export interface EnrollmentPolicySection {
   requireBatch: boolean;
   requireEmail: boolean;
   allowUnpaidSeatHold: boolean;
+  allowClassAccessWithoutPayment: boolean;
   oneActiveEnrollmentPerCourse: boolean;
   allowReenrollAfterDrop: boolean;
   autoAssignDefaultBatch: boolean;
@@ -448,6 +449,16 @@ export interface PaymentPolicySection {
   allowManualMarkPaid: boolean;
   allowPartialPayments: boolean;
   expireUnpaidOrdersAfterDays: number;
+}
+
+export interface PaymentGatewaySection {
+  provider: "none" | "razorpay";
+  razorpayKeyId: string;
+  /** Write-only: GET responses never include secrets, and blank keeps stored. */
+  razorpayKeySecret: string;
+  razorpayWebhookSecret: string;
+  razorpayKeySecretConfigured: boolean;
+  razorpayWebhookSecretConfigured: boolean;
 }
 
 export interface DemoPolicySection {
@@ -513,6 +524,7 @@ export interface AdminSettingsDoc {
   refundPolicy: RefundPolicySection;
   enrollmentPolicy: EnrollmentPolicySection;
   paymentPolicy: PaymentPolicySection;
+  paymentGateway: PaymentGatewaySection;
   demoPolicy: DemoPolicySection;
   notifications: NotificationSettingsSection;
   fieldSchema: PolicyFieldSchema;
@@ -525,6 +537,62 @@ export interface ServerInfo {
   apiPublicUrl: string;
   availableEmailProviders: string[];
   brevoConfigured: boolean;
+  paymentProvider: string;
+  paymentConfigured: boolean;
+  paymentWebhookUrl: string;
+}
+
+/* ---------- Enrollments / payments (admin /api/admin/enrollments) ---------- */
+
+export interface EnrollmentOrderInfo {
+  id: string;
+  status: "pending" | "paid" | "failed" | "cancelled" | string;
+  amount: number;
+  currency: string;
+  provider: string;
+  paymentUrl: string | null;
+  linkExpiresAt: string | null;
+  linkRegenerations: number;
+  paidAmount: number | null;
+  paidAt: string | null;
+  overdue: boolean;
+  graceEndsAt: string | null;
+  expiresAt: string | null;
+}
+
+export interface EnrollmentRowActionFlags {
+  canRegenerateLink: boolean;
+  canMarkPaid: boolean;
+  canDrop: boolean;
+  hasPaymentLink: boolean;
+}
+
+export interface EnrollmentRowInfo {
+  id: string;
+  kind: "enrollment" | "order";
+  name: string;
+  phone: string;
+  email: string | null;
+  courseId: string;
+  courseTitle: string;
+  price: number;
+  batchId: string | null;
+  batchName: string | null;
+  enrolledAt: string | null;
+  progress: number;
+  status: string;
+  source: string;
+  order: EnrollmentOrderInfo | null;
+  classAccess: boolean;
+  actions: EnrollmentRowActionFlags;
+}
+
+export interface EnrollmentCountsInfo {
+  total: number;
+  paid: number;
+  awaiting: number;
+  overdue: number;
+  dropped: number;
 }
 
 export interface ApiKeyInfo {

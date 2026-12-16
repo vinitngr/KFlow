@@ -3,6 +3,7 @@
 import { useRouter, useSearchParams } from "next/navigation";
 import { useAuth } from "@/hooks/use-auth";
 import { useSettings, type SettingsSection } from "@/hooks/use-settings";
+import type { AdminSettingsDoc } from "@/lib/types";
 import { useKFlow } from "@/hooks/use-kflow";
 import { canManageTeam } from "@/lib/roles";
 import { Icon } from "@/components/ui/icons";
@@ -13,6 +14,7 @@ import { GeneralTab } from "./general-tab";
 import { EmailTab } from "./email-tab";
 import { EscalationTab } from "./escalation-tab";
 import { SchemaPolicyTab } from "./schema-policy-tab";
+import { PaymentsTab } from "./payments-tab";
 import { IntegrationsTab } from "./integrations-tab";
 import { AccountTab } from "./account-tab";
 
@@ -45,17 +47,23 @@ const TABS: TabDef[] = [
   { id: "account", label: "Account", icon: "user" },
 ];
 
-/** Which settings section each tab saves (tabs not listed have no dirty state). */
-const SAVEABLE: Partial<Record<TabId, SettingsSection>> = {
+/** Which settings sections a tab saves (tabs not listed have no dirty state). */
+const SAVEABLE: Partial<Record<TabId, SettingsSection | SettingsSection[]>> = {
   general: "general",
   email: "email",
   escalation: "escalation",
   "refund-policy": "refundPolicy",
   enrollment: "enrollmentPolicy",
-  payments: "paymentPolicy",
+  payments: ["paymentGateway", "paymentPolicy"],
   "demo-classes": "demoPolicy",
   notifications: "notifications",
 };
+
+function sectionsFor(tab: TabId): SettingsSection[] {
+  const saved = SAVEABLE[tab];
+  if (!saved) return [];
+  return Array.isArray(saved) ? saved : [saved];
+}
 
 /** Policy tabs rendered entirely from the API field schema. */
 const SCHEMA_TABS: Partial<
@@ -70,11 +78,6 @@ const SCHEMA_TABS: Partial<
     section: "enrollmentPolicy",
     title: "Enrollment policy",
     desc: "Who can enroll and how seats are held while payment is pending.",
-  },
-  payments: {
-    section: "paymentPolicy",
-    title: "Payment policy",
-    desc: "Payment link lifetime, grace period, and how unpaid orders are handled.",
   },
   "demo-classes": {
     section: "demoPolicy",
@@ -126,7 +129,7 @@ export function SettingsView() {
   const active = (TABS.find((t) => t.id === param && !t.soon)?.id ?? "general") as TabId;
   // Owner and admin may edit; manager and member are read-only (same rule the API enforces).
   const canEdit = canManageTeam(user?.role ?? "");
-  const section = SAVEABLE[active];
+  const sections = sectionsFor(active);
 
   const setTab = (id: TabId) => router.replace(`/admin/settings?tab=${id}`, { scroll: false });
 
@@ -178,25 +181,40 @@ export function SettingsView() {
                 })}
               </div>
 
-              {section && canEdit && settings.dirty(section) ? (
-                <div className="mt-3 flex items-center gap-2 border-t border-line pt-3">
-                  <Button
-                    size="sm"
-                    variant="pri"
-                    disabled={settings.savingSection === section}
-                    onClick={async () => {
-                      const ok = await settings.save(section);
-                      if (ok) toast("Settings saved", undefined);
-                      else toast(settings.error ?? "Could not save settings", undefined);
-                    }}
-                  >
-                    {settings.savingSection === section ? "Saving…" : "Save"}
-                  </Button>
-                  <Button size="sm" variant="ghost" disabled={settings.savingSection === section} onClick={() => settings.discard(section)}>
-                    Discard
-                  </Button>
-                </div>
-              ) : null}
+              {(() => {
+                const dirtySections = canEdit ? sections.filter((s) => settings.dirty(s)) : [];
+                if (dirtySections.length === 0) return null;
+                const busy = settings.savingSection !== null && dirtySections.includes(settings.savingSection);
+                return (
+                  <div className="mt-3 flex items-center gap-2 border-t border-line pt-3">
+                    <Button
+                      size="sm"
+                      variant="pri"
+                      disabled={busy}
+                      onClick={async () => {
+                        for (const s of dirtySections) {
+                          const ok = await settings.save(s);
+                          if (!ok) {
+                            toast(settings.error ?? "Could not save settings", undefined);
+                            return;
+                          }
+                        }
+                        toast("Settings saved", undefined);
+                      }}
+                    >
+                      {busy ? "Saving…" : "Save"}
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      disabled={busy}
+                      onClick={() => dirtySections.forEach((s) => settings.discard(s))}
+                    >
+                      Discard
+                    </Button>
+                  </div>
+                );
+              })()}
               {canEdit ? null : (
                 <p className="mt-3 border-t border-line pt-3 text-[11.5px] text-mute">View only — admins can change these settings.</p>
               )}
@@ -253,6 +271,18 @@ export function SettingsView() {
                     />
                   );
                 })}
+                {active === "payments" ? (
+                  <PaymentsTab
+                    doc={settings.doc}
+                    server={settings.server}
+                    fields={settings.doc!.fieldSchema.paymentPolicy}
+                    canEdit={canEdit}
+                    onGatewayChange={(value) => settings.update("paymentGateway", value)}
+                    onPolicyChange={(next) =>
+                      settings.update("paymentPolicy", next as unknown as AdminSettingsDoc["paymentPolicy"])
+                    }
+                  />
+                ) : null}
                 {active === "integrations" ? <IntegrationsTab server={settings.server} canEdit={canEdit} /> : null}
                 {active === "account" ? <AccountTab /> : null}
               </>

@@ -83,20 +83,29 @@ export function useCourseSlice({ dataRef, commit, toast }: SliceDeps): CourseAct
     return next;
   };
 
-  // Hydrate the catalog from the API once per mount. A failure leaves the list
-  // empty; per-action toasts explain what the server rejected.
+  // Hydrate the catalog from the API once per mount. One retry covers a brief
+  // API restart; if it still fails, say so instead of silently showing stale
+  // or empty data.
   useEffect(() => {
     let cancelled = false;
-    void api
-      .listCourses()
-      .then((courses) => {
+    async function hydrate(attempt: number): Promise<void> {
+      try {
+        const courses = await api.listCourses();
         if (!cancelled) commit({ ...dataRef.current, courses });
-      })
-      .catch(() => undefined);
+      } catch {
+        if (cancelled) return;
+        if (attempt > 0) {
+          toast("Could not load courses", "Check that the KFlow API is running, then refresh.");
+        } else {
+          setTimeout(() => void hydrate(attempt + 1), 1200);
+        }
+      }
+    }
+    void hydrate(0);
     return () => {
       cancelled = true;
     };
-    // commit/dataRef are stable-by-design helpers from the provider.
+    // commit/dataRef/toast are stable-by-design helpers from the provider.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 

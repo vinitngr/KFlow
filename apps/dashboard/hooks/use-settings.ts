@@ -12,6 +12,7 @@ export type SettingsSection =
   | "refundPolicy"
   | "enrollmentPolicy"
   | "paymentPolicy"
+  | "paymentGateway"
   | "demoPolicy"
   | "notifications";
 
@@ -38,6 +39,13 @@ function sliceOf(doc: AdminSettingsDoc, section: SettingsSection): object {
       return doc.enrollmentPolicy;
     case "paymentPolicy":
       return doc.paymentPolicy;
+    case "paymentGateway":
+      return {
+        provider: doc.paymentGateway.provider,
+        razorpayKeyId: doc.paymentGateway.razorpayKeyId,
+        razorpayKeySecret: doc.paymentGateway.razorpayKeySecret,
+        razorpayWebhookSecret: doc.paymentGateway.razorpayWebhookSecret,
+      };
     case "demoPolicy":
       return doc.demoPolicy;
     case "notifications":
@@ -45,12 +53,32 @@ function sliceOf(doc: AdminSettingsDoc, section: SettingsSection): object {
   }
 }
 
-/** Empty string means "unset" on the wire. */
+/** Wire shape of the gateway section when saving: secrets only if typed. */
+function gatewayPayload(gateway: AdminSettingsDoc["paymentGateway"]): Record<string, unknown> {
+  const payload: Record<string, unknown> = {
+    provider: gateway.provider,
+    razorpayKeyId: gateway.razorpayKeyId.trim(),
+  };
+  if (gateway.razorpayKeySecret) payload.razorpayKeySecret = gateway.razorpayKeySecret;
+  if (gateway.razorpayWebhookSecret) payload.razorpayWebhookSecret = gateway.razorpayWebhookSecret;
+  return payload;
+}
+
+/** Empty string means "unset" on the wire; gateway secrets are never echoed. */
 function normalize(doc: AdminSettingsDoc): AdminSettingsDoc {
+  const gateway = doc.paymentGateway;
   return {
     ...doc,
     workspaceName: doc.workspaceName.trim() || doc.workspaceName,
     supportEmail: doc.supportEmail?.trim() ? doc.supportEmail.trim() : null,
+    paymentGateway: {
+      provider: gateway?.provider ?? "none",
+      razorpayKeyId: gateway?.razorpayKeyId ?? "",
+      razorpayKeySecret: "",
+      razorpayWebhookSecret: "",
+      razorpayKeySecretConfigured: Boolean(gateway?.razorpayKeySecretConfigured),
+      razorpayWebhookSecretConfigured: Boolean(gateway?.razorpayWebhookSecretConfigured),
+    },
   };
 }
 
@@ -108,7 +136,11 @@ export function useSettings() {
       const payload: Record<string, unknown> =
         section === "general"
           ? { workspaceName: normalized.workspaceName, supportEmail: normalized.supportEmail, tags: normalized.tags }
-          : { [section]: normalized[section] };
+          // The gateway secrets live on the raw doc; normalize() blanks them
+          // for display, so read them before that to actually send them.
+          : section === "paymentGateway"
+            ? { paymentGateway: gatewayPayload(doc.paymentGateway) }
+            : { [section]: normalized[section] };
 
       setSavingSection(section);
       try {
@@ -158,6 +190,8 @@ export function useSettings() {
           return { ...prev, enrollmentPolicy: savedRef.current.enrollmentPolicy };
         case "paymentPolicy":
           return { ...prev, paymentPolicy: savedRef.current.paymentPolicy };
+        case "paymentGateway":
+          return { ...prev, paymentGateway: savedRef.current.paymentGateway };
         case "demoPolicy":
           return { ...prev, demoPolicy: savedRef.current.demoPolicy };
         case "notifications":

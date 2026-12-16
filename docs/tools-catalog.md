@@ -43,6 +43,24 @@ tool is ready to implement.
 - **Returns:** description, syllabus module titles, batches (schedule, Meet timing), demo policy (enabled, capacity, seats left).
 - **Live as:** `GET /api/tools/courses/{courseId}`.
 
+### `enroll_learner` — enroll + payment link
+- **Input:** `name`, `phone?` (production: `X-Phone-Number` header is the identity), `email?`, `courseId`, `batchId?`, `idempotencyKey?`.
+- **Behavior:** find-or-create the contact by phone, enforce the workspace enrollment policy, create (or reuse) the pending order + Razorpay payment link. Never duplicates on retries.
+- **Live as:** `POST /api/tools/enroll_learner`.
+
+### `create_order` — payment link for an existing learner
+- **Input:** `phone?`/header, `courseId`, `batchId?`, `idempotencyKey?`. The learner must exist already.
+- **Live as:** `POST /api/tools/create_order`.
+
+### `check_payment_status` — gateway-webhook truth
+- **Input:** `phone?`/header, `courseId` or `orderId`. Phone-locked: another number's order id → 404.
+- **Returns:** order status (`paid` / `pending` / `failed` / `cancelled`), paid amount, link expiry, summary line.
+- **Live as:** `POST /api/tools/check_payment_status`.
+
+### `regenerate_payment_link` — fresh link for an unpaid order
+- **Input:** `phone?`/header, `courseId` or `orderId`; capped by the workspace regeneration policy.
+- **Live as:** `POST /api/tools/regenerate_payment_link`.
+
 ## 📋 Designed (contract written, not built)
 
 | Tool | Input | Purpose |
@@ -77,14 +95,6 @@ tool is ready to implement.
 ### `check_demo_history`
 - **Input:** `phone` (+ optional `courseId`).
 - **Returns:** demos attended, whether another free demo is allowed.
-
-### `create_order` (payments — next module)
-- **Input:** `phone`, `courseId`, `batchId?`.
-- **Behavior:** order `pending` at the course price → returns a gateway payment link for the agent to send. Never trusts chat for confirmation.
-
-### `check_payment_status`
-- **Input:** `phone`, `courseId` (or `orderId`).
-- **Returns:** `paid` / `awaiting` / `not visible yet` — gateway-webhook truth only.
 
 ## Out of scope for tools (by design)
 

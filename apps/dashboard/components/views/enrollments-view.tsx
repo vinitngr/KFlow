@@ -3,43 +3,24 @@
 import { useMemo, useState } from "react";
 import Link from "next/link";
 import { useKFlow } from "@/hooks/use-kflow";
-import { Chip, Kpi, Pill } from "@/components/ui/primitives";
-import { formatDateShort, todayISO } from "@/lib/course-schedule";
-import { inr, sum } from "@/lib/utils";
-import { MOCK_DEMO_PENDING, MOCK_ENROLLMENTS } from "@/lib/enrollment-mock";
+import { useEnrollments } from "@/hooks/use-enrollments";
+import { messageOf } from "@/lib/course-api";
+import { EnrollmentModal } from "@/components/modals/enrollment-modal";
+import { Button, Chip, Kpi, Pill } from "@/components/ui/primitives";
+import { formatDateShort } from "@/lib/course-schedule";
+import { inr } from "@/lib/utils";
+import type { EnrollmentRowInfo } from "@/lib/types";
 
 /**
- * Workspace-wide enrollment pipeline.
+ * Workspace-wide enrollment pipeline, backed by GET /api/admin/enrollments.
  *
- * Rows are aggregated from the real course API (course learners + demo
- * joiners). Only the payment column is simulated: the orders module does not
- * exist yet, so `paid` is derived from the enrollment source until a real
- * order can say otherwise. When `POST /api/admin/orders` lands, this view
- * swaps to that feed without changing its layout.
+ * Rows are enrollment + order truth from the API: payment state is gateway
+ * (webhook) truth, not derived. Order-only rows (seat hold off) appear while a
+ * payment is outstanding; the list refreshes on a light poll so a webhook
+ * payment shows up without a manual reload.
  */
 
 type Pipeline = "all" | "paid" | "awaiting" | "overdue" | "demo" | "dropped";
-
-/** Days an order may stay unpaid before the team should act (grace policy). */
-const GRACE_DAYS = 7;
-
-interface Row {
-  key: string;
-  learnerId: string;
-  name: string;
-  phone: string;
-  email: string;
-  courseId: string;
-  courseTitle: string;
-  price: number;
-  batchName: string;
-  enrolledAt: string;
-  progress: number;
-  status: string;
-  source: string;
-  /** Simulated until the orders module exists. */
-  payment: "paid" | "awaiting";
-}
 
 const PIPELINES: { id: Pipeline; label: string }[] = [
   { id: "all", label: "All" },
@@ -50,65 +31,55 @@ const PIPELINES: { id: Pipeline; label: string }[] = [
   { id: "dropped", label: "Dropped" },
 ];
 
-/** Days an order has been unpaid; negative before enrolment day. */
-function unpaidDays(enrolledAt: string, today: string): number {
-  return Math.floor((Date.parse(today) - Date.parse(enrolledAt)) / 86_400_000);
+function statusTone(status: string): Parameters<typeof Pill>[0]["tone"] {
+  if (status === "active") return "success";
+  if (status === "dropped") return "danger";
+  if (status === "completed") return "brand";
+  if (status === "stalled") return "warn";
+  return "neutral";
+}
+
+function paymentPill(row: EnrollmentRowInfo) {
+  const order = row.order;
+  if (!order) return <Pill tone="neutral">No order</Pill>;
+  if (order.status === "paid") return <Pill tone="success">Paid</Pill>;
+  if (order.status === "failed") return <Pill tone="danger">Failed</Pill>;
+  if (order.status === "cancelled") return <Pill tone="neutral">Cancelled</Pill>;
+  if (order.overdue) return <Pill tone="danger">Overdue</Pill>;
+  return <Pill tone="warn">Awaiting</Pill>;
 }
 
 export function EnrollmentsView() {
+  const { toast } = useKFlow();
   const { data } = useKFlow();
+  const { rows, counts, loading, error, busyId, reload, create, regenerate, markPaid, drop } =
+    useEnrollments();
   const [filter, setFilter] = useState<Pipeline>("all");
-  const today = todayISO();
+  const [modalOpen, setModalOpen] = useState(false);
 
-  const rows = useMemo<Row[]>(() => {
-    const list: Row[] = MOCK_ENROLLMENTS.map((sample) => ({ ...sample, key: sample.id, learnerId: sample.id }));
-    for (const course of data.courses) {
-      const batchName = new Map(course.batches.map((b) => [b.id, b.name]));
-      for (const learner of course.learners) {
-        list.push({
-          key: `${course.id}:${learner.id}`,
-          learnerId: learner.id,
-          name: learner.name,
-          phone: learner.phone,
-          email: learner.email,
-          courseId: course.id,
-          courseTitle: course.title,
-          price: course.price,
-          batchName: learner.batchId ? (batchName.get(learner.batchId) ?? "—") : "Unassigned",
-          enrolledAt: learner.enrolledAt,
-          progress: learner.progress,
-          status: learner.status,
-          source: learner.source,
-          // Simulated: paid orders came through the WhatsApp order flow;
-          // demo/manual enrollments wait for an order to exist.
-          payment: learner.source === "order" ? "paid" : "awaiting",
-        });
-      }
-    }
-    return list.sort((a, b) => b.enrolledAt.localeCompare(a.enrolledAt));
-  }, [data.courses]);
-
-  const demoPending = MOCK_DEMO_PENDING.length + sum(
-    data.courses.map((course) => course.demoJoiners.filter((j) => j.status === "pending").length),
-  );
+  const liveCourses = useMemo(() => data.courses.filter((course) => course.status === "Live"), [data.courses]);
 
   const filtered = rows.filter((row) => {
-    const overdue =
-      row.payment === "awaiting" && unpaidDays(row.enrolledAt, today) > GRACE_DAYS;
+    const order = row.order;
     if (filter === "all") return true;
     if (filter === "dropped") return row.status === "dropped";
-    if (filter === "overdue") return overdue;
-    if (filter === "paid") return row.payment === "paid" && row.status !== "dropped";
-    if (filter === "awaiting") return row.payment === "awaiting" && !overdue;
+    if (filter === "paid") return order?.status === "paid";
+    if (filter === "overdue") return order?.overdue === true;
+    if (filter === "awaiting")
+      return (order?.status === "pending" || order?.status === "failed") && !order.overdue;
     return false; // "demo" is rendered from the separate panel below
   });
 
-  const active = rows.filter((r) => r.status !== "dropped");
-  const paidCount = active.filter((r) => r.payment === "paid").length;
-  const overdueCount = active.filter(
-    (r) => r.payment === "awaiting" && unpaidDays(r.enrolledAt, today) > GRACE_DAYS,
-  ).length;
-  const awaitingCount = active.length - paidCount - overdueCount;
+  async function runAction(row: EnrollmentRowInfo, action: (row: EnrollmentRowInfo) => Promise<void>, done: string) {
+    try {
+      await action(row);
+      toast(done, undefined);
+    } catch (caught) {
+      toast(messageOf(caught, "Try again in a moment."), undefined);
+    }
+  }
+
+  const actionBusy = (row: EnrollmentRowInfo) => busyId === row.id;
 
   return (
     <>
@@ -121,15 +92,15 @@ export function EnrollmentsView() {
       </header>
 
       <div className="px-8 pt-5 pb-11">
-        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-          <Kpi label="Enrollments" value={rows.length} detail={`${rows.filter((r) => r.status === "active").length} active right now`} />
-          <Kpi label="Paid" value={paidCount} detail="confirmed by order (simulated)" />
-          <Kpi label="Awaiting payment" value={awaitingCount} detail="seat held, order pending" />
-          <Kpi label="Overdue" value={overdueCount} detail={`unpaid past ${GRACE_DAYS}-day grace`} />
-          <Kpi label="Demo pending" value={demoPending} detail="waiting for admin approval" />
+        <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
+          <Kpi label="Enrollments" value={counts.total} detail={`${counts.total - counts.dropped} not dropped`} />
+          <Kpi label="Paid" value={counts.paid} detail="confirmed by the gateway" />
+          <Kpi label="Awaiting payment" value={counts.awaiting} detail="seat held, order pending" />
+          <Kpi label="Overdue" value={counts.overdue} detail="past the workspace grace period" />
+          <Kpi label="Dropped" value={counts.dropped} detail="seats released" />
         </div>
 
-        <div className="mt-[18px] flex flex-wrap items-center gap-2.5">
+        <div className="mt-[18px] flex flex-wrap items-center justify-between gap-2.5">
           <div className="flex flex-wrap gap-1.5">
             {PIPELINES.map((p) => (
               <Chip key={p.id} active={filter === p.id} onClick={() => setFilter(p.id)}>
@@ -137,9 +108,40 @@ export function EnrollmentsView() {
               </Chip>
             ))}
           </div>
+          <div className="flex items-center gap-2">
+            <Button size="sm" variant="ghost" onClick={() => void reload()}>
+              Refresh
+            </Button>
+            <Button size="sm" variant="pri" onClick={() => setModalOpen(true)}>
+              New enrollment
+            </Button>
+          </div>
         </div>
 
-        {filter === "demo" ? (
+        {error ? (
+          <div className="mt-4 rounded-xl border border-line bg-card p-6 text-center text-[13px] text-danger">{error}</div>
+        ) : null}
+
+        {modalOpen ? (
+          <EnrollmentModal
+            courses={liveCourses}
+            onClose={() => setModalOpen(false)}
+            onCreate={async (input) => {
+              const order = await create(input);
+              toast(
+                "Enrollment created",
+                order.paymentUrl ? `Payment link ready: ${order.id}` : `Order ${order.id} is pending`,
+              );
+              return order;
+            }}
+          />
+        ) : null}
+
+        {loading ? (
+          <div className="mt-4 rounded-xl border border-line bg-card p-6 text-center text-[13px] text-mute">
+            Loading enrollments…
+          </div>
+        ) : filter === "demo" ? (
           <DemoPendingPanel />
         ) : filtered.length === 0 ? (
           <div className="mt-4 rounded-xl border border-line bg-card p-6 text-center text-[13px] text-mute">
@@ -149,7 +151,7 @@ export function EnrollmentsView() {
           <table className="mt-4 w-full border-collapse overflow-hidden rounded-lg border border-line">
             <thead>
               <tr>
-                {["Learner", "Course", "Batch", "Source", "Enrolled", "Progress", "Payment", "Status", ""].map((h) => (
+                {["Learner", "Course", "Batch", "Source", "Enrolled", "Payment", "Status", "Actions"].map((h) => (
                   <th key={h} className="border-b border-line bg-col px-3 py-2 text-left text-[11px] font-semibold uppercase tracking-[0.05em] text-mute">
                     {h}
                   </th>
@@ -158,33 +160,81 @@ export function EnrollmentsView() {
             </thead>
             <tbody>
               {filtered.map((row) => (
-                <tr key={row.key} className="border-t border-line hover:bg-col/40">
+                <tr key={`${row.kind}:${row.id}`} className="border-t border-line hover:bg-col/40">
                   <td className="px-3 py-2.5">
                     <div className="text-[12.5px] font-semibold text-ink">{row.name}</div>
-                    <div className="text-[11px] text-mute">{row.phone} · {row.email}</div>
+                    <div className="text-[11px] text-mute">
+                      {row.phone}
+                      {row.email ? ` · ${row.email}` : ""}
+                    </div>
                   </td>
                   <td className="px-3 py-2.5">
                     <div className="text-[12.5px] text-ink">{row.courseTitle}</div>
-                    <div className="text-[11px] text-mute">{row.courseId} · {inr(row.price)}</div>
+                    <div className="text-[11px] text-mute">{inr(row.price)}</div>
                   </td>
-                  <td className="px-3 py-2.5 text-[12.5px] text-ink-2">{row.batchName}</td>
-                  <td className="px-3 py-2.5"><Pill tone={row.source === "order" ? "brand" : row.source === "demo" ? "accent" : "neutral"}>{row.source}</Pill></td>
-                  <td className="px-3 py-2.5 text-[12.5px] text-ink-2">{formatDateShort(row.enrolledAt)}</td>
-                  <td className="px-3 py-2.5 text-[12.5px] text-ink-2">{row.progress}%</td>
+                  <td className="px-3 py-2.5 text-[12.5px] text-ink-2">{row.batchName ?? "Unassigned"}</td>
                   <td className="px-3 py-2.5">
-                    {row.payment === "paid" ? (
-                      <Pill tone="success">Paid</Pill>
-                    ) : unpaidDays(row.enrolledAt, today) > GRACE_DAYS ? (
-                      <Pill tone="danger">{`Overdue · ${unpaidDays(row.enrolledAt, today)}d`}</Pill>
+                    <Pill tone={row.source === "order" ? "brand" : row.source === "demo" ? "accent" : "neutral"}>
+                      {row.source}
+                    </Pill>
+                  </td>
+                  <td className="px-3 py-2.5 text-[12.5px] text-ink-2">
+                    {row.enrolledAt ? formatDateShort(row.enrolledAt) : "—"}
+                    {row.kind === "enrollment" ? <span className="ml-1 text-mute">· {row.progress}%</span> : null}
+                  </td>
+                  <td className="px-3 py-2.5">{paymentPill(row)}</td>
+                  <td className="px-3 py-2.5">
+                    {row.kind === "order" ? (
+                      <Pill tone="neutral">order only</Pill>
                     ) : (
-                      <Pill tone="warn">Awaiting</Pill>
+                      <Pill tone={statusTone(row.status)}>{row.status}</Pill>
                     )}
                   </td>
-                  <td className="px-3 py-2.5"><Pill tone={row.status === "active" ? "success" : row.status === "dropped" ? "danger" : row.status === "completed" ? "brand" : "warn"}>{row.status}</Pill></td>
-                  <td className="px-3 py-2.5 text-right">
-                    <Link href={`/courses/${row.courseId}?tab=learners`} className="text-[12px] font-medium text-brand hover:underline">
-                      Open
-                    </Link>
+                  <td className="px-3 py-2.5">
+                    <div className="flex flex-wrap items-center justify-end gap-2.5 text-[12px] font-medium">
+                      {row.order?.paymentUrl && row.actions.hasPaymentLink ? (
+                        <a href={row.order.paymentUrl} target="_blank" rel="noreferrer" className="text-brand hover:underline">
+                          Pay link
+                        </a>
+                      ) : null}
+                      {row.actions.canRegenerateLink ? (
+                        <button
+                          disabled={actionBusy(row)}
+                          className="text-brand hover:underline disabled:opacity-50"
+                          onClick={() =>
+                            void runAction(row, regenerate, "A fresh payment link was generated")
+                          }
+                        >
+                          New link
+                        </button>
+                      ) : null}
+                      {row.actions.canMarkPaid ? (
+                        <button
+                          disabled={actionBusy(row)}
+                          className="text-ink-2 hover:text-ink hover:underline disabled:opacity-50"
+                          onClick={() => void runAction(row, markPaid, "Order marked paid")}
+                        >
+                          Mark paid
+                        </button>
+                      ) : null}
+                      {row.actions.canDrop ? (
+                        <button
+                          disabled={actionBusy(row)}
+                          className="text-danger hover:underline disabled:opacity-50"
+                          onClick={() => {
+                            if (!window.confirm(`Drop ${row.name} from ${row.courseTitle}? The pending order is closed.`)) return;
+                            void runAction(row, drop, "Learner dropped and the seat was released");
+                          }}
+                        >
+                          Drop
+                        </button>
+                      ) : null}
+                      {row.kind === "enrollment" ? (
+                        <Link href={`/courses/${row.courseId}?tab=learners`} className="text-brand hover:underline">
+                          Open
+                        </Link>
+                      ) : null}
+                    </div>
                   </td>
                 </tr>
               ))}
@@ -193,11 +243,7 @@ export function EnrollmentsView() {
         )}
 
         <div className="mt-4 rounded-lg border border-line bg-col/40 px-3.5 py-2.5 text-[12px] text-mute">
-          Rows include <b className="text-ink-2">sample data</b> so the pipeline is visible before
-          the orders backend exists. Payment is derived (order → paid, demo/manual → awaiting);
-          an unpaid order past the {GRACE_DAYS}-day grace shows <b className="text-ink-2">Overdue</b> for
-          the team to act — reminder, cash/manual mark-paid, or drop. Real states arrive with the
-          orders module and this table swaps to that feed.
+          Payment state is confirmed by the gateway webhook; the board refreshes itself every few seconds.
         </div>
       </div>
     </>
@@ -206,34 +252,22 @@ export function EnrollmentsView() {
 
 function DemoPendingPanel() {
   const { data } = useKFlow();
-  const pending = [
-    ...MOCK_DEMO_PENDING.map((sample) => ({
-      id: sample.id,
-      name: sample.name,
-      phone: sample.phone,
-      email: sample.email,
-      courseTitle: sample.courseTitle,
-      requestedAt: sample.requestedAt,
-      preferredBatchName: sample.preferredBatchName,
-      href: "/courses",
-    })),
-    ...data.courses.flatMap((course) =>
-      course.demoJoiners
-        .filter((joiner) => joiner.status === "pending")
-        .map((joiner) => ({
-          id: joiner.id,
-          name: joiner.name,
-          phone: joiner.phone,
-          email: joiner.email,
-          courseTitle: course.title,
-          requestedAt: joiner.requestedAt.slice(0, 10),
-          preferredBatchName: joiner.preferredBatchId
-            ? (course.batches.find((b) => b.id === joiner.preferredBatchId)?.name ?? "—")
-            : null,
-          href: `/courses/${course.id}?tab=demo`,
-        })),
-    ),
-  ];
+  const pending = data.courses.flatMap((course) =>
+    course.demoJoiners
+      .filter((joiner) => joiner.status === "pending")
+      .map((joiner) => ({
+        id: joiner.id,
+        name: joiner.name,
+        phone: joiner.phone,
+        email: joiner.email,
+        courseTitle: course.title,
+        requestedAt: joiner.requestedAt.slice(0, 10),
+        preferredBatchName: joiner.preferredBatchId
+          ? (course.batches.find((b) => b.id === joiner.preferredBatchId)?.name ?? "—")
+          : null,
+        href: `/courses/${course.id}?tab=demo`,
+      })),
+  );
 
   if (pending.length === 0) {
     return (
@@ -259,7 +293,10 @@ function DemoPendingPanel() {
           <tr key={item.id} className="border-t border-line hover:bg-col/40">
             <td className="px-3 py-2.5">
               <div className="text-[12.5px] font-semibold text-ink">{item.name}</div>
-              <div className="text-[11px] text-mute">{item.phone} · {item.email}</div>
+              <div className="text-[11px] text-mute">
+                {item.phone}
+                {item.email ? ` · ${item.email}` : ""}
+              </div>
             </td>
             <td className="px-3 py-2.5 text-[12.5px] text-ink-2">{item.courseTitle}</td>
             <td className="px-3 py-2.5 text-[12.5px] text-ink-2">{formatDateShort(item.requestedAt)}</td>
