@@ -2,17 +2,22 @@ from __future__ import annotations
 
 import logging
 import secrets
+from datetime import timedelta
 from pathlib import Path
 
 from fastapi import FastAPI
+from kflow_core import normalize_topic, topic_tokens
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.openapi.docs import get_swagger_ui_html
 from fastapi.responses import HTMLResponse, JSONResponse
 from kflow_db import (
     Base,
     BootstrapState,
+    Contact,
     DEFAULT_ORG_ID,
     DEFAULT_ORG_NAME,
+    DemandEntry,
+    DemandTopic,
     Organization,
     TeamProfile,
     User,
@@ -304,6 +309,97 @@ def _migrate_sqlite(engine) -> None:
         _drop_enrollment_contact_course_unique(conn)
 
 
+
+def _seed_demand_samples(session_factory) -> None:
+    """Development-only sample demand so the radar is populated before the
+    first live WhatsApp asks arrive. Same test number appears on several
+    topics, like a developer poking the bot; entries with a phone resolve
+    name/email through contacts, anonymous ones stay as unverified asks."""
+    with session_factory() as db:
+        if db.scalar(select(func.count()).select_from(DemandTopic)):
+            return
+        now = utcnow()
+        dev_phone = "+919000000001"
+        samples = [
+            {
+                "topic": "Kubernetes for developers",
+                "category": "Tech",
+                "format": "Online",
+                "budget_max": 12000,
+                "status": "detected",
+                "entries": [
+                    (dev_phone, 5, "Do you have a Kubernetes course? After Go for Backend.", "Online", None, 12000),
+                    ("+919820011223", 3, "Looking for k8s for backend devs", "Online", None, 10000),
+                    (None, 1, "k8s course?", None, None, None),
+                ],
+            },
+            {
+                "topic": "Spoken English for interviews",
+                "category": "Non-tech",
+                "format": "Remote live",
+                "budget_max": 4000,
+                "status": "considering",
+                "entries": [
+                    (dev_phone, 4, "Can we get a live spoken English batch?", "Remote live", "Beginner", 3500),
+                    ("+919820011223", 2, "Need interview English practice", "Remote live", None, 4000),
+                ],
+            },
+            {
+                "topic": "Excel & Power BI for finance teams",
+                "category": "Non-tech",
+                "format": "Online",
+                "budget_max": 5000,
+                "status": "detected",
+                "entries": [
+                    ("+919812345678", 3, "Any Excel + Power BI course for accountants?", "Online", None, 5000),
+                    ("+919812345679", 0, "Need Power BI dashboards for work", "Online", None, 4500),
+                ],
+            },
+        ]
+        for sample in samples:
+            timestamps = [now - timedelta(days=days, hours=index) for index, (_, days, *_rest) in enumerate(sample["entries"])]
+            earliest = min(timestamps)
+            topic = DemandTopic(
+                topic=sample["topic"],
+                normalized_key=normalize_topic(sample["topic"]),
+                keywords=sorted(topic_tokens(sample["topic"])),
+                category=sample["category"],
+                format=sample["format"],
+                budget_min=None,
+                budget_max=sample["budget_max"],
+                status=sample["status"],
+                created_at=earliest,
+                updated_at=max(timestamps),
+            )
+            db.add(topic)
+            db.flush()
+            for index, (phone, days, asked, mode, level, budget_max) in enumerate(sample["entries"]):
+                stamp = timestamps[index]
+                contact = None
+                if phone:
+                    contact = db.scalar(select(Contact).where(Contact.phone == phone))
+                    if contact is None:
+                        contact = Contact(name=phone, phone=phone, source="waitlist")
+                        db.add(contact)
+                        db.flush()
+                db.add(
+                    DemandEntry(
+                        topic_id=topic.id,
+                        contact_id=contact.id if contact else None,
+                        phone=phone,
+                        asked_topic=asked,
+                        format=mode,
+                        level=level,
+                        budget_max=budget_max,
+                        source="kipps",
+                        created_at=stamp,
+                        updated_at=stamp,
+                    )
+                )
+        db.commit()
+        logger.info("Seeded sample demand topics for development")
+
+
 def create_app(settings: Settings | None = None) -> FastAPI:
     settings = settings or Settings()
     configure_logging(settings.log_level, settings.resolved_log_format)
@@ -334,6 +430,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     _ensure_bootstrap_claim(session_factory, settings)
     _ensure_team_profiles(session_factory)
     _bootstrap_settings(session_factory, settings)
+    if settings.is_development:
+        _seed_demand_samples(session_factory)
 
     register_error_handlers(app)
 

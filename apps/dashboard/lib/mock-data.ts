@@ -544,15 +544,9 @@ export function createInitialData(now: number = PREVIEW_NOW, persona: SeedPerson
     },
   ];
 
-  const demand: Demand[] = [
-    { id: "DM-01", topic: "Kubernetes for developers", cat: "Tech", mode: "Online", asks: 23, trend: 41, wait: 23, price: 5999, status: "detected", spark: [1, 2, 2, 3, 5, 4, 6], course: null, quotes: ["Do you have a Kubernetes course?", "Looking for Kubernetes after the Go course", "Anything on k8s for backend devs?"], ai: "Mostly backend developers who finished Go for Backend. 70% prefer self-paced." },
-    { id: "DM-02", topic: "Spoken English for interviews (live batch)", cat: "Non-tech", mode: "Remote live", asks: 31, trend: 18, wait: 31, price: 2999, status: "considering", spark: [3, 4, 4, 5, 4, 6, 5], course: null, quotes: ["Is there a weekend batch for interview English?", "Need speaking practice with a coach, not videos", "Can we get a live version of Spoken English?"], ai: "Learners finish the self-paced Spoken English and ask for live practice. High completion makes this a strong upsell." },
-    { id: "DM-03", topic: "Excel & Power BI for finance teams", cat: "Non-tech", mode: "Online", asks: 17, trend: 9, wait: 17, price: 3499, status: "detected", spark: [2, 2, 3, 2, 3, 3, 3], course: null, quotes: ["Any Excel course for accountants?", "Need Power BI dashboards for work"], ai: "Mostly working professionals and corporate buyers. Several asked for GST-ready invoices, so likely company-paid." },
-    { id: "DM-04", topic: "Advanced Rust: async & systems", cat: "Tech", mode: "Remote live", asks: 14, trend: 33, wait: 14, price: 7999, status: "building", spark: [1, 1, 2, 2, 3, 3, 4], course: "CRS-07", quotes: ["What after Rust Fundamentals?", "Want async Rust and tokio"], ai: "Comes from the 31% who completed Rust Fundamentals. Draft course already exists." },
-    { id: "DM-05", topic: "Public speaking & storytelling", cat: "Non-tech", mode: "Remote live", asks: 12, trend: 6, wait: 12, price: 3999, status: "detected", spark: [1, 2, 1, 2, 2, 2, 2], course: null, quotes: ["Any course on presentations?", "I freeze when I have to speak at work"], ai: "Overlaps with Spoken English learners. Could be bundled as a second module." },
-    { id: "DM-06", topic: "Video editing for creators", cat: "Non-tech", mode: "Online", asks: 9, trend: 22, wait: 9, price: 2499, status: "detected", spark: [0, 1, 1, 1, 2, 2, 3], course: null, quotes: ["Teach video editing for reels?"], ai: "Fast growing but small. Worth watching another two weeks." },
-    { id: "DM-00", topic: "Freelancing starter", cat: "Non-tech", mode: "Online", asks: 46, trend: 0, wait: 46, price: 1999, status: "live", spark: [4, 5, 6, 7, 8, 8, 8], course: "CRS-06", quotes: ["How do I find clients?"], ai: "Launched last month. 46 waitlisted learners were notified, 31 enrolled." },
-  ];
+  // Demand is server-owned: `use-kflow.tsx` hydrates it from
+  // `/api/admin/demand`. No seeded mock rows stay here.
+  const demand: Demand[] = [];
 
   // Courses are server-owned now: the provider hydrates them from
   // `/api/admin/courses`. `course-mock.ts` stays on disk as a reference seed.

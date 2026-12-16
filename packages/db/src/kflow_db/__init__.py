@@ -10,6 +10,7 @@ from .courses import (
     DemoJoiner,
     Enrollment,
 )
+from .demand import DemandEntry, DemandTopic
 from .orders import Order, PaymentEvent
 from .organization import DEFAULT_ORG_ID, DEFAULT_ORG_NAME, Organization
 from .session import create_engine_from_url, create_session_factory
@@ -23,6 +24,8 @@ __all__ = [
     "Base",
     "BootstrapState",
     "Contact",
+    "DemandEntry",
+    "DemandTopic",
     "ContactTag",
     "Course",
     "CourseAsset",

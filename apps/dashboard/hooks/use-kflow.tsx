@@ -6,6 +6,7 @@ import type {
   Chat,
   Course,
   Demand,
+  DemandDay,
   GroupKind,
   LogEntry,
   LogType,
@@ -27,6 +28,7 @@ import { LOCK_TTL, MIN, escalationOf, first, mAgo, replace, slaFor } from "@/lib
 import { load, rank, type Ranked } from "@/lib/routing";
 import { useAuth } from "@/hooks/use-auth";
 import { useCourseSlice, type CourseActions } from "@/hooks/kflow/use-course-slice";
+import { deleteDemand, listDemand, updateDemandStatus } from "@/lib/demand-api";
 
 export interface ToastItem {
   id: number;
@@ -45,6 +47,7 @@ interface KFlowContext {
   confirm: boolean;
   fresh: string | null;
   courseActions: CourseActions;
+  demandDaily: DemandDay[];
 
   setConfirm: (v: boolean) => void;
   toast: (msg: string, sub?: string) => void;
@@ -83,8 +86,8 @@ interface KFlowContext {
   rreject: (id: string) => void;
   simRefund: () => void;
 
-  dStatus: (id: string, s: Demand["status"]) => void;
-  dDismiss: (id: string) => void;
+  dStatus: (id: string, s: Demand["status"]) => Promise<void>;
+  dDismiss: (id: string) => Promise<void>;
 
   toggleMember: (id: string) => void;
 
@@ -111,6 +114,7 @@ export function KFlowProvider({ children }: { children: ReactNode }) {
   const router = useRouter();
   const { user } = useAuth();
   const [data, setData] = useState<Data>(createInitialData);
+  const [demandDaily, setDemandDaily] = useState<DemandDay[]>([]);
   const dataRef = useRef(data);
   // True once the hydration effect has read the saved theme from localStorage.
   const themeLoaded = useRef(false);
@@ -119,6 +123,34 @@ export function KFlowProvider({ children }: { children: ReactNode }) {
     dataRef.current = next;
     setData(next);
   };
+
+  async function refreshDemand(): Promise<void> {
+    const feed = await listDemand();
+    commit({ ...dataRef.current, demand: feed.demand });
+    setDemandDaily(feed.summary.daily ?? []);
+  }
+
+  /* Demand radar comes from the FastAPI demand module; retry once on a brief
+     API restart so the page settles after the API comes back. */
+  useEffect(() => {
+    let cancelled = false;
+    async function hydrate(attempt: number): Promise<void> {
+      try {
+        const feed = await listDemand();
+        if (cancelled) return;
+        commit({ ...dataRef.current, demand: feed.demand });
+        setDemandDaily(feed.summary.daily ?? []);
+      } catch {
+        if (cancelled) return;
+        if (attempt === 0) setTimeout(() => void hydrate(1), 1200);
+      }
+    }
+    void hydrate(0);
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
 
   /* The demo identity is the signed-in user: the mock seeds replace the admin
      persona with the session name so locks, escalations and ownership all read
@@ -443,7 +475,6 @@ export function KFlowProvider({ children }: { children: ReactNode }) {
     const id = `CH-${2109 + simC.current}`;
     const now = Date.now();
     let tickets = d.tickets;
-    let demand = d.demand;
     const courses = d.courses;
     const links: Chat["links"] = [];
 
@@ -477,29 +508,6 @@ export function KFlowProvider({ children }: { children: ReactNode }) {
       links.push({ k: "refund", id: rid });
     }
 
-    if (t.demand) {
-      const did = `DM-0${7 + simC.current}`;
-      demand = [
-        {
-          id: did,
-          topic: t.demand,
-          cat: "Tech",
-          mode: "Online",
-          asks: 1,
-          trend: 100,
-          wait: 1,
-          price: 3999,
-          status: "detected",
-          spark: [0, 0, 0, 0, 0, 0, 1],
-          course: null,
-          quotes: ["Do you have a UI/UX course for beginners?"],
-          ai: "First ask. Needs more signals before it is worth building.",
-        },
-        ...demand,
-      ];
-      links.push({ k: "demand", id: did });
-    }
-
     const chat: Chat = {
       id,
       name: t.name,
@@ -524,7 +532,7 @@ export function KFlowProvider({ children }: { children: ReactNode }) {
       tr: t.tr,
     };
 
-    commit({ ...d, chats: [chat, ...d.chats], tickets, demand, courses });
+    commit({ ...d, chats: [chat, ...d.chats], tickets, courses });
     setFresh(id);
     setTimeout(() => setFresh(null), 1700);
     router.push("/chats");
@@ -533,7 +541,7 @@ export function KFlowProvider({ children }: { children: ReactNode }) {
       const m = routeChat(id);
       toast(`New chat ${id}`, m ? `AI tagged it ${t.tags.join(", ")} and emailed ${m.name}` : "AI tagged it but nobody is available");
     } else {
-      toast(`New chat ${id}`, "AI is handling it and logged a demand signal");
+      toast(`New chat ${id}`, "AI is handling it");
     }
   };
 
@@ -656,19 +664,26 @@ export function KFlowProvider({ children }: { children: ReactNode }) {
   };
 
   /* ---------- demand / courses ---------- */
-  const dStatus = (id: string, s: Demand["status"]) => {
-    const d = dataRef.current;
-    const item = d.demand.find((x) => x.id === id);
-    if (!item) return;
-    commit({ ...d, demand: replace(d.demand, { ...item, status: s }) });
-    toast(item.topic, `Moved to ${s}`);
+  const dStatus = async (id: string, s: Demand["status"]) => {
+    const item = dataRef.current.demand.find((x) => x.id === id);
+    try {
+      await updateDemandStatus(id, s);
+      await refreshDemand();
+      toast(item?.topic ?? "Demand", `Moved to ${s}`);
+    } catch {
+      toast("Could not update demand", "Check that the KFlow API is running, then retry.");
+    }
   };
 
-  const dDismiss = (id: string) => {
-    const d = dataRef.current;
-    commit({ ...d, demand: d.demand.filter((x) => x.id !== id) });
-    toast("Signal dismissed");
-    closeModal();
+  const dDismiss = async (id: string) => {
+    try {
+      await deleteDemand(id);
+      await refreshDemand();
+      toast("Signal dismissed");
+      closeModal();
+    } catch {
+      toast("Could not dismiss demand", "Check that the KFlow API is running, then retry.");
+    }
   };
 
   /* ---------- team ---------- */
@@ -863,6 +878,7 @@ export function KFlowProvider({ children }: { children: ReactNode }) {
     confirm,
     fresh,
     courseActions,
+    demandDaily,
     setConfirm,
     toast,
     openModal,

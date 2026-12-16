@@ -32,10 +32,22 @@ from .orders import (
     can_transition,
     is_terminal,
 )
+from .demand import (
+    DEMAND_STATUSES,
+    MATCH_THRESHOLD,
+    candidate_score,
+    normalize_topic,
+    should_merge_topic,
+    topic_match_score,
+    topic_tokens,
+    merge_entry_fields,
+)
 from .tags import enrollment_tag_name, enrollment_tag_slug, tag_slug
 
 __all__ = [
     "ACTIVE_ENROLLMENT_STATUSES",
+    "DEMAND_STATUSES",
+    "MATCH_THRESHOLD",
     "ALLOWED_TRANSITIONS",
     "ENROLLABLE_BATCH_STATUSES",
     "ORDER_STATUSES",
@@ -44,6 +56,7 @@ __all__ = [
     "apply_transition",
     "can_regenerate_link",
     "can_transition",
+    "candidate_score",
     "check_batch_enrollable",
     "check_course_enrollable",
     "evaluate_enrollment",
@@ -52,11 +65,16 @@ __all__ = [
     "grace_ends_at",
     "is_overdue",
     "is_terminal",
+    "normalize_topic",
     "link_expired",
     "link_expiry",
     "order_expires_at",
     "payment_amount_accepted",
     "seats_left",
+    "should_merge_topic",
     "tag_slug",
+    "topic_match_score",
+    "topic_tokens",
     "to_subunits",
+    "merge_entry_fields",
 ]

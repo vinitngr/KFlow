@@ -77,17 +77,58 @@ export interface Refund {
   chk: ChecklistItem[];
 }
 
+export interface DemandEntry {
+  id: string;
+  contactId: string | null;
+  learnerName: string | null;
+  phone: string | null;
+  email: string | null;
+  format: string | null;
+  level: string | null;
+  budgetMin: number | null;
+  budgetMax: number | null;
+  notes: string | null;
+  askedTopic: string | null;
+  source: string | null;
+  conversationId: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface DemandDay {
+  date: string;
+  asks: number;
+  waitlist: number;
+}
+
 export interface Demand {
   id: string;
   topic: string;
+  normalizedKey: string;
+  keywords: string[];
+  category: string;
+  format: string | null;
+  level: string | null;
+  budgetMin: number | null;
+  budgetMax: number | null;
+  suggestedPrice: number;
+  currency: string;
+  status: DemandStatus;
+  asks: number;
+  waitlistCount: number;
+  potentialRevenue: number;
+  trendPct: number;
+  spark: number[];
+  linkedCourseId: string | null;
+  entries: DemandEntry[];
+  createdAt: string;
+  updatedAt: string;
+  // Short aliases kept for compact widgets.
   cat: string;
   mode: string;
-  asks: number;
-  trend: number;
   wait: number;
   price: number;
-  status: DemandStatus;
-  spark: number[];
+  trend: number;
   course: string | null;
   quotes: string[];
   ai: string;
