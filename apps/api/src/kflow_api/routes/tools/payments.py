@@ -35,8 +35,9 @@ router = APIRouter()
     summary="Enroll a learner and return the payment link",
     description=(
         "Creates or reuses the enrollment + pending order for this conversation's "
-        "phone and returns a gateway payment link. Idempotent: re-running with the "
-        "same idempotency key (or for the same learner) returns the same order."
+        "phone and returns a gateway payment link. The learner's email is required: "
+        "the mentor admits them to Google Meet with it. Idempotent: re-running with "
+        "the same idempotency key (or for the same learner) returns the same order."
     ),
 )
 def enroll_learner(

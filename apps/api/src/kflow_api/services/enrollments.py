@@ -50,7 +50,7 @@ def policies(db: Session, config: Settings) -> tuple[dict, dict]:
 def contact_for_phone(db: Session, *, name: str, phone: str, email: str | None) -> Contact:
     """One contact row per normalized phone across chat, orders, demos, and manual entry."""
     # Same phone + different entered name keeps the existing contact name.
-    return contact_service.contact_for_phone(
+    contact = contact_service.contact_for_phone(
         db,
         name=name,
         phone=phone,
@@ -58,6 +58,12 @@ def contact_for_phone(db: Session, *, name: str, phone: str, email: str | None) 
         source="order",
         overwrite_name=False,
     )
+    # Enrollment email is the one the mentor admits to Google Meet, so a newly
+    # provided email replaces an older contact email.
+    incoming_email = (email or "").strip()
+    if incoming_email and contact.email != incoming_email:
+        contact.email = incoming_email
+    return contact
 
 
 def _email_required(contact: Contact, policy: dict) -> bool:

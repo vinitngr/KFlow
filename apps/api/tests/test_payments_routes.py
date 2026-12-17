@@ -15,8 +15,9 @@ from typing import Any
 
 from fastapi.testclient import TestClient
 from kflow_api.services.api_keys import generate_api_key
-from kflow_db import Order, utcnow
+from kflow_db import Contact, Order, utcnow
 from kflow_payments.transport import HttpResponse
+from sqlalchemy import select
 
 from tests.course_fixtures import create_course
 
@@ -720,7 +721,7 @@ def _age_order(client: TestClient, order_id: str, *, days: int) -> None:
 
 
 def test_tool_enroll_check_status_and_regenerate(admin_client: TestClient) -> None:
-    use_gateway(admin_client)
+    transport = use_gateway(admin_client)
     course = create_course(admin_client, publish=True)
     batch_id = course["batches"][0]["id"]
     phone = "+919999999999"
@@ -734,11 +735,24 @@ def test_tool_enroll_check_status_and_regenerate(admin_client: TestClient) -> No
     assert unauth.status_code == 401
 
     headers = tool_headers(admin_client, phone)
+    # Email is required on the agent tool (Google Meet allow-list).
+    missing_email = admin_client.post(
+        "/api/tools/enroll_learner",
+        headers=headers,
+        json={"name": "Asha Rao", "courseId": course["id"], "batchId": batch_id},
+    )
+    assert missing_email.status_code == 422
+
     # Phone identity is required.
     raw = admin_client.post(
         "/api/tools/enroll_learner",
         headers=tool_headers(admin_client),
-        json={"name": "Asha Rao", "courseId": course["id"], "batchId": batch_id},
+        json={
+            "name": "Asha Rao",
+            "email": "asha@example.com",
+            "courseId": course["id"],
+            "batchId": batch_id,
+        },
     )
     assert raw.status_code == 400
 
@@ -749,6 +763,7 @@ def test_tool_enroll_check_status_and_regenerate(admin_client: TestClient) -> No
         json={
             "name": "Asha Rao",
             "phone": "+918888888888",
+            "email": "asha@example.com",
             "courseId": course["id"],
             "batchId": batch_id,
         },
@@ -761,6 +776,7 @@ def test_tool_enroll_check_status_and_regenerate(admin_client: TestClient) -> No
         headers=headers,
         json={
             "name": "Asha Rao",
+            "email": "asha@example.com",
             "courseId": course["id"],
             "batchId": batch_id,
             "idempotencyKey": "wa-enroll-1",
@@ -771,6 +787,7 @@ def test_tool_enroll_check_status_and_regenerate(admin_client: TestClient) -> No
     assert body["tool"] == "enroll_learner"
     assert body["orderStatus"] == "pending"
     assert body["paymentUrl"] == "https://rzp.io/i/test1"
+    assert transport.calls[-1]["json"]["customer"]["email"] == "asha@example.com"
     # Agent shapes stay slim: no internal enrollment ids or policy internals.
     assert "enrollmentId" not in body
     assert "overdue" not in json.dumps(body)
@@ -781,6 +798,7 @@ def test_tool_enroll_check_status_and_regenerate(admin_client: TestClient) -> No
         headers=headers,
         json={
             "name": "Asha Rao",
+            "email": "asha@example.com",
             "courseId": course["id"],
             "batchId": batch_id,
             "idempotencyKey": "wa-enroll-1",
@@ -834,6 +852,44 @@ def test_tool_enroll_check_status_and_regenerate(admin_client: TestClient) -> No
     assert paid_status.json()["order"]["status"] == "paid"
 
 
+def test_tool_enroll_uses_latest_email_for_google_meet(admin_client: TestClient) -> None:
+    transport = use_gateway(admin_client)
+    first = create_course(admin_client, publish=True)
+    second = create_course(admin_client, publish=True)
+    phone = "+919999999999"
+    headers = tool_headers(admin_client, phone)
+
+    first_enroll = admin_client.post(
+        "/api/tools/enroll_learner",
+        headers=headers,
+        json={
+            "name": "Asha Rao",
+            "email": "asha.old@example.com",
+            "courseId": first["id"],
+            "batchId": first["batches"][0]["id"],
+        },
+    )
+    assert first_enroll.status_code == 200, first_enroll.text
+
+    second_enroll = admin_client.post(
+        "/api/tools/enroll_learner",
+        headers=headers,
+        json={
+            "name": "Asha Rao",
+            "email": "asha.meet@example.com",
+            "courseId": second["id"],
+            "batchId": second["batches"][0]["id"],
+        },
+    )
+    assert second_enroll.status_code == 200, second_enroll.text
+    assert transport.calls[-1]["json"]["customer"]["email"] == "asha.meet@example.com"
+
+    with admin_client.app.state.session_factory() as db:
+        contact = db.scalar(select(Contact).where(Contact.phone == phone))
+        assert contact is not None
+        assert contact.email == "asha.meet@example.com"
+
+
 def test_tool_regenerate_link_and_create_order(admin_client: TestClient) -> None:
     transport = use_gateway(admin_client)
     course = create_course(admin_client, publish=True)
@@ -844,7 +900,12 @@ def test_tool_regenerate_link_and_create_order(admin_client: TestClient) -> None
     enrolled = admin_client.post(
         "/api/tools/enroll_learner",
         headers=headers,
-        json={"name": "Asha Rao", "courseId": course["id"], "batchId": batch_id},
+        json={
+            "name": "Asha Rao",
+            "email": "asha@example.com",
+            "courseId": course["id"],
+            "batchId": batch_id,
+        },
     ).json()
 
     created = admin_client.post(

@@ -8,7 +8,7 @@ to say/do next, and the fields are only what a learner can act on.
 
 from __future__ import annotations
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, EmailStr, Field
 
 from kflow_api.schemas.payments import EnrollmentOrderRequest
 
@@ -57,6 +57,12 @@ class ToolEnrollRequest(EnrollmentOrderRequest):
     """`enroll_learner` input. `idempotencyKey` is for provider retries only —
     the agent does not need to send one: re-running for the same learner reuses
     the pending order instead of duplicating it.
+
+    `email` is required for the agent tool: there is no calendar invite flow,
+    the mentor admits the learner in Google Meet using this email.
     """
 
+    email: EmailStr = Field(
+        description="Learner email used for the Google Meet allow-list and payment link."
+    )
     idempotencyKey: str | None = Field(default=None, max_length=200)
