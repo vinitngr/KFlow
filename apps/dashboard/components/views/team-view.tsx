@@ -322,7 +322,11 @@ export function TeamView() {
           workspaceTags={tags}
           onClose={() => setModalMember(undefined)}
           onInvited={() => void reload()}
-          onSaved={() => toast("Member updated")}
+          onSaved={() => {
+            toast("Member updated");
+            void reload();
+            void refresh();
+          }}
         />
       ) : null}
 

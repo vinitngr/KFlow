@@ -181,10 +181,12 @@ def active_member(admin_client: TestClient, client: TestClient) -> str:
 
 def test_admin_can_change_role_tags_and_capacity(admin_client: TestClient, active_member: str) -> None:
     response = admin_client.patch(
-        f"/api/admin/team/{active_member}", json={"role": "Manager", "tags": ["Billing"], "capacity": 3}
+        f"/api/admin/team/{active_member}",
+        json={"name": "Renamed Member", "role": "Manager", "tags": ["Billing"], "capacity": 3},
     )
     assert response.status_code == 200, response.text
     member = response.json()["member"]
+    assert member["name"] == "Renamed Member"
     assert member["role"] == "Manager"
     assert member["tags"] == ["Billing"]
     assert member["capacity"] == 3

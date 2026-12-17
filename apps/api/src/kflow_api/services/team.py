@@ -202,6 +202,12 @@ def patch_member(
             db.refresh(profile)
         return profile
 
+    if payload.name is not None:
+        name = payload.name.strip()
+        if not name:
+            raise ApiError(400, "VALIDATION_ERROR", "Name cannot be empty")
+        target.name = name
+
     target_role = normalize_role(target.role)
     if target_role == ROLE_OWNER and actor.id != target.id:
         raise ApiError(403, "FORBIDDEN", "The workspace owner cannot be changed by anyone else")

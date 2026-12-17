@@ -436,6 +436,7 @@ export interface TeamInviteInput {
 }
 
 export interface TeamPatchInput {
+  name?: string;
   role?: TeamRole;
   status?: TeamStatus;
   /** Self-service only: flip your own availability. */

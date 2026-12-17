@@ -58,6 +58,7 @@ class TeamInviteResponse(OkResponse):
 
 
 class TeamPatchRequest(BaseModel):
+    name: str | None = Field(None, min_length=1, max_length=120)
     role: str | None = Field(None, min_length=1, max_length=40)
     status: str | None = Field(None, pattern="^(active|disabled)$")
     # Self-service only: a member flips their own availability, never someone else's.

@@ -67,7 +67,12 @@ export function MemberModal({
         setResult(outcome);
         onInvited();
       } else if (member) {
-        const ok = await update(member.id, { role, tags, capacity: Number(capacity) || 6 });
+        const trimmedName = name.trim();
+        if (!trimmedName) {
+          setError("Name is required.");
+          return;
+        }
+        const ok = await update(member.id, { name: trimmedName, role, tags, capacity: Number(capacity) || 6 });
         if (!ok) return; // update() already stored the error
         onSaved();
         onClose();
