@@ -2,15 +2,12 @@
 
 import { useKFlow } from "@/hooks/use-kflow";
 import { cn } from "@/lib/cn";
-import { ChatModal } from "./chat-modal";
 import { RefundModal } from "./refund-modal";
 import { DemandModal } from "./demand-modal";
 
 export function ModalHost() {
   const { modal, closeModal } = useKFlow();
   if (!modal) return null;
-
-  const isChat = modal.k === "chat";
 
   return (
     <div
@@ -23,13 +20,9 @@ export function ModalHost() {
         role="dialog"
         aria-modal="true"
         className={cn(
-          "w-full animate-[pop_.15s_ease-out] rounded-xl bg-card shadow-modal",
-          isChat
-            ? "flex h-[92vh] max-w-[1120px] flex-col overflow-hidden"
-            : "max-h-[92vh] max-w-[600px] overflow-auto"
+          "w-full max-h-[92vh] max-w-[600px] overflow-auto animate-[pop_.15s_ease-out] rounded-xl bg-card shadow-modal",
         )}
       >
-        {modal.k === "chat" ? <ChatModal id={modal.id} /> : null}
         {modal.k === "refund" ? <RefundModal id={modal.id} /> : null}
         {modal.k === "demand" ? <DemandModal id={modal.id} /> : null}
       </div>

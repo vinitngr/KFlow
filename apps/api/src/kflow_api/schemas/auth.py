@@ -47,7 +47,6 @@ class UserOut(BaseModel):
     hue: str | None = None
     # Populated on /api/auth/me; login keeps the minimal shape.
     isActive: bool | None = None
-    available: bool | None = None
     createdAt: datetime | None = None
     updatedAt: datetime | None = None
     lastLoginAt: datetime | None = None

@@ -52,7 +52,7 @@ def test_create_user_defaults(db_factory) -> None:
         user = create_user(db, email="New@Example.com", name="  New  ")
         assert user.email == "new@example.com"
         assert user.name == "New"
-        assert user.role == "Member"
+        assert user.role == "Mentor"
         assert user.password_hash is None
 
 

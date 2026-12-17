@@ -27,12 +27,11 @@ from kflow_api.services.settings import get_workspace_settings, tags_of
 # can never be demoted, disabled, or removed through the API.
 ROLE_OWNER = "Owner"
 ROLE_ADMIN = "Admin"
-ROLE_MANAGER = "Manager"
-ROLE_MEMBER = "Member"
+ROLE_MENTOR = "Mentor"
 
-ROLE_RANK: dict[str, int] = {ROLE_MEMBER: 0, ROLE_MANAGER: 1, ROLE_ADMIN: 2, ROLE_OWNER: 3}
+ROLE_RANK: dict[str, int] = {ROLE_MENTOR: 0, ROLE_ADMIN: 2, ROLE_OWNER: 3}
 # Roles an admin may grant. Owner only ever comes from server bootstrap.
-ASSIGNABLE_ROLES = (ROLE_ADMIN, ROLE_MANAGER, ROLE_MEMBER)
+ASSIGNABLE_ROLES = (ROLE_ADMIN, ROLE_MENTOR)
 
 # Avatar colours shared with the dashboard's mock palette.
 HUES = ("#0C66E4", "#6E5DC6", "#1F845A", "#B65C02", "#C9372C", "#42526E")
@@ -43,11 +42,13 @@ MAX_TAGS = 64
 def normalize_role(raw: str) -> str:
     """Map whatever is stored (legacy free text, case variants) onto the ladder.
 
-    Unknown values degrade to Member — the least-privileged tier — so a stale
-    row can never grant more power than intended.
-    """
+    Unknown values degrade to Mentor — the least-privileged tier — so a stale
+    row can never grant more power than intended. Legacy "Member"/"Manager"
+    rows become Mentor too."""
     role = (raw or "").strip().capitalize()
-    return role if role in ROLE_RANK else ROLE_MEMBER
+    if role in ROLE_RANK:
+        return role
+    return ROLE_MENTOR if role in ("Member", "Manager") else ROLE_MENTOR
 
 
 def can_manage(actor: AuthenticatedUser) -> bool:
@@ -76,8 +77,7 @@ def get_or_create_profile(db: Session, user: User) -> TeamProfile:
 def _clean_tags(raw_tags: list[str], known: set[str]) -> list[str]:
     """Strip, dedupe (case-insensitive) and validate against the workspace
     vocabulary. Members may only handle tags the workspace actually has, and
-    stored tags always use the vocabulary's exact casing (like escalation
-    rules do)."""
+    stored tags always use the vocabulary's exact casing."""
     canonical = {tag.lower(): tag for tag in known}
     cleaned: list[str] = []
     unknown: list[str] = []
@@ -107,12 +107,7 @@ def member_out(db: Session, user: User, profile: TeamProfile) -> TeamMemberOut:
         role=normalize_role(user.role),
         hue=user.hue or hue_for(user.email),
         status=profile.status,
-        available=profile.available,
         tags=list(profile.assigned_tags or []),
-        capacity=profile.capacity,
-        rating=profile.rating,
-        avgPickupSeconds=profile.avg_pickup_seconds,
-        handledTotal=profile.handled_total,
         isActive=user.is_active,
         invitedByName=invited_by.name if invited_by else None,
         invitedAt=profile.invited_at,
@@ -160,7 +155,6 @@ def invite_member(
         user_id=user.id,
         status=TeamProfile.STATUS_PENDING,
         assigned_tags=tags,
-        capacity=payload.capacity,
         invited_by=actor.id,
         invited_at=utcnow(),
     )
@@ -181,26 +175,11 @@ def patch_member(
     actor: AuthenticatedUser,
     known_tags: set[str],
 ) -> TeamProfile:
-    """Role / status / tags / capacity changes, with the ladder's guard rails:
-    the owner is untouchable, nobody changes their own role, and nobody
-    disables their own account.
-
-    Every signed-in user gets exactly one self-service power: flipping their
-    OWN availability (`available`). Availability is personal — admins can
-    manage status and roles for others but never someone else's switch."""
+    """Role / status / tag changes, with the ladder's guard rails: the owner is
+    untouchable, nobody changes their own role, and nobody disables their own
+    account."""
     if not can_manage(actor):
-        if actor.id != target.id:
-            raise ApiError(403, "FORBIDDEN", "Only an admin can manage other members")
-        extras = payload.model_fields_set - {"available"}
-        if extras:
-            raise ApiError(403, "FORBIDDEN", "Only an admin can change roles, status or tags")
-        profile = get_or_create_profile(db, target)
-        if payload.available is not None:
-            profile.available = payload.available
-            profile.updated_at = utcnow()
-            db.commit()
-            db.refresh(profile)
-        return profile
+        raise ApiError(403, "FORBIDDEN", "Only an admin can manage team members")
 
     if payload.name is not None:
         name = payload.name.strip()
@@ -219,9 +198,6 @@ def patch_member(
             raise ApiError(400, "VALIDATION_ERROR", f"Role must be one of: {', '.join(ASSIGNABLE_ROLES)}")
         target.role = new_role
 
-    if payload.available is not None and actor.id != target.id:
-        raise ApiError(403, "FORBIDDEN", "Availability is personal — only they can flip their own switch")
-
     profile = get_or_create_profile(db, target)
     if payload.status is not None:
         if payload.status == "disabled" and actor.id == target.id:
@@ -238,12 +214,8 @@ def patch_member(
             # Killing access should end live sessions immediately, not at TTL.
             revoke_user_sessions(db, target.id)
 
-    if payload.available is not None:
-        profile.available = payload.available
     if payload.tags is not None:
         profile.assigned_tags = _clean_tags(payload.tags, known_tags)
-    if payload.capacity is not None:
-        profile.capacity = payload.capacity
 
     target.updated_at = utcnow()
     profile.updated_at = utcnow()

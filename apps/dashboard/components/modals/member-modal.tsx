@@ -30,9 +30,8 @@ export function MemberModal({
   const { invite, update } = useTeam();
   const [name, setName] = useState(member?.name ?? "");
   const [email, setEmail] = useState(member?.email ?? "");
-  const [role, setRole] = useState<TeamRole>(member?.role ?? "Member");
+  const [role, setRole] = useState<TeamRole>(member?.role ?? "Mentor");
   const [tags, setTags] = useState<string[]>(member?.tags ?? []);
-  const [capacity, setCapacity] = useState(String(member?.capacity ?? 6));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<TeamInviteResult | null>(null);
@@ -53,7 +52,6 @@ export function MemberModal({
           name: name.trim(),
           role,
           tags,
-          capacity: Number(capacity) || 6,
         };
         if (!input.name || !/^\S+@\S+\.\S+$/.test(input.email)) {
           setError("Add a name and a valid email.");
@@ -72,7 +70,7 @@ export function MemberModal({
           setError("Name is required.");
           return;
         }
-        const ok = await update(member.id, { name: trimmedName, role, tags, capacity: Number(capacity) || 6 });
+        const ok = await update(member.id, { name: trimmedName, role, tags });
         if (!ok) return; // update() already stored the error
         onSaved();
         onClose();
@@ -108,7 +106,7 @@ export function MemberModal({
               <p className="mt-1 mb-[18px] text-[13px] text-mute">
                 {isNew
                   ? "They get an invite email with a link to set their password."
-                  : "Role, tags and capacity — used when escalations are routed."}
+                  : "Role and tags describe what this member handles."}
               </p>
 
               <div className="grid grid-cols-2 gap-3">
@@ -131,10 +129,6 @@ export function MemberModal({
                       <option key={r}>{r}</option>
                     ))}
                   </select>
-                </div>
-                <div className="grid gap-[5px]">
-                  <label className={labelCls}>Max chats at once</label>
-                  <input type="number" min="1" max="99" value={capacity} onChange={(e) => setCapacity(e.target.value)} className={inputCls} />
                 </div>
               </div>
 

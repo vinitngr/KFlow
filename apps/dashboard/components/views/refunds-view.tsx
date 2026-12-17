@@ -5,7 +5,7 @@ import { useKFlow } from "@/hooks/use-kflow";
 import { RCOLS, RLOZ } from "@/lib/mock-data";
 import type { Refund } from "@/lib/types";
 import type { Tone } from "@/components/ui/primitives";
-import { Button, Chip, Lozenge, SearchInput } from "@/components/ui/primitives";
+import { Button, Chip, Lozenge, Panel, PanelTitle, SearchInput, Track } from "@/components/ui/primitives";
 import { Bang, Check, Icon } from "@/components/ui/icons";
 import { ago, inr, mAgo, sum } from "@/lib/utils";
 
@@ -32,7 +32,6 @@ function RefundCard({ t }: { t: Refund }) {
       <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
         <span className="font-mono text-[11px] font-medium text-mute">{t.id}</span>
         <span className="text-[11px] text-mute">· {ago(t.ts)}</span>
-        {t.chat ? <span className="text-[11px] text-mute">· from {t.chat}</span> : null}
       </div>
       {ls === "free" ? null : (
         <div className={`mt-2.5 flex items-center gap-1.5 border-t border-dashed border-line pt-2.5 text-[11.5px] font-medium ${ls === "mine" ? "text-success" : "text-warn"}`}>
@@ -89,6 +88,46 @@ export function RefundsView() {
           <Button onClick={simRefund}>+ Add test claim</Button>
         </div>
       </header>
+
+      {/* Mock analytics until real refund history lands (upcoming feature). */}
+      <div className="grid gap-3.5 px-8 pt-[22px] lg:grid-cols-3">
+        <Panel>
+          <PanelTitle title="Refund requests" sub="Weekly volume · Mock" />
+          <div className="grid gap-1.5">
+            {[["Mon", 6, 92], ["Tue", 4, 74], ["Wed", 9, 96], ["Thu", 3, 62], ["Fri", 7, 88], ["Sat", 2, 48], ["Sun", 1, 30]].map(([day, n, pct]) => (
+              <div key={day} className="grid grid-cols-[36px_1fr_28px] items-center gap-2.5 text-[12.5px]">
+                <span className="text-mute">{day}</span>
+                <Track value={pct as number} tone="brand" />
+                <em className="text-right font-mono text-[11.5px] not-italic text-mute">{n}</em>
+              </div>
+            ))}
+          </div>
+        </Panel>
+        <Panel>
+          <PanelTitle title="Stage mix" sub="Where claims sit today · Mock" />
+          <div className="grid gap-2.5">
+            {[["Settled", 12, 44, "success"], ["Processing", 6, 22, "accent"], ["Needs review", 5, 19, "warn"], ["To triage", 4, 15, "brand"]].map(([label, n, pct, tone]) => (
+              <div key={label as string} className="grid grid-cols-[92px_1fr_28px] items-center gap-2.5 text-[12.5px]">
+                <span>{label}</span>
+                <Track value={pct as number} tone={tone as never} />
+                <em className="text-right font-mono text-[11.5px] not-italic text-mute">{n}</em>
+              </div>
+            ))}
+          </div>
+        </Panel>
+        <Panel>
+          <PanelTitle title="Why learners ask" sub="Top reasons · Mock" />
+          <div className="grid gap-2.5">
+            {[["Not as described", 34], ["Cohort change", 27], ["Access issue", 22], ["Duplicate charge", 17]].map(([label, pct]) => (
+              <div key={label as string} className="grid grid-cols-[120px_1fr_34px] items-center gap-2.5 text-[12.5px]">
+                <span className="truncate">{label}</span>
+                <Track value={pct as number} tone="brand" />
+                <em className="text-right font-mono text-[11.5px] not-italic text-mute">{pct}%</em>
+              </div>
+            ))}
+          </div>
+        </Panel>
+      </div>
 
       <div className="grid grid-cols-2 items-start gap-3.5 px-8 pt-[22px] pb-10 lg:grid-cols-4">
         {RCOLS.map((col) => {

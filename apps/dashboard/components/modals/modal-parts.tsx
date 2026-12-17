@@ -2,18 +2,12 @@ import type { ReactNode } from "react";
 import { Bang, Check } from "@/components/ui/icons";
 import { useKFlow } from "@/hooks/use-kflow";
 import { cn } from "@/lib/cn";
-import { SENT } from "@/lib/mock-data";
-import type { Sentiment } from "@/lib/types";
 
 const statusTone: Record<string, string> = {
   AI_TRIAGE: "bg-brand-bg text-brand-dark",
-  AI: "bg-brand-bg text-brand-dark",
   MANUAL_REVIEW: "bg-warn-bg text-warn",
-  ESCALATED: "bg-warn-bg text-warn",
   IN_PROCESS: "bg-accent-bg text-accent",
-  ACTIVE: "bg-accent-bg text-accent",
   COMPLETED: "bg-success-bg text-success",
-  RESOLVED: "bg-success-bg text-success",
 };
 
 export function ModalHead({ id, status, label }: { id: string; status: string; label: string }) {
@@ -62,16 +56,6 @@ export function ModalFooter({ children }: { children: ReactNode }) {
 
 export function ModalBody({ children, className }: { children: ReactNode; className?: string }) {
   return <div className={cn("px-[22px] pt-5 pb-1.5", className)}>{children}</div>;
-}
-
-export function SentDot({ sent }: { sent: Sentiment }) {
-  const [label, color] = SENT[sent];
-  return (
-    <span className="inline-flex items-center gap-[5px] text-[11px] text-mute">
-      <i className="h-[7px] w-[7px] rounded-full" style={{ background: color }} />
-      {label}
-    </span>
-  );
 }
 
 export function SignatureList({ items }: { items: [string, number?][] }) {

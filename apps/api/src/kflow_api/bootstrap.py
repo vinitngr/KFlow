@@ -238,7 +238,6 @@ def _migrate_sqlite(engine) -> None:
     if engine.dialect.name != "sqlite":
         return
     with engine.connect() as conn:
-        _ensure_columns(conn, "team_profiles", {"available": "BOOLEAN NOT NULL DEFAULT 1"})
         # Demo policy was added after the first course schema; dev databases
         # created before it need the columns backfilled.
         _ensure_columns(

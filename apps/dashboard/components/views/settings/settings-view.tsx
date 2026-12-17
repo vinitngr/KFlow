@@ -12,7 +12,6 @@ import { cn } from "@/lib/cn";
 import { ini } from "@/lib/utils";
 import { GeneralTab } from "./general-tab";
 import { EmailTab } from "./email-tab";
-import { EscalationTab } from "./escalation-tab";
 import { SchemaPolicyTab } from "./schema-policy-tab";
 import { PaymentsTab } from "./payments-tab";
 import { IntegrationsTab } from "./integrations-tab";
@@ -22,7 +21,6 @@ type TabId =
   | "general"
   | "email"
   | "kipps-voice"
-  | "escalation"
   | "refund-policy"
   | "enrollment"
   | "payments"
@@ -37,7 +35,6 @@ const TABS: TabDef[] = [
   { id: "general", label: "General", icon: "settings" },
   { id: "email", label: "Email delivery", icon: "mail" },
   { id: "kipps-voice", label: "Kipps Voice", icon: "call", soon: true },
-  { id: "escalation", label: "Escalation", icon: "routing" },
   { id: "refund-policy", label: "Refund policy", icon: "refund" },
   { id: "enrollment", label: "Enrollment", icon: "user" },
   { id: "payments", label: "Payments", icon: "refund" },
@@ -51,7 +48,6 @@ const TABS: TabDef[] = [
 const SAVEABLE: Partial<Record<TabId, SettingsSection | SettingsSection[]>> = {
   general: "general",
   email: "email",
-  escalation: "escalation",
   "refund-policy": "refundPolicy",
   enrollment: "enrollmentPolicy",
   payments: ["paymentGateway", "paymentPolicy"],
@@ -139,7 +135,7 @@ export function SettingsView() {
         <div className="mx-auto max-w-[1120px]">
           <div className="text-xs text-mute">Admin / Settings</div>
           <h1 className="mt-0.5 mb-1 text-2xl font-semibold tracking-[-0.02em]">Settings</h1>
-          <div className="text-[13px] text-mute">Workspace, email delivery, escalation and integrations.</div>
+          <div className="text-[13px] text-mute">Workspace, email delivery, policies and integrations.</div>
         </div>
       </header>
 
@@ -241,13 +237,6 @@ export function SettingsView() {
                     server={settings.server}
                     canEdit={canEdit}
                     update={(value) => settings.update("email", value)}
-                  />
-                ) : null}
-                {active === "escalation" ? (
-                  <EscalationTab
-                    doc={settings.doc}
-                    canEdit={canEdit}
-                    update={(value) => settings.update("escalation", value)}
                   />
                 ) : null}
                 {Object.entries(SCHEMA_TABS).map(([tabId, cfg]) => {

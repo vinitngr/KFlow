@@ -113,16 +113,6 @@ def _spec(
 # fields present in the stored section are returned, and unknown future keys
 # get an inferred spec so the dashboard still renders them.
 FIELD_SPECS: dict[str, list[dict[str, Any]]] = {
-    "escalation": [
-        _spec("reroute", "boolean", "Auto re-route on missed SLA", "If nobody grabs a chat in time, email the next best person."),
-        _spec("welcome", "boolean", "Tell the customer when a person joins", "Sends a short WhatsApp message when someone grabs the chat."),
-        _spec("leaveNotice", "boolean", "Tell the customer when a person leaves", "Sends a short WhatsApp message when the assigned team member steps away or unassigns."),
-        _spec("waitingNotice", "boolean", "Tell the customer while waiting", "Reassures the customer that someone from the team will reply shortly."),
-        _spec("maxReroutes", "number", "Max re-routes per chat", "How many times an unanswered chat may be handed to the next person (0 disables re-routing).", min=0, max=20, unit="routes"),
-        _spec("autoReassignWhenOffline", "boolean", "Re-assign when an assignee is offline", "If the assigned person goes offline mid-chat, move it to the next best available teammate."),
-        _spec("notifyAssigneeEmail", "boolean", "Email the new assignee", "Notify the teammate by email when a chat is assigned to them."),
-        _spec("notifyAssigneeWhatsapp", "boolean", "WhatsApp the new assignee", "Notify the teammate on WhatsApp when a chat is assigned to them."),
-    ],
     "refundPolicy": [
         _spec("autoThreshold", "number", "Auto-check threshold", "Claims at or above this score are pre-verified and wait for one-click approval.", min=50, max=100, unit="%"),
         _spec("highValue", "number", "High-value gate", "Refunds above this amount, or with no proof, go to Needs review.", min=0, unit="₹"),

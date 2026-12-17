@@ -12,8 +12,8 @@ import { Banner, ModalBody, ModalFooter, ModalHead, SignatureList } from "./moda
 
 export function RefundModal({ id }: { id: string }) {
   const {
-    tk, chatById, rLock, rclaim, rrelease, rtick, rmove, rreopen, rreject,
-    confirm, setConfirm, goAndOpen, data,
+    tk, rLock, rclaim, rrelease, rtick, rmove, rreopen, rreject,
+    confirm, setConfirm, data,
   } = useKFlow();
   const { confirm: confirmAction, dialog } = useConfirm();
 
@@ -95,13 +95,6 @@ export function RefundModal({ id }: { id: string }) {
     );
   }
 
-  const text =
-    t.st === "AI_TRIAGE" || t.st === "MANUAL_REVIEW"
-      ? `Hi ${first(t.name)}, your refund of ${inr(t.amt)} for ${t.order} is verified and processing. Expect an update in 2–4 hours.`
-      : t.st === "IN_PROCESS"
-        ? `Hi ${first(t.name)}, your refund of ${inr(t.amt)} for ${t.order} is complete and settled to ${t.pay}.`
-        : "";
-
   const next = t.st === "IN_PROCESS" ? (["COMPLETED", "Mark as settled", "grn"] as const) : (["IN_PROCESS", "Verify and start processing", "pri"] as const);
 
   return (
@@ -121,17 +114,6 @@ export function RefundModal({ id }: { id: string }) {
           <div><dt className="text-[11px] font-medium text-mute">Reason</dt><dd><Lozenge tone={(RLOZ[t.cat] ?? "neutral") as Tone}>{t.cat}</Lozenge></dd></div>
           <div><dt className="text-[11px] font-medium text-mute">Course progress</dt><dd className="text-[13px] font-medium">{t.prog}%<small className="block font-mono text-[11.5px] font-normal text-mute">{t.prog < 20 ? "Under the 20% limit" : "Over the 20% limit"}</small></dd></div>
         </dl>
-
-        {t.chat && chatById(t.chat) ? (
-          <>
-            <div className="mb-2 flex justify-between text-[11px] font-semibold tracking-[0.07em] text-mute uppercase"><span>Source chat</span></div>
-            <button onClick={() => goAndOpen("/chats", "chat", t.chat!)} className="mb-3 flex w-full items-center gap-2.5 rounded-lg border border-line px-3 py-2 text-left text-[13px] hover:bg-col">
-              <Lozenge tone="brand">Chat</Lozenge>
-              {t.chat} · {chatById(t.chat)?.title}
-            </button>
-            <div className="h-3" />
-          </>
-        ) : null}
 
         <div className="mb-2 flex justify-between text-[11px] font-semibold tracking-[0.07em] text-mute uppercase">
           <span>Automated check</span>
@@ -157,13 +139,6 @@ export function RefundModal({ id }: { id: string }) {
           ))}
         </div>
 
-        {text ? (
-          <div className="mb-[18px] rounded-lg border border-dashed border-line-2 px-3 py-2.5 text-xs text-mute">
-            <b className="font-semibold text-ink-2">Next message to {first(t.name)}</b> · WhatsApp + email
-            <br />
-            {text}
-          </div>
-        ) : null}
       </ModalBody>
 
       <ModalFooter>

@@ -24,23 +24,6 @@ class EmailSettingsIn(BaseModel):
     fromAddress: EmailStr | None = None
 
 
-class EscalationRuleIn(BaseModel):
-    tag: str = Field(min_length=1, max_length=60)
-    sla: int = Field(ge=1, le=600)
-
-
-class EscalationSettingsIn(BaseModel):
-    reroute: bool
-    welcome: bool = True
-    leaveNotice: bool = True
-    waitingNotice: bool = True
-    maxReroutes: int = Field(3, ge=0, le=20)
-    autoReassignWhenOffline: bool = True
-    notifyAssigneeEmail: bool = True
-    notifyAssigneeWhatsapp: bool = False
-    rules: list[EscalationRuleIn] = Field(max_length=64)
-
-
 class RefundPolicyIn(BaseModel):
     autoThreshold: int = Field(ge=50, le=100)
     highValue: int = Field(ge=0, le=100_000_000)
@@ -56,7 +39,6 @@ class WorkspacePatchIn(BaseModel):
     supportEmail: EmailStr | None = None
     tags: list[str] | None = None
     email: EmailSettingsIn | None = None
-    escalation: EscalationSettingsIn | None = None
     refundPolicy: RefundPolicyIn | None = None
     enrollmentPolicy: EnrollmentPolicySettings | None = None
     paymentPolicy: PaymentPolicySettings | None = None
@@ -71,23 +53,6 @@ class EmailSettingsOut(BaseModel):
     fromAddress: str | None = None
 
 
-class EscalationRuleOut(BaseModel):
-    tag: str
-    sla: int
-
-
-class EscalationSettingsOut(BaseModel):
-    reroute: bool
-    welcome: bool
-    leaveNotice: bool = True
-    waitingNotice: bool = True
-    maxReroutes: int = 3
-    autoReassignWhenOffline: bool = True
-    notifyAssigneeEmail: bool = True
-    notifyAssigneeWhatsapp: bool = False
-    rules: list[EscalationRuleOut]
-
-
 class RefundPolicyOut(BaseModel):
     autoThreshold: int
     highValue: int
@@ -99,7 +64,6 @@ class RefundPolicyOut(BaseModel):
 
 
 class PolicyFieldSchemaOut(BaseModel):
-    escalation: list[SettingFieldSpec]
     refundPolicy: list[SettingFieldSpec]
     enrollmentPolicy: list[SettingFieldSpec]
     paymentPolicy: list[SettingFieldSpec]
@@ -121,7 +85,6 @@ class AdminSettingsOut(BaseModel):
     supportEmail: str | None = None
     tags: list[str]
     email: EmailSettingsOut
-    escalation: EscalationSettingsOut
     refundPolicy: RefundPolicyOut
     enrollmentPolicy: EnrollmentPolicySettings
     paymentPolicy: PaymentPolicySettings

@@ -22,7 +22,7 @@ class User(Base):
     )
     email: Mapped[str] = mapped_column(String(320), unique=True, index=True, nullable=False)
     name: Mapped[str] = mapped_column(String(120), nullable=False)
-    role: Mapped[str] = mapped_column(String(40), nullable=False, default="Member")
+    role: Mapped[str] = mapped_column(String(40), nullable=False, default="Mentor")
     hue: Mapped[str | None] = mapped_column(String(16), nullable=True)
     password_hash: Mapped[str | None] = mapped_column(String(255), nullable=True)
     is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)

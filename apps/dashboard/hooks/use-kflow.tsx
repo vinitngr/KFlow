@@ -3,29 +3,23 @@
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import type {
-  Chat,
   Course,
   Demand,
   DemandDay,
   GroupKind,
   LogEntry,
-  LogType,
-  Member,
-  ModalState,
   Refund,
   Settings,
 } from "@/lib/types";
 import {
   createInitialData,
-  CTPL,
   FALLBACK_PERSONA,
   mk,
   RQUEUE,
   type Data,
   type SeedPersona,
 } from "@/lib/mock-data";
-import { LOCK_TTL, MIN, escalationOf, first, mAgo, replace, slaFor } from "@/lib/utils";
-import { load, rank, type Ranked } from "@/lib/routing";
+import { first, replace } from "@/lib/utils";
 import { useAuth } from "@/hooks/use-auth";
 import { useCourseSlice, type CourseActions } from "@/hooks/kflow/use-course-slice";
 import { deleteDemand, listDemand, updateDemandStatus } from "@/lib/demand-api";
@@ -36,11 +30,11 @@ export interface ToastItem {
   sub?: string;
 }
 
-type ModalKind = "chat" | "refund" | "demand";
+type ModalKind = "refund" | "demand";
 
 interface KFlowContext {
   data: Data;
-  /** The signed-in user as seen by the mock data: the seeded admin slot. */
+  /** The signed-in user as seen by the seeded refund board. */
   me: string;
   toasts: ToastItem[];
   modal: ModalState;
@@ -55,28 +49,10 @@ interface KFlowContext {
   closeModal: () => void;
   goAndOpen: (path: string, k: ModalKind, id: string) => void;
 
-  chatById: (id: string) => Chat | undefined;
   tk: (id: string) => Refund | undefined;
   dById: (id: string) => Demand | undefined;
   cById: (id: string) => Course | undefined;
-  mById: (id: string) => Member | undefined;
-  gById: (id: string) => import("@/lib/types").AudienceGroup | undefined;
-  loadOf: (m: Member) => number;
-  rankFor: (c: Chat, tried?: string[]) => Ranked[];
-  slaOf: (c: Pick<Chat, "tags">) => number;
   rLock: (t: Refund) => "free" | "mine" | "other";
-
-  escalate: (id: string) => void;
-  grab: (id: string) => void;
-  replyToChat: (id: string, text: string) => void;
-  call: { chatId: string; startedAt: number } | null;
-  startCall: (id: string) => void;
-  endCall: (noAnswer?: boolean) => void;
-  releaseChat: (id: string) => void;
-  resolveChat: (id: string) => void;
-  reopenChat: (id: string) => void;
-  assignTo: (id: string, mid: string) => void;
-  simChat: () => void;
 
   rclaim: (id: string) => void;
   rrelease: (id: string) => void;
@@ -89,11 +65,6 @@ interface KFlowContext {
   dStatus: (id: string, s: Demand["status"]) => Promise<void>;
   dDismiss: (id: string) => Promise<void>;
 
-  toggleMember: (id: string) => void;
-
-  setSla: (tag: string, val: number) => void;
-  addRule: (tag: string, sla: number) => void;
-  removeRule: (tag: string) => void;
   setSetting: <K extends keyof Settings>(k: K, v: Settings[K]) => void;
 
   createGroup: (name: string, desc: string, kind: GroupKind) => void;
@@ -101,6 +72,8 @@ interface KFlowContext {
   removePerson: (groupId: string, memberId: string) => void;
   sendBroadcast: (groupIds: string[], subject: string, message: string) => void;
 }
+
+import type { ModalState } from "@/lib/types";
 
 const Ctx = createContext<KFlowContext | null>(null);
 
@@ -151,11 +124,6 @@ export function KFlowProvider({ children }: { children: ReactNode }) {
     };
   }, []);
 
-
-  /* The demo identity is the signed-in user: the mock seeds replace the admin
-     persona with the session name so locks, escalations and ownership all read
-     as "yours". Before the session resolves (SSR, first paint) the seed
-     persona stands in, then the data is rebuilt once the session is known. */
   const persona: SeedPersona = user
     ? { name: user.name.trim() || FALLBACK_PERSONA.name, email: user.email || FALLBACK_PERSONA.email }
     : FALLBACK_PERSONA;
@@ -207,7 +175,6 @@ export function KFlowProvider({ children }: { children: ReactNode }) {
   const [fresh, setFresh] = useState<string | null>(null);
 
   const toastId = useRef(0);
-  const simC = useRef(0);
   const simR = useRef(0);
 
   const toast = (msg: string, sub?: string) => {
@@ -229,321 +196,11 @@ export function KFlowProvider({ children }: { children: ReactNode }) {
     openModal(k, id);
   };
 
-  const chatById = (id: string) => data.chats.find((c) => c.id === id);
   const tk = (id: string) => data.tickets.find((t) => t.id === id);
   const dById = (id: string) => data.demand.find((d) => d.id === id);
   const cById = (id: string) => data.courses.find((c) => c.id === id);
-  const mById = (id: string) => data.team.find((m) => m.id === id);
-  const gById = (id: string) => data.groups.find((g) => g.id === id);
-  const loadOf = (m: Member) => load(m, data.chats);
-  const rankFor = (c: Chat, tried: string[] = []) => rank(c, data.team, data.chats, tried);
-  const slaOf = (c: Pick<Chat, "tags">) => slaFor(c, data.rules);
   const rLock = (t: Refund): "free" | "mine" | "other" =>
     !t.lock ? "free" : t.lock.by === me ? "mine" : "other";
-  function routeInData(d: Data, id: string, exclude: string[] = []): { data: Data; member: Member | null } {
-    const c = d.chats.find((x) => x.id === id);
-    if (!c) return { data: d, member: null };
-    const tried = [...(c.tried || []), ...exclude];
-    const pick = rank({ ...c, tried }, d.team, d.chats, tried).find((x) => !x.ex);
-    const chat: Chat = {
-      ...c,
-      tried,
-      status: "ESCALATED",
-      owner: null,
-      lock: null,
-      notified: pick ? { to: pick.m.name, at: Date.now() } : null,
-    };
-    const event: LogEntry = pick
-      ? escalationOf(chat, pick.m, slaFor(chat, d.rules))
-      : {
-          type: "escalation",
-          to: "Nobody available",
-          subj: `[${chat.priority}] ${chat.intent} · ${chat.name} (${chat.id})`,
-          msg: `No active teammate matched ${chat.tags.join(", ") || "this chat"}. It stays in the escalation queue for anyone to grab.`,
-          ts: Date.now(),
-          ref: chat.id,
-          sla: slaFor(chat, d.rules),
-          state: "none",
-        };
-    return {
-      data: { ...d, chats: replace(d.chats, chat), log: [event, ...d.log] },
-      member: pick?.m ?? null,
-    };
-  }
-
-  function routeChat(id: string, exclude: string[] = []): Member | null {
-    const c = dataRef.current.chats.find((x) => x.id === id);
-    const { data: next, member } = routeInData(dataRef.current, id, exclude);
-    commit(next);
-    if (!member) toast(`No one available for ${id}`, "Add or activate a teammate with matching skills");
-    else if (c) toast(`Emailed ${member.name}`, `${c.intent} · ${c.name}`);
-    return member;
-  }
-
-  /* ---------- conversations ---------- */
-  const escalate = (id: string) => {
-    const m = routeChat(id);
-    if (m) closeModal();
-  };
-
-  const grab = (id: string) => {
-    const d = dataRef.current;
-    const c = d.chats.find((x) => x.id === id);
-    if (!c) return;
-    if (c.status === "ACTIVE" && c.owner !== me && !confirm) {
-      setConfirm(true);
-      return;
-    }
-    const prev = c.status === "ACTIVE" && c.owner !== me ? c.owner : null;
-    const chat: Chat = {
-      ...c,
-      status: "ACTIVE",
-      owner: me,
-      lock: { at: Date.now() },
-      notified: null,
-      tr: [...c.tr, ["tm", `${me} joined the chat`]],
-    };
-    const log: LogEntry[] = d.settings.welcome
-      ? [
-          {
-            type: "whatsapp",
-            to: c.name,
-            subj: "",
-            msg: `Hi ${first(c.name)}, ${first(me)} from our team has joined this chat and will help you from here.`,
-            ts: Date.now(),
-            ref: c.id,
-          },
-          ...d.log,
-        ]
-      : d.log;
-    if (c.status === "ESCALATED") {
-      log.unshift({
-        type: "escalation",
-        to: me,
-        subj: "",
-        msg: `Picked up after escalation${c.notified ? ` · ${Math.max(1, mAgo(c.notified.at))} min after the email` : ""}. SLA ${slaFor(c, d.rules)} min.`,
-        ts: Date.now(),
-        ref: c.id,
-        sla: slaFor(c, d.rules),
-        state: "picked",
-      });
-    }
-    commit({ ...d, chats: replace(d.chats, chat), log });
-    setConfirm(false);
-    toast(
-      prev ? `Took over ${c.id} from ${prev}` : `You're handling ${c.id}`,
-      "Continue the conversation in the Kipps.ai inbox"
-    );
-  };
-
-  const releaseChat = (id: string) => {
-    routeChat(id, [me]);
-    closeModal();
-  };
-
-  const replyToChat = (id: string, text: string) => {
-    const d = dataRef.current;
-    const c = d.chats.find((x) => x.id === id);
-    const msg = text.trim();
-    if (!c || !msg) return;
-    const chat: Chat = { ...c, tr: [...c.tr, ["tm", msg]] };
-    commit({ ...d, chats: replace(d.chats, chat) });
-    toast("Sent via Kipps.ai", `${c.name} · delivered on WhatsApp`);
-  };
-
-  const callState = useRef<{ chatId: string; startedAt: number } | null>(null);
-  const [call, setCall] = useState<{ chatId: string; startedAt: number } | null>(null);
-  const startCall = (chatId: string) => {
-    const d = dataRef.current;
-    const c = d.chats.find((x) => x.id === chatId);
-    if (!c) return;
-    if (!d.settings.voice.enabled) {
-      toast("Voice routing is off", "Enable it in Settings → Kipps Voice");
-      return;
-    }
-    callState.current = { chatId, startedAt: Date.now() };
-    setCall(callState.current);
-    toast(`Ringing ${c.name}…`, "Via Kipps Voice · your browser mic bridges to their phone");
-  };
-
-  const endCall = (noAnswer = false) => {
-    const active = callState.current;
-    callState.current = null;
-    setCall(null);
-    if (!active) return;
-    const d = dataRef.current;
-    const c = d.chats.find((x) => x.id === active.chatId);
-    if (!c) return;
-    const secs = Math.max(1, Math.round((Date.now() - active.startedAt) / 1000));
-    const dur = `${Math.floor(secs / 60)}m ${String(secs % 60).padStart(2, "0")}s`;
-    let chat: Chat = {
-      ...c,
-      tr: [
-        ...c.tr,
-        [
-          "tm",
-          noAnswer
-            ? `Voice call — no answer after ${dur}. ${d.settings.voice.fallback ? "WhatsApp follow-up queued." : "Agent will retry later."}`
-            : `Voice call connected via Kipps Voice · ${dur}. Summary and next steps saved to this chat.`,
-        ] as Chat["tr"][number],
-      ],
-    };
-    if (!noAnswer && c.status === "AI") {
-      chat = { ...chat, status: "ACTIVE", owner: me, lock: { at: Date.now() } };
-    }
-    commit({
-      ...d,
-      chats: replace(d.chats, chat),
-      log: [
-        {
-          type: "voice",
-          to: c.name,
-          subj: "",
-          msg: noAnswer
-            ? `No answer on the Kipps Voice call. ${d.settings.voice.fallback ? "WhatsApp follow-up queued." : "Agent will retry later."}`
-            : `Voice call via Kipps Voice · summary and next steps saved to ${c.id}.`,
-          ts: Date.now(),
-          ref: c.id,
-          dur,
-        },
-        ...d.log,
-      ],
-    });
-    toast(
-      noAnswer ? "No answer" : `Call ended · ${dur}`,
-      noAnswer
-        ? d.settings.voice.fallback
-          ? "WhatsApp follow-up queued"
-          : "Agent will retry later"
-        : `${c.name} · summary saved to chat`
-    );
-  };
-
-  const resolveChat = (id: string) => {
-    const d = dataRef.current;
-    const c = d.chats.find((x) => x.id === id);
-    if (!c) return;
-    const chat: Chat = { ...c, status: "RESOLVED", resolvedBy: c.owner ?? me, lock: null };
-    const log: LogEntry[] = [
-      {
-        type: "whatsapp",
-        to: c.name,
-        subj: "",
-        msg: `Thanks ${first(c.name)}, glad we could help. Rate this chat from 1 to 5 by replying with a number.`,
-        ts: Date.now(),
-        ref: c.id,
-      },
-      ...d.log,
-    ];
-    commit({ ...d, chats: replace(d.chats, chat), log });
-    toast(`${c.id} resolved`, "Rating request sent on WhatsApp");
-    closeModal();
-  };
-
-  const reopenChat = (id: string) => {
-    const d = dataRef.current;
-    const c = d.chats.find((x) => x.id === id);
-    if (!c) return;
-    commit({
-      ...d,
-      chats: replace(d.chats, { ...c, status: "ACTIVE", owner: me, lock: { at: Date.now() } }),
-    });
-    toast(`${c.id} reopened`);
-  };
-
-  const assignTo = (id: string, mid: string) => {
-    const d = dataRef.current;
-    const c = d.chats.find((x) => x.id === id);
-    const m = d.team.find((x) => x.id === mid);
-    if (!c || !m) return;
-    const chat: Chat = {
-      ...c,
-      status: "ESCALATED",
-      owner: null,
-      lock: null,
-      notified: { to: m.name, at: Date.now() },
-    };
-    commit({ ...d, chats: replace(d.chats, chat), log: [escalationOf(chat, m, slaFor(chat, d.rules)), ...d.log] });
-    toast(`Emailed ${m.name}`, `${c.intent} · ${c.name}`);
-    closeModal();
-  };
-
-  const simChat = () => {
-    const d = dataRef.current;
-    const t = CTPL[simC.current % CTPL.length];
-    simC.current += 1;
-    const id = `CH-${2109 + simC.current}`;
-    const now = Date.now();
-    let tickets = d.tickets;
-    const courses = d.courses;
-    const links: Chat["links"] = [];
-
-    if (t.refund !== undefined) {
-      const rid = `RFD-${1050 + simC.current}`;
-      tickets = [
-        {
-          id: rid,
-          order: t.order,
-          title: `Payment deducted, no access to ${t.course}`,
-          name: t.name,
-          email: "learner@example.com",
-          date: "Dec 02",
-          pay: "UPI",
-          cat: "Duplicate charge",
-          amt: 5499,
-          prog: 0,
-          st: "AI_TRIAGE",
-          conf: 96,
-          ts: now,
-          lock: null,
-          chat: id,
-          sig: [
-            ["Debit confirmed by bank, order not created"],
-            [`Raised from chat ${id}`],
-          ],
-          chk: mk(0),
-        },
-        ...tickets,
-      ];
-      links.push({ k: "refund", id: rid });
-    }
-
-    const chat: Chat = {
-      id,
-      name: t.name,
-      phone: t.phone,
-      title: t.title,
-      summary: t.summary,
-      tags: t.tags,
-      intent: t.intent,
-      sent: t.sent,
-      priority: t.priority,
-      status: "AI",
-      conf: 92,
-      course: t.course,
-      order: t.order,
-      lang: "English",
-      ts: now,
-      owner: null,
-      lock: null,
-      notified: null,
-      sig: t.sig,
-      links,
-      tr: t.tr,
-    };
-
-    commit({ ...d, chats: [chat, ...d.chats], tickets, courses });
-    setFresh(id);
-    setTimeout(() => setFresh(null), 1700);
-    router.push("/chats");
-
-    if (t.esc) {
-      const m = routeChat(id);
-      toast(`New chat ${id}`, m ? `AI tagged it ${t.tags.join(", ")} and emailed ${m.name}` : "AI tagged it but nobody is available");
-    } else {
-      toast(`New chat ${id}`, "AI is handling it");
-    }
-  };
 
   /* ---------- refunds ---------- */
   const rclaim = (id: string) => {
@@ -577,15 +234,6 @@ export function KFlowProvider({ children }: { children: ReactNode }) {
     commit({ ...d, tickets: replace(d.tickets, { ...t, chk, lock: { by: me, at: Date.now() } }) });
   };
 
-  function sendCust(t: Refund, msg: string, type: LogType = "whatsapp") {
-    const d = dataRef.current;
-    commit({
-      ...d,
-      log: [{ type, to: t.name, subj: "", msg, ts: Date.now(), ref: t.id }, ...d.log],
-    });
-    toast(`Message sent to ${first(t.name)}`, msg);
-  }
-
   const rmove = (id: string, to: Refund["st"]) => {
     const d = dataRef.current;
     const t = d.tickets.find((x) => x.id === id);
@@ -593,19 +241,9 @@ export function KFlowProvider({ children }: { children: ReactNode }) {
     const chk = to === "IN_PROCESS" ? t.chk.map((c) => ({ ...c, done: true })) : t.chk;
     const ticket: Refund = { ...t, st: to, lock: null, chk, ts: to === "IN_PROCESS" ? Date.now() : t.ts };
     commit({ ...d, tickets: replace(d.tickets, ticket) });
-    if (to === "IN_PROCESS") {
-      sendCust(
-        ticket,
-        `Hi ${first(t.name)}, your refund of ${"₹" + ticket.amt.toLocaleString("en-IN")} for ${ticket.order} is verified and processing. Expect an update in 2–4 hours.`
-      );
-    } else if (to === "COMPLETED") {
-      sendCust(
-        ticket,
-        `Hi ${first(t.name)}, your refund of ${"₹" + ticket.amt.toLocaleString("en-IN")} for ${ticket.order} is complete and settled to ${ticket.pay}.`
-      );
-    } else {
-      toast(`${t.id} sent to review`);
-    }
+    const message =
+      to === "COMPLETED" ? `${t.id} marked settled` : to === "IN_PROCESS" ? `${t.id} is processing` : `${t.id} sent to review`;
+    toast(message);
     closeModal();
   };
 
@@ -625,11 +263,7 @@ export function KFlowProvider({ children }: { children: ReactNode }) {
     const t = d.tickets.find((x) => x.id === id);
     if (!t || rLock(t) !== "mine") return;
     commit({ ...d, tickets: d.tickets.filter((x) => x.id !== id) });
-    sendCust(
-      t,
-      `Hi ${first(t.name)}, after review of ${t.order}, we couldn't approve refund request ${t.id} under our refund policy.`,
-      "email"
-    );
+    toast(`${t.id} declined`);
     closeModal();
   };
 
@@ -652,7 +286,6 @@ export function KFlowProvider({ children }: { children: ReactNode }) {
       conf: s.conf,
       ts: Date.now(),
       lock: null,
-      chat: s.chat === "__sim" ? null : s.chat,
       sig: s.sig,
       chk: mk(0),
     };
@@ -684,58 +317,6 @@ export function KFlowProvider({ children }: { children: ReactNode }) {
     } catch {
       toast("Could not dismiss demand", "Check that the KFlow API is running, then retry.");
     }
-  };
-
-  /* ---------- team ---------- */
-  const toggleMember = (id: string) => {
-    let d = dataRef.current;
-    const m = d.team.find((x) => x.id === id);
-    if (!m) return;
-    if (m.name !== me) {
-      toast(`Only ${first(m.name)} can flip their own switch`, "You can see their load and skills, but not change them");
-      return;
-    }
-
-    if (m.status === "active") {
-      d = { ...d, team: replace(d.team, { ...m, status: "inactive", away: m.away || "Marked inactive" }) };
-      const waiting = d.chats.filter((c) => c.status === "ESCALATED" && c.notified?.to === m.name);
-      for (const c of waiting) d = routeInData(d, c.id, [m.name]).data;
-      const owned = d.chats.filter((c) => c.status === "ACTIVE" && c.owner === m.name).length;
-      commit(d);
-      toast(
-        `${m.name} is inactive`,
-        (waiting.length ? `Re-routed ${waiting.length} waiting chat${waiting.length > 1 ? "s" : ""}. ` : "") +
-          (owned ? `${owned} active chat${owned > 1 ? "s" : ""} still with them.` : "No new escalations will reach them.")
-      );
-    } else {
-      commit({ ...d, team: replace(d.team, { ...m, status: "active", away: "" }) });
-      toast(`${m.name} is active`, "Back in the routing pool");
-    }
-  };
-
-  const setSla = (tag: string, val: number) => {
-    const d = dataRef.current;
-    const sla = Math.max(1, val || 1);
-    commit({ ...d, rules: d.rules.map((r) => (r.tag === tag ? { ...r, sla } : r)) });
-    toast(`SLA for ${tag} set to ${sla} min`);
-  };
-
-  const addRule = (tag: string, sla: number) => {
-    const d = dataRef.current;
-    const t = tag.trim();
-    if (!t) return;
-    if (d.rules.some((r) => r.tag.toLowerCase() === t.toLowerCase())) {
-      toast(`${t} already exists`, "Pick a different topic name");
-      return;
-    }
-    commit({ ...d, rules: [...d.rules, { tag: t, sla: Math.max(1, sla || 15) }] });
-    toast(`Topic ${t} added`, `SLA ${Math.max(1, sla || 15)} min · AI will tag new chats with it`);
-  };
-
-  const removeRule = (tag: string) => {
-    const d = dataRef.current;
-    commit({ ...d, rules: d.rules.filter((r) => r.tag !== tag) });
-    toast(`Tag ${tag} removed`, "Chats already tagged keep their tags");
   };
 
   const setSetting = <K extends keyof Settings>(k: K, v: Settings[K]) => {
@@ -799,7 +380,8 @@ export function KFlowProvider({ children }: { children: ReactNode }) {
     toast(`${m.name} removed from ${g.name}`, "They can be added again any time");
   };
 
-  const sendBroadcast = (groupIds: string[], subject: string, message: string) => {    const d = dataRef.current;
+  const sendBroadcast = (groupIds: string[], subject: string, message: string) => {
+    const d = dataRef.current;
     const gs = d.groups.filter((g) => groupIds.includes(g.id));
     if (!gs.length) {
       toast("Pick at least one group");
@@ -823,46 +405,15 @@ export function KFlowProvider({ children }: { children: ReactNode }) {
     toast(`Broadcast queued to ${total} people`, `${gs.length} group${gs.length > 1 ? "s" : ""} · WhatsApp + email`);
   };
 
-  /* ---------- background timer ---------- */
+  /* ---------- refund lock expiry ---------- */
   useEffect(() => {
     const timer = setInterval(() => {
-      let d = dataRef.current;
-      let changed = false;
-      const events: [string, string?][] = [];
-
-      for (const c of [...d.chats]) {
-        if (c.status === "ACTIVE" && c.owner !== me && c.lock && Date.now() - c.lock.at > LOCK_TTL) {
-          const o = c.owner ?? "";
-          d = routeInData(d, c.id, [o]).data;
-          changed = true;
-          events.push([`${c.id} released`, `${o} was idle, re-routed`]);
-        } else if (
-          d.settings.reroute &&
-          c.status === "ESCALATED" &&
-          c.notified &&
-          Date.now() - c.notified.at > slaFor(c, d.rules) * MIN
-        ) {
-          const o = c.notified.to;
-          const res = routeInData(d, c.id, [o]);
-          d = res.data;
-          changed = true;
-          events.push([
-            `${c.id}: no pickup from ${o}`,
-            res.member ? `Re-routed to ${res.member.name}` : "Nobody else available",
-          ]);
-        }
-      }
-
+      const d = dataRef.current;
       const tickets = d.tickets.map((t) =>
-        t.lock && t.lock.by !== me && Date.now() - t.lock.at > LOCK_TTL ? { ...t, lock: null } : t
+        t.lock && t.lock.by !== me && Date.now() - t.lock.at > 10 * 60 * 1000 ? { ...t, lock: null } : t
       );
       if (tickets.some((t, i) => t !== d.tickets[i])) {
-        d = { ...d, tickets };
-        changed = true;
-      }
-      if (changed) {
-        commit(d);
-        events.forEach(([a, b]) => toast(a, b));
+        commit({ ...d, tickets });
       }
     }, 30_000);
     return () => clearInterval(timer);
@@ -884,27 +435,10 @@ export function KFlowProvider({ children }: { children: ReactNode }) {
     openModal,
     closeModal,
     goAndOpen,
-    chatById,
     tk,
     dById,
     cById,
-    mById,
-    gById,
-    loadOf,
-    rankFor,
-    slaOf,
     rLock,
-    escalate,
-    grab,
-    replyToChat,
-    call,
-    startCall,
-    endCall,
-    releaseChat,
-    resolveChat,
-    reopenChat,
-    assignTo,
-    simChat,
     rclaim,
     rrelease,
     rtick,
@@ -914,10 +448,6 @@ export function KFlowProvider({ children }: { children: ReactNode }) {
     simRefund,
     dStatus,
     dDismiss,
-    toggleMember,
-    setSla,
-    addRule,
-    removeRule,
     setSetting,
     createGroup,
     addPerson,

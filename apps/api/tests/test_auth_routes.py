@@ -18,7 +18,7 @@ def test_admin_routes_require_a_session(client: TestClient) -> None:
 def test_invite_requires_a_session(client: TestClient) -> None:
     response = client.post(
         "/api/admin/team",
-        json={"email": "new@example.com", "name": "New Person", "role": "Member"},
+        json={"email": "new@example.com", "name": "New Person", "role": "Mentor"},
     )
     assert response.status_code == 401
 

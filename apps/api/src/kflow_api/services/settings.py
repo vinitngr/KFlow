@@ -14,10 +14,7 @@ from kflow_api.schemas.admin import (
     AdminServerInfoOut,
     AdminSettingsOut,
     AdminSettingsResponse,
-    EmailSettingsOut,
-    EscalationRuleOut,
-    EscalationSettingsOut,
-    PaymentGatewayOut,
+    EmailSettingsOut,    PaymentGatewayOut,
     PolicyFieldSchemaOut,
     RefundPolicyOut,
     WorkspacePatchIn,
@@ -33,18 +30,6 @@ from kflow_api.schemas.settings_policies import (
 
 # Wire-shaped defaults, seeded on first boot. Kept here (not in mock-data) so
 # the API owns its own defaults and the dashboard stays UI-only.
-DEFAULT_RULES: list[dict[str, object]] = [
-    {"tag": "Refund", "sla": 15},
-    {"tag": "Billing", "sla": 20},
-    {"tag": "Sales", "sla": 10},
-    {"tag": "Corporate", "sla": 10},
-    {"tag": "Enrollment", "sla": 30},
-    {"tag": "Course support", "sla": 30},
-    {"tag": "Technical issue", "sla": 15},
-    {"tag": "Certificate", "sla": 60},
-    {"tag": "Feedback", "sla": 120},
-]
-
 DEFAULT_TAGS: list[str] = [
     "Refund",
     "Billing",
@@ -57,17 +42,6 @@ DEFAULT_TAGS: list[str] = [
     "Feedback",
 ]
 
-DEFAULT_ESCALATION: dict[str, object] = {
-    "reroute": True,
-    "welcome": True,
-    "leaveNotice": True,
-    "waitingNotice": True,
-    "maxReroutes": 3,
-    "autoReassignWhenOffline": True,
-    "notifyAssigneeEmail": True,
-    "notifyAssigneeWhatsapp": False,
-    "rules": DEFAULT_RULES,
-}
 DEFAULT_REFUND_POLICY: dict[str, object] = {
     "autoThreshold": 85,
     "highValue": 10000,
@@ -86,7 +60,6 @@ DEFAULT_NOTIFICATIONS: dict[str, object] = NotificationSettings().model_dump()
 
 def _default_extra() -> dict[str, object]:
     return {
-        "escalation": copy.deepcopy(DEFAULT_ESCALATION),
         "refundPolicy": copy.deepcopy(DEFAULT_REFUND_POLICY),
         "enrollmentPolicy": copy.deepcopy(DEFAULT_ENROLLMENT_POLICY),
         "paymentPolicy": copy.deepcopy(DEFAULT_PAYMENT_POLICY),
@@ -140,10 +113,6 @@ def _section_of(ws: WorkspaceSettings, key: str, default: dict[str, object]) -> 
     return merged
 
 
-def escalation_of(ws: WorkspaceSettings) -> dict[str, object]:
-    return _section_of(ws, "escalation", DEFAULT_ESCALATION)
-
-
 def refund_policy_of(ws: WorkspaceSettings) -> dict[str, object]:
     return _section_of(ws, "refundPolicy", DEFAULT_REFUND_POLICY)
 
@@ -183,7 +152,6 @@ def admin_settings_response(
 ) -> AdminSettingsResponse:
     """Serialize the settings row + read-only server info into the wire shape."""
     refund = refund_policy_of(ws)
-    escalation = escalation_of(ws)
     enrollment_policy = enrollment_policy_of(ws)
     payment_policy = payment_policy_of(ws)
     payment_gateway = payment_gateway_of(ws)
@@ -203,21 +171,6 @@ def admin_settings_response(
                 provider=ws.email_provider,
                 fromName=ws.email_from_name,
                 fromAddress=ws.email_from_address,
-            ),
-            escalation=EscalationSettingsOut(
-                reroute=bool(escalation.get("reroute", True)),
-                welcome=bool(escalation.get("welcome", True)),
-                leaveNotice=bool(escalation.get("leaveNotice", True)),
-                waitingNotice=bool(escalation.get("waitingNotice", True)),
-                maxReroutes=int(escalation.get("maxReroutes", 3)),
-                autoReassignWhenOffline=bool(escalation.get("autoReassignWhenOffline", True)),
-                notifyAssigneeEmail=bool(escalation.get("notifyAssigneeEmail", True)),
-                notifyAssigneeWhatsapp=bool(escalation.get("notifyAssigneeWhatsapp", False)),
-                rules=[
-                    EscalationRuleOut(tag=str(rule.get("tag", "")), sla=int(rule.get("sla", 0)))
-                    for rule in escalation.get("rules", [])
-                    if isinstance(rule, dict)
-                ],
             ),
             refundPolicy=RefundPolicyOut(
                 autoThreshold=int(refund.get("autoThreshold", 85)),
@@ -241,9 +194,6 @@ def admin_settings_response(
             demoPolicy=DemoPolicySettings(**demo_policy),
             notifications=NotificationSettings(**notifications),
             fieldSchema=PolicyFieldSchemaOut(
-                escalation=section_field_specs(
-                    "escalation", {k: v for k, v in escalation.items() if k != "rules"}
-                ),
                 refundPolicy=section_field_specs("refundPolicy", refund),
                 enrollmentPolicy=section_field_specs("enrollmentPolicy", enrollment_policy),
                 paymentPolicy=section_field_specs("paymentPolicy", payment_policy),
@@ -296,10 +246,7 @@ def apply_patch(
             raise ApiError(400, "VALIDATION_ERROR", "Keep at least one tag")
         if len(cleaned) > 64:
             raise ApiError(400, "VALIDATION_ERROR", "A workspace can have at most 64 tags")
-        # Tags are the workspace-wide vocabulary; dropping one also drops its
-        # escalation rule so rules can never reference an unknown tag.
-        rules = [r for r in escalation_of(ws)["rules"] if str(r["tag"]) in cleaned]  # type: ignore[index]
-        # Members assigned a removed tag lose it from their profile too, and
+        # Members assigned a removed tag lose it from their profile, and
         # kept tags are normalised to the vocabulary's current casing.
         vocab = {tag.lower(): tag for tag in cleaned}
         for profile in db.scalars(select(TeamProfile)):
@@ -309,7 +256,6 @@ def apply_patch(
         ws.extra = {
             **(ws.extra or {}),
             "tags": cleaned,
-            "escalation": {**escalation_of(ws), "rules": rules},
         }
 
     if patch.email is not None:
@@ -324,26 +270,6 @@ def apply_patch(
             ws.email_from_name = (patch.email.fromName or "").strip() or None
         if "fromAddress" in patch.email.model_fields_set:
             ws.email_from_address = patch.email.fromAddress
-
-    if patch.escalation is not None:
-        # Rules may only reference tags that exist in the workspace vocabulary
-        # (including tags added in this same patch).
-        known = set(tags_of(ws))
-        unknown = [rule.tag for rule in patch.escalation.rules if rule.tag not in known]
-        if unknown:
-            raise ApiError(
-                400,
-                "VALIDATION_ERROR",
-                f"Unknown tag(s): {', '.join(unknown)} — add them to the tags list first",
-            )
-        rules = [rule.model_dump() for rule in patch.escalation.rules]
-        tags = [str(rule["tag"]) for rule in rules]
-        if len(set(tags)) != len(tags):
-            raise ApiError(400, "VALIDATION_ERROR", "Escalation rules must have unique topics")
-        ws.extra = {
-            **(ws.extra or {}),
-            "escalation": patch.escalation.model_dump(),
-        }
 
     if patch.refundPolicy is not None:
         ws.extra = {

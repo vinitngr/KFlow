@@ -2,14 +2,13 @@ import type { TeamRole } from "./types";
 
 /** The role ladder, in assignment order for pickers. Owner is never
  * assignable (it only comes from server bootstrap) so it is excluded here. */
-export const ASSIGNABLE_ROLES: TeamRole[] = ["Admin", "Manager", "Member"];
+export const ASSIGNABLE_ROLES: TeamRole[] = ["Admin", "Mentor"];
 
 /** Rank used only for display ordering; permissions are enforced server-side. */
 export const ROLE_RANK: Record<TeamRole, number> = {
   Owner: 3,
   Admin: 2,
-  Manager: 1,
-  Member: 0,
+  Mentor: 0,
 };
 
 export function canManageTeam(role: string): boolean {

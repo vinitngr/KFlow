@@ -6,7 +6,7 @@ import { ModalHost } from "@/components/modals/modal-host";
 
 export const metadata: Metadata = {
   title: "KFlow",
-  description: "Conversations, refunds, demand and routing for the Kipps.ai team.",
+  description: "Courses, enrollments, demand and refunds for the Kipps.ai team.",
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {

@@ -106,7 +106,6 @@ def me(
     db: Session = Depends(get_db),
     settings: Settings = Depends(get_settings),
 ) -> AuthResponse:
-    profile = get_or_create_profile(db, get_user_by_id(db, user.id))
     return AuthResponse(
         user=UserOut(
             id=user.id,
@@ -115,7 +114,6 @@ def me(
             role=user.role,
             hue=user.hue,
             isActive=True,
-            available=profile.available,
             createdAt=user.created_at,
             updatedAt=user.updated_at,
             lastLoginAt=last_login_at(db, user.id),

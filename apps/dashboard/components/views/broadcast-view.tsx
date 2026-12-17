@@ -109,8 +109,8 @@ export function BroadcastView() {
   return (
     <>
       <header className="px-8 pt-[22px]">
-        <div className="text-xs text-mute">Growth / Broadcast</div>
-        <h1 className="mt-0.5 mb-1 text-2xl font-semibold tracking-[-0.02em]">Broadcast</h1>
+        <div className="text-xs text-mute">Growth / Notify</div>
+        <h1 className="mt-0.5 mb-1 text-2xl font-semibold tracking-[-0.02em]">Notify</h1>
         <div className="text-[13px] text-mute">
           Group contacts by tags, combine pools with union or intersect, and review exactly who will receive the bulk
           message before sending.

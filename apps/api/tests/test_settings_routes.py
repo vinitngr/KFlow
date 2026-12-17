@@ -17,7 +17,7 @@ def member_client(admin_client: TestClient) -> TestClient:
     """A signed-in non-admin, created through the real invite flow."""
     invite = admin_client.post(
         "/api/admin/team",
-        json={"email": MEMBER_EMAIL, "name": "Member Person", "role": "Member"},
+        json={"email": MEMBER_EMAIL, "name": "Member Person", "role": "Mentor"},
     )
     assert invite.status_code == 200, invite.text
     token = re.search(r"token=([\w-]+)", invite.json()["setupUrl"]).group(1)
@@ -50,7 +50,6 @@ def test_admin_can_read_settings(admin_client: TestClient) -> None:
     assert body["ok"] is True
     assert body["settings"]["workspaceName"]
     assert body["settings"]["email"]["provider"] == "console"
-    assert body["settings"]["escalation"]["rules"]
     assert body["settings"]["refundPolicy"]["autoThreshold"] == 85
     assert body["server"]["webhookUrl"].endswith("/api/kipps/events")
     assert body["server"]["brevoConfigured"] is False
@@ -82,7 +81,7 @@ def test_admin_can_patch_general_section(admin_client: TestClient) -> None:
 
     # Narrow patch: unrelated sections survive.
     after = admin_client.get("/api/admin/settings").json()["settings"]
-    assert after["escalation"]["reroute"] is True
+    assert after["workspaceName"]
 
 
 def test_patch_ignores_untouched_optional_fields(admin_client: TestClient) -> None:
@@ -115,50 +114,9 @@ def test_patch_tags_adds_and_dedupes(admin_client: TestClient) -> None:
     assert response.json()["settings"]["tags"] == ["Refund", "Partnerships"]
 
 
-def test_patch_tags_cascades_escalation_rules(admin_client: TestClient) -> None:
-    response = admin_client.patch("/api/admin/settings", json={"tags": ["Billing"]})
-    assert response.status_code == 200
-    settings = response.json()["settings"]
-    assert settings["tags"] == ["Billing"]
-    assert [rule["tag"] for rule in settings["escalation"]["rules"]] == ["Billing"]
-
-
 def test_patch_rejects_empty_tag_list(admin_client: TestClient) -> None:
     response = admin_client.patch("/api/admin/settings", json={"tags": ["   "]})
     assert response.status_code == 400
-
-
-def test_escalation_rules_must_reference_known_tags(admin_client: TestClient) -> None:
-    response = admin_client.patch(
-        "/api/admin/settings",
-        json={
-            "escalation": {
-                "reroute": True,
-                "welcome": True,
-                "rules": [{"tag": "Not-a-tag", "sla": 10}],
-            }
-        },
-    )
-    assert response.status_code == 400
-    assert "Not-a-tag" in response.json()["error"]["message"]
-
-
-def test_tag_and_its_rule_can_be_added_in_one_patch(admin_client: TestClient) -> None:
-    response = admin_client.patch(
-        "/api/admin/settings",
-        json={
-            "tags": ["Refund", "Partnerships"],
-            "escalation": {
-                "reroute": True,
-                "welcome": True,
-                "rules": [{"tag": "Partnerships", "sla": 45}],
-            },
-        },
-    )
-    assert response.status_code == 200, response.text
-    settings = response.json()["settings"]
-    assert settings["tags"] == ["Refund", "Partnerships"]
-    assert [rule["tag"] for rule in settings["escalation"]["rules"]] == ["Partnerships"]
 
 
 def test_patch_validates_workspace_name(admin_client: TestClient) -> None:
@@ -183,53 +141,6 @@ def test_patch_accepts_configured_email_provider(admin_client: TestClient) -> No
     )
     assert response.status_code == 200
     assert response.json()["settings"]["email"]["provider"] == "console"
-
-
-def test_patch_escalation_rules(admin_client: TestClient) -> None:
-    response = admin_client.patch(
-        "/api/admin/settings",
-        json={
-            "tags": ["Refund", "Partnerships"],
-            "escalation": {
-                "reroute": False,
-                "welcome": True,
-                "rules": [{"tag": "Refund", "sla": 30}, {"tag": "Partnerships", "sla": 45}],
-            },
-        },
-    )
-    assert response.status_code == 200, response.text
-    escalation = response.json()["settings"]["escalation"]
-    assert escalation["reroute"] is False
-    assert [rule["tag"] for rule in escalation["rules"]] == ["Refund", "Partnerships"]
-
-
-def test_patch_rejects_duplicate_escalation_tags(admin_client: TestClient) -> None:
-    response = admin_client.patch(
-        "/api/admin/settings",
-        json={
-            "escalation": {
-                "reroute": True,
-                "welcome": True,
-                "rules": [{"tag": "Refund", "sla": 10}, {"tag": "Refund", "sla": 20}],
-            }
-        },
-    )
-    assert response.status_code == 400
-    assert response.json()["error"]["code"] == "VALIDATION_ERROR"
-
-
-def test_patch_validates_rule_bounds(admin_client: TestClient) -> None:
-    response = admin_client.patch(
-        "/api/admin/settings",
-        json={
-            "escalation": {
-                "reroute": True,
-                "welcome": True,
-                "rules": [{"tag": "Refund", "sla": 0}],
-            }
-        },
-    )
-    assert response.status_code == 422
 
 
 def test_patch_refund_policy(admin_client: TestClient) -> None:
@@ -321,32 +232,6 @@ def test_patch_new_policy_sections(admin_client: TestClient) -> None:
     assert reread["notifications"]["enrollmentConfirmed"] is False
 
 
-def test_patch_escalation_extended_options(admin_client: TestClient) -> None:
-    response = admin_client.patch(
-        "/api/admin/settings",
-        json={
-            "escalation": {
-                "reroute": True,
-                "welcome": True,
-                "leaveNotice": False,
-                "waitingNotice": False,
-                "maxReroutes": 5,
-                "autoReassignWhenOffline": False,
-                "notifyAssigneeEmail": False,
-                "notifyAssigneeWhatsapp": True,
-                "rules": [],
-            }
-        },
-    )
-    assert response.status_code == 200, response.text
-    escalation = response.json()["settings"]["escalation"]
-    assert escalation["leaveNotice"] is False
-    assert escalation["waitingNotice"] is False
-    assert escalation["maxReroutes"] == 5
-    assert escalation["autoReassignWhenOffline"] is False
-    assert escalation["notifyAssigneeWhatsapp"] is True
-
-
 def test_new_sections_have_defaults(admin_client: TestClient) -> None:
     settings = admin_client.get("/api/admin/settings").json()["settings"]
     assert settings["enrollmentPolicy"]["enforceBatchCapacity"] is True
@@ -354,7 +239,6 @@ def test_new_sections_have_defaults(admin_client: TestClient) -> None:
     assert settings["paymentPolicy"]["paymentLinkExpiryMinutes"] == 1440
     assert settings["demoPolicy"]["defaultMaxPerLearner"] == 1
     assert settings["notifications"]["paymentReminder"] is True
-    assert settings["escalation"]["leaveNotice"] is True
     assert settings["refundPolicy"]["processingDays"] == 5
 
 
@@ -373,10 +257,6 @@ def test_settings_include_field_schema_for_all_policy_sections(admin_client: Tes
 
     notification_fields = {field["key"]: field for field in schema["notifications"]}
     assert notification_fields["quietHoursStart"]["kind"] == "time"
-    # Escalation rules stay a custom table, so only scalar fields are described.
-    escalation_keys = {field["key"] for field in schema["escalation"]}
-    assert "rules" not in escalation_keys
-    assert "leaveNotice" in escalation_keys
 
 
 def test_patch_allow_class_access_without_payment(admin_client: TestClient) -> None:

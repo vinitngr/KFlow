@@ -1,56 +1,8 @@
-export type ChatStatus = "AI" | "ESCALATED" | "ACTIVE" | "RESOLVED";
-export type Sentiment = "neg" | "neu" | "pos";
-export type Priority = "Urgent" | "High" | "Normal";
 export type RefundStatus = "AI_TRIAGE" | "MANUAL_REVIEW" | "IN_PROCESS" | "COMPLETED";
 export type DemandStatus = "detected" | "considering" | "building" | "live";
-export type LogType = "email" | "whatsapp" | "broadcast" | "voice" | "escalation";
-
-export type EscalationState = "waiting" | "picked" | "none";
+export type LogType = "email" | "whatsapp" | "broadcast";
 
 export type Sig = [text: string, warn?: number];
-export type Bubble = [role: "cu" | "ai" | "tm", text: string];
-export type ChatLink = { k: "refund" | "demand"; id: string };
-
-export interface Chat {
-  id: string;
-  name: string;
-  phone: string;
-  title: string;
-  summary: string;
-  tags: string[];
-  intent: string;
-  sent: Sentiment;
-  priority: Priority;
-  status: ChatStatus;
-  conf: number;
-  course: string;
-  order: string;
-  lang: string;
-  ts: number;
-  owner: string | null;
-  lock: { at: number } | null;
-  notified: { to: string; at: number } | null;
-  sig: Sig[];
-  links: ChatLink[];
-  tr: Bubble[];
-  resolvedBy?: string;
-  tried?: string[];
-}
-
-export interface Member {
-  id: string;
-  name: string;
-  email: string;
-  role: string;
-  skills: string[];
-  status: "active" | "inactive";
-  away: string;
-  cap: number;
-  rating: number;
-  resp: string;
-  done: number;
-  hue: string;
-}
 
 export interface ChecklistItem {
   t: string;
@@ -72,7 +24,6 @@ export interface Refund {
   conf: number;
   ts: number;
   lock: { by: string; at: number } | null;
-  chat: string | null;
   sig: Sig[];
   chk: ChecklistItem[];
 }
@@ -336,9 +287,6 @@ export interface LogEntry {
   msg: string;
   ts: number;
   ref?: string;
-  dur?: string;
-  sla?: number;
-  state?: EscalationState;
 }
 
 export type GroupKind = "waitlist" | "cohort" | "refund" | "segment" | "manual";
@@ -360,11 +308,6 @@ export interface AudienceGroup {
   source: string;
   members: AudienceMember[];
   ts: number;
-}
-
-export interface Rule {
-  tag: string;
-  sla: number;
 }
 
 export interface Smtp {
@@ -397,13 +340,11 @@ export interface Settings {
   high: number;
   windowDays: number;
   progressLimit: number;
-  reroute: boolean;
-  welcome: boolean;
 }
 
 /* ----- Real team wire types (from the FastAPI API) ----- */
 
-export type TeamRole = "Owner" | "Admin" | "Manager" | "Member";
+export type TeamRole = "Owner" | "Admin" | "Mentor";
 export type TeamStatus = "active" | "pending" | "disabled";
 
 export interface TeamMember {
@@ -413,13 +354,7 @@ export interface TeamMember {
   role: TeamRole;
   hue: string | null;
   status: TeamStatus;
-  /** Personal presence — the member's own escalation switch. */
-  available: boolean;
   tags: string[];
-  capacity: number;
-  rating: number;
-  avgPickupSeconds: number | null;
-  handledTotal: number;
   isActive: boolean;
   invitedByName: string | null;
   invitedAt: string | null;
@@ -432,17 +367,13 @@ export interface TeamInviteInput {
   name: string;
   role: TeamRole;
   tags: string[];
-  capacity: number;
 }
 
 export interface TeamPatchInput {
   name?: string;
   role?: TeamRole;
   status?: TeamStatus;
-  /** Self-service only: flip your own availability. */
-  available?: boolean;
   tags?: string[];
-  capacity?: number;
 }
 
 /** Result of an invite or resend: the setup link exists either way; dev-only
@@ -460,23 +391,6 @@ export interface EmailSettingsSection {
   provider: string;
   fromName: string | null;
   fromAddress: string | null;
-}
-
-export interface EscalationRuleSetting {
-  tag: string;
-  sla: number;
-}
-
-export interface EscalationSettingsSection {
-  reroute: boolean;
-  welcome: boolean;
-  leaveNotice: boolean;
-  waitingNotice: boolean;
-  maxReroutes: number;
-  autoReassignWhenOffline: boolean;
-  notifyAssigneeEmail: boolean;
-  notifyAssigneeWhatsapp: boolean;
-  rules: EscalationRuleSetting[];
 }
 
 export interface RefundPolicySection {
@@ -567,7 +481,6 @@ export interface SettingFieldSpec {
 
 /** Per-section field metadata from the API drives the settings controls. */
 export interface PolicyFieldSchema {
-  escalation: SettingFieldSpec[];
   refundPolicy: SettingFieldSpec[];
   enrollmentPolicy: SettingFieldSpec[];
   paymentPolicy: SettingFieldSpec[];
@@ -578,11 +491,9 @@ export interface PolicyFieldSchema {
 export interface AdminSettingsDoc {
   workspaceName: string;
   supportEmail: string | null;
-  /** Workspace-wide topic vocabulary. The AI labels chats/sessions with these;
-   * escalation rules may only reference tags from this list. */
+  /** Workspace-wide tag vocabulary. */
   tags: string[];
   email: EmailSettingsSection;
-  escalation: EscalationSettingsSection;
   refundPolicy: RefundPolicySection;
   enrollmentPolicy: EnrollmentPolicySection;
   paymentPolicy: PaymentPolicySection;
@@ -721,7 +632,6 @@ export interface ContactSyncSummary {
 }
 
 export type ModalState =
-  | { k: "chat"; id: string }
   | { k: "refund"; id: string }
   | { k: "demand"; id: string }
   | { k: "group"; id: string }

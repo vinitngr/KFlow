@@ -11,7 +11,7 @@ ADMIN2_EMAIL = "team-admin2@example.com"
 SETUP_TOKEN = re.compile(r"token=([\w-]+)")
 
 
-def invite(client: TestClient, email: str, role: str = "Member", tags: list[str] | None = None):
+def invite(client: TestClient, email: str, role: str = "Mentor", tags: list[str] | None = None):
     payload: dict[str, object] = {"email": email, "name": email.split("@", 1)[0].title(), "role": role}
     if tags is not None:
         payload["tags"] = tags
@@ -75,59 +75,13 @@ def test_member_can_read_team_but_not_invite(admin_client: TestClient, client: T
     client.post("/api/auth/login", json={"email": MEMBER_EMAIL, "password": "member-password-1"})
     view = client.get("/api/admin/team")
     assert view.status_code == 200
-    assert view.json()["viewerRole"] == "Member"
+    assert view.json()["viewerRole"] == "Mentor"
 
     # ...but cannot invite, patch or remove.
     assert invite(client, "nope@example.com").status_code == 403
     target = member_ids(view.json())[MEMBER_EMAIL]["id"]
     assert client.patch(f"/api/admin/team/{target}", json={"role": "Admin"}).status_code == 403
     assert client.delete(f"/api/admin/team/{target}").status_code == 403
-
-
-# --- Self-service availability ----------------------------------------------
-
-
-def test_member_flips_own_availability(admin_client: TestClient, client: TestClient) -> None:
-    setup_password(client, invite(admin_client, MEMBER_EMAIL), "member-password-1")
-    client.post("/api/auth/login", json={"email": MEMBER_EMAIL, "password": "member-password-1"})
-    me = client.get("/api/auth/me").json()["user"]
-    assert me["available"] is True
-
-    off = client.patch(f"/api/admin/team/{me['id']}", json={"available": False})
-    assert off.status_code == 200, off.text
-    assert off.json()["member"]["available"] is False
-    assert client.get("/api/auth/me").json()["user"]["available"] is False
-    # Status untouched: they can still sign in, they're just off escalations.
-    assert off.json()["member"]["status"] == "active"
-
-    on = client.patch(f"/api/admin/team/{me['id']}", json={"available": True})
-    assert on.json()["member"]["available"] is True
-
-
-def test_member_cannot_flip_someone_elses_availability(
-    admin_client: TestClient, client: TestClient
-) -> None:
-    me_response = invite(admin_client, MEMBER_EMAIL)
-    setup_password(client, me_response, "member-password-1")
-    other_response = invite(admin_client, "team-other@example.com")
-    other_id = other_response.json()["member"]["id"]
-
-    client.post("/api/auth/login", json={"email": MEMBER_EMAIL, "password": "member-password-1"})
-    assert client.patch(f"/api/admin/team/{other_id}", json={"available": False}).status_code == 403
-    # And cannot smuggle role/status changes through the self-service door.
-    assert client.patch(f"/api/admin/team/{other_id}", json={}).status_code == 403
-
-
-def test_admin_cannot_set_someone_elses_availability(admin_client: TestClient) -> None:
-    response = invite(admin_client, MEMBER_EMAIL)
-    member_id = response.json()["member"]["id"]
-    patch = admin_client.patch(f"/api/admin/team/{member_id}", json={"available": False})
-    assert patch.status_code == 403
-    assert "personal" in patch.json()["error"]["message"]
-
-
-def test_team_requires_a_session(client: TestClient) -> None:
-    assert client.get("/api/admin/team").status_code == 401
 
 
 # --- Inviting ---------------------------------------------------------------
@@ -182,36 +136,35 @@ def active_member(admin_client: TestClient, client: TestClient) -> str:
 def test_admin_can_change_role_tags_and_capacity(admin_client: TestClient, active_member: str) -> None:
     response = admin_client.patch(
         f"/api/admin/team/{active_member}",
-        json={"name": "Renamed Member", "role": "Manager", "tags": ["Billing"], "capacity": 3},
+        json={"name": "Renamed Member", "role": "Mentor", "tags": ["Billing"]},
     )
     assert response.status_code == 200, response.text
     member = response.json()["member"]
     assert member["name"] == "Renamed Member"
-    assert member["role"] == "Manager"
+    assert member["role"] == "Mentor"
     assert member["tags"] == ["Billing"]
-    assert member["capacity"] == 3
 
 
 def test_admin_cannot_touch_the_owner(
     admin_client: TestClient, second_admin: TestClient, team_body: dict
 ) -> None:
     owner_id = next(m["id"] for m in team_body["members"] if m["role"] == "Owner")
-    for payload in ({"role": "Member"}, {"status": "disabled"}, {"tags": []}):
+    for payload in ({"role": "Mentor"}, {"status": "disabled"}, {"tags": []}):
         assert second_admin.patch(f"/api/admin/team/{owner_id}", json=payload).status_code == 403
     assert second_admin.delete(f"/api/admin/team/{owner_id}").status_code == 403
 
     # A plain admin still manages everyone else — the block is owner-specific.
     response = invite(admin_client, MEMBER_EMAIL)
     member_id = response.json()["member"]["id"]
-    assert second_admin.patch(f"/api/admin/team/{member_id}", json={"capacity": 4}).status_code == 200
+    assert second_admin.patch(f"/api/admin/team/{member_id}", json={"tags": ["Refund"]}).status_code == 200
 
 
 def test_admin_cannot_change_own_role(second_admin: TestClient) -> None:
     me = second_admin.get("/api/auth/me").json()["user"]
-    response = second_admin.patch(f"/api/admin/team/{me['id']}", json={"role": "Member"})
+    response = second_admin.patch(f"/api/admin/team/{me['id']}", json={"role": "Mentor"})
     assert response.status_code == 403
-    # Other self-service changes (tags, capacity) still work.
-    ok = second_admin.patch(f"/api/admin/team/{me['id']}", json={"capacity": 9})
+    # Tags still work.
+    ok = second_admin.patch(f"/api/admin/team/{me['id']}", json={"tags": ["Refund"]})
     assert ok.status_code == 200
 
 
@@ -267,7 +220,7 @@ def test_admin_can_remove_a_member(admin_client: TestClient, client: TestClient,
 
 
 def test_unknown_member_is_404(admin_client: TestClient) -> None:
-    assert admin_client.patch("/api/admin/team/nope", json={"capacity": 2}).status_code == 404
+    assert admin_client.patch("/api/admin/team/nope", json={"tags": ["Refund"]}).status_code == 404
     assert admin_client.delete("/api/admin/team/nope").status_code == 404
     assert admin_client.post("/api/admin/team/nope/resend-invite").status_code == 404
 

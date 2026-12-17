@@ -17,7 +17,7 @@ def _token_from(url: str) -> str:
 def test_admin_can_invite_and_invitee_can_set_password(admin_client: TestClient) -> None:
     invite = admin_client.post(
         "/api/admin/team",
-        json={"email": "teammate@example.com", "name": "Team Mate", "role": "Member"},
+        json={"email": "teammate@example.com", "name": "Team Mate", "role": "Mentor"},
     )
     assert invite.status_code == 200, invite.text
     body = invite.json()
@@ -42,13 +42,13 @@ def test_admin_can_invite_and_invitee_can_set_password(admin_client: TestClient)
         json={"email": "teammate@example.com", "password": "a-new-password-1"},
     )
     assert login.status_code == 200
-    assert login.json()["user"]["role"] == "Member"
+    assert login.json()["user"]["role"] == "Mentor"
 
 
 def test_invited_member_cannot_invite(admin_client: TestClient) -> None:
     invite = admin_client.post(
         "/api/admin/team",
-        json={"email": "member@example.com", "name": "Member Person", "role": "Member"},
+        json={"email": "member@example.com", "name": "Member Person", "role": "Mentor"},
     )
     assert invite.status_code == 200
     token = _token_from(invite.json()["setupUrl"])
@@ -69,14 +69,14 @@ def test_invited_member_cannot_invite(admin_client: TestClient) -> None:
 
     forbidden = admin_client.post(
         "/api/admin/team",
-        json={"email": "someone@example.com", "name": "Someone", "role": "Member"},
+        json={"email": "someone@example.com", "name": "Someone", "role": "Mentor"},
     )
     assert forbidden.status_code == 403
     assert forbidden.json()["error"]["code"] == "FORBIDDEN"
 
 
 def test_duplicate_invite_conflicts(admin_client: TestClient) -> None:
-    payload = {"email": "dup@example.com", "name": "Dup", "role": "Member"}
+    payload = {"email": "dup@example.com", "name": "Dup", "role": "Mentor"}
     assert admin_client.post("/api/admin/team", json=payload).status_code == 200
     again = admin_client.post("/api/admin/team", json=payload)
     assert again.status_code == 409

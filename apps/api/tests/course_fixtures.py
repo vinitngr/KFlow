@@ -79,7 +79,7 @@ def login_as_member(admin_client: TestClient, client: TestClient) -> TestClient:
     the owner session is replaced: do owner-only work before calling this."""
     response = admin_client.post(
         "/api/admin/team",
-        json={"email": "member@example.com", "name": "Member", "role": "Member"},
+        json={"email": "member@example.com", "name": "Member", "role": "Mentor"},
     )
     assert response.status_code == 200, response.text
     token = SETUP_TOKEN.search(response.json()["setupUrl"]).group(1)

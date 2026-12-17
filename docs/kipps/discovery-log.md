@@ -58,6 +58,9 @@ Everything below is **not** confirmed unless a row says `verified`.
 | 16 | Delivery status | Values and source | TBD |
 | 17 | Tool calls | What Kipps sends on tool calls — headers (incl. the learner-phone header name), body fields. Discoverable via `POST /api/tools/ping` | TBD |
 | 18 | Contacts | List/search contacts, look up by phone, create, update (tags full-array replace), source values, error envelope for contacts API | verified from user-provided API reference + live smoke (2026-12-16) |
+| 19 | Kipps UI functions | Does Kipps expose built-in Tag Contact / Assign to Human Agent / Notify Team / campaign tag triggers? Visible in UI, but API/webhook behaviour is unknown | partially verified from user-provided UI screenshots (2026-12-17) — see "Verified Kipps UI capabilities" |
+| 20 | Events | Does a Kipps Tag Contact call or campaign tag trigger emit a webhook/event to KFlow, or can a campaign call an API Function? | TBD |
+| 21 | Assignees | How do we map a KFlow team member to a Kipps assignee (`{id, name}`, no email)? Can assignment be set via API/flow? | TBD |
 
 ## Verified endpoints
 
@@ -86,6 +89,17 @@ replacement; unknown names auto-create tags), `view-details` is sparse with
 tag-name strings and returns `200` with an all-null `id` for unknown phones
 (not `404`), `credential-test` returns 404, assignees return an array, and tag
 `DELETE` works.
+
+## Verified Kipps UI capabilities (2026-12-17 screenshots)
+
+These are UI-level observations from user-provided Kipps screenshots, not API
+contracts. Do not infer endpoint paths or payloads from them.
+
+| Area | Observed | Implication / still TBD |
+| --- | --- | --- |
+| Agent functions | Add Function offers: API Function, CSV Function, Shopify Function, WhatsApp Function, Assign to Human Agent, Tag Contact, Send WhatsApp Notification, Google Calendar Booking, Jump to Flow, Compare Dates, Card/Voice/Text Lead Capture, Check Contact Exists, Find Contact by Field, Manage Contact | Kipps already has built-in tag and human-handoff actions; API/webhook behaviour is TBD |
+| Tag Contact | Function has a name, "when should the AI call this", and fixed tags to apply (existing or new) | Static tags per function avoid an AI-invented tag soup; KFlow tag vocabulary can guide this |
+| Campaign flow | Contact Trigger "Contact meets a tag or filter" supports filter rules and "Filter by Tags"; sidebar shows Outbound (Phone Call, WhatsApp Template), Notify Team, Logic & Data, Write Back | Tag-filtered campaigns exist in Kipps UI; whether a tag/assignment can call KFlow via webhook or API Function is TBD |
 
 ## Verified payload fields
 

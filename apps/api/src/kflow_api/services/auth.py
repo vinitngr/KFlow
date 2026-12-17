@@ -60,14 +60,14 @@ def create_user(
     *,
     email: str,
     name: str,
-    role: str = "Member",
+    role: str = "Mentor",
     hue: str | None = None,
     password: str | None = None,
 ) -> User:
     user = User(
         email=normalize_email(email),
         name=name.strip() or normalize_email(email).split("@", 1)[0],
-        role=role.strip() or "Member",
+        role=role.strip() or "Mentor",
         hue=hue,
         password_hash=hash_password(password) if password else None,
     )

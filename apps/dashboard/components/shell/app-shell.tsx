@@ -10,7 +10,6 @@ import { cn } from "@/lib/cn";
 import { ini, mAgo } from "@/lib/utils";
 import { Icon } from "@/components/ui/icons";
 import { KFlowLogo } from "@/components/ui/kflow-logo";
-import { CallHost } from "./call-host";
 
 export function Sidebar() {
   const pathname = usePathname();
@@ -20,23 +19,13 @@ export function Sidebar() {
   const [collapsed, setCollapsed] = useState(false);
 
   const counts = {
-    chats: data.chats.filter((c) => c.status === "ESCALATED").length,
     refunds: data.tickets.filter((t) => t.st !== "COMPLETED").length,
     demand: data.demand.filter((d) => d.status === "detected").length,
   };
 
-  const self = data.team.find((m) => m.name === me);
-  // Real presence comes from the session; the mock row is only a fallback for
-  // views that still run on demo data.
-  const available = user?.available ?? self?.status === "active";
-  const live = [
-    ...data.chats
-      .filter((c) => c.status === "ACTIVE")
-      .map((c) => ({ k: "chat" as const, id: c.id, by: c.owner ?? "", at: c.lock?.at ?? c.ts, v: "/chats" })),
-    ...data.tickets
-      .filter((t) => t.lock)
-      .map((t) => ({ k: "refund" as const, id: t.id, by: t.lock!.by, at: t.lock!.at, v: "/refunds" })),
-  ];
+  const live = data.tickets
+    .filter((t) => t.lock)
+    .map((t) => ({ k: "refund" as const, id: t.id, by: t.lock!.by, at: t.lock!.at, v: "/refunds" }));
 
   return (
     <aside className={cn("flex h-screen flex-none flex-col overflow-hidden bg-nav text-nav-2", collapsed ? "w-[72px]" : "w-[248px]")}>
@@ -105,7 +94,7 @@ export function Sidebar() {
                       <span
                         className={cn(
                           "ml-auto font-mono text-[11px] font-medium",
-                          item.badge === "chats" ? "rounded-full bg-amber px-1.5 text-[#2b1a00]" : on ? "text-[#b7d3ff]" : "text-[#7f93b5]"
+                          item.badge === "demand" ? "rounded-full bg-amber px-1.5 text-[#2b1a00]" : on ? "text-[#b7d3ff]" : "text-[#7f93b5]"
                         )}
                       >
                         {count}
@@ -157,37 +146,21 @@ export function Sidebar() {
       <div className={cn("flex-none border-t border-white/10 pt-3.5 pb-3", collapsed ? "px-2" : "px-3.5")}>
         <div
           className={cn("flex w-full items-center rounded-[10px] p-2 text-left", collapsed ? "justify-center" : "gap-2.5")}
-          title={collapsed ? `${user?.name ?? me} · ${user?.role ?? self?.role ?? "Team"}` : undefined}
+          title={collapsed ? `${user?.name ?? me} · ${user?.role ?? "Team"}` : undefined}
         >
           <span className="relative flex-none">
             <span
               className="grid h-8 w-8 place-items-center rounded-full text-xs font-semibold text-white"
-              style={{ background: user?.hue ?? self?.hue ?? "#1e3a66" }}
+              style={{ background: user?.hue ?? "#1e3a66" }}
             >
               {ini(user?.name ?? me)}
             </span>
-            <span
-              className={cn(
-                "absolute -right-0.5 -bottom-0.5 h-2.5 w-2.5 rounded-full border-2 border-nav",
-                available ? "bg-live" : "bg-amber"
-              )}
-            />
           </span>
           {!collapsed && (
-            <>
-              <span className="min-w-0">
-                <b className="block truncate text-[13px] leading-tight font-medium text-white">{user?.name ?? me}</b>
-                <small className="block truncate text-[11px] text-[#7f93b5]">{user?.role ?? self?.role ?? "Team"}</small>
-              </span>
-              <span
-                className={cn(
-                  "ml-auto flex-none rounded-full px-1.5 py-px text-[9.5px] font-semibold tracking-wide uppercase",
-                  available ? "bg-live/15 text-live" : "bg-amber/15 text-amber"
-                )}
-              >
-                {available ? "Active" : "Inactive"}
-              </span>
-            </>
+            <span className="min-w-0">
+              <b className="block truncate text-[13px] leading-tight font-medium text-white">{user?.name ?? me}</b>
+              <small className="block truncate text-[11px] text-[#7f93b5]">{user?.role ?? "Team"}</small>
+            </span>
           )}
         </div>
       </div>
@@ -209,60 +182,10 @@ export function ToastHost() {
   );
 }
 
-function SelfStatus() {
-  const { user, refresh } = useAuth();
-  const { toast } = useKFlow();
-  const [busy, setBusy] = useState(false);
-
-  if (!user) return null;
-  const available = user.available ?? true;
-  const userId = user.id;
-
-  async function toggle() {
-    if (busy) return;
-    setBusy(true);
-    try {
-      const response = await fetch(`/api/admin/team/${userId}`, {
-        method: "PATCH",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ available: !available }),
-      });
-      if (!response.ok) {
-        toast("Could not change your availability", "Try again in a moment.");
-        return;
-      }
-      await refresh(); // /me now carries the new presence
-      toast(
-        available ? "You're inactive" : "You're active",
-        available ? "Escalations will skip you until you switch back." : "Back in the routing pool"
-      );
-    } catch {
-      toast("Could not reach the KFlow API.", undefined);
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  return (
-    <button
-      onClick={() => void toggle()}
-      disabled={busy}
-      title={available ? "You're in the routing pool — click to go inactive" : "You're skipped by escalation — click to go active"}
-      className={cn(
-        "flex h-7 items-center gap-1.5 rounded-full border px-2.5 text-[11.5px] font-medium shadow-sm transition-colors",
-        available ? "border-line bg-card text-ink-2 hover:border-line-2" : "border-warn/40 bg-warn-bg text-warn"
-      )}
-    >
-      <span className={cn("h-1.5 w-1.5 rounded-full", available ? "bg-success" : "bg-amber")} />
-      {available ? "Active" : "Inactive"}
-    </button>
-  );
-}
-
 function ProfileMenu() {
   const router = useRouter();
   const { user, signOut } = useAuth();
-  const { data, me } = useKFlow();
+  const { me } = useKFlow();
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
 
@@ -275,8 +198,6 @@ function ProfileMenu() {
     return () => document.removeEventListener("mousedown", onDown);
   }, [open]);
 
-  const member = data.team.find((m) => m.name === me);
-
   return (
     <div ref={ref} className="relative">
       <button
@@ -288,18 +209,18 @@ function ProfileMenu() {
           open ? "border-brand ring-2 ring-brand-bg" : "border-line hover:border-line-2"
         )}
       >
-        <span style={{ color: user?.hue ?? member?.hue ?? "#42526E" }}>{ini(user?.name ?? me)}</span>
+        <span style={{ color: user?.hue ?? "#42526E" }}>{ini(user?.name ?? me)}</span>
       </button>
 
       {open ? (
         <div className="absolute top-[calc(100%+8px)] right-0 w-[244px] animate-[pop_.12s_ease-out] overflow-hidden rounded-xl border border-line bg-card shadow-modal">
           <div className="flex items-center gap-2.5 px-3.5 py-3">
-            <span className="grid h-8 w-8 flex-none place-items-center rounded-full text-[11px] font-semibold text-white" style={{ background: user?.hue ?? member?.hue ?? "#42526E" }}>
+            <span className="grid h-8 w-8 flex-none place-items-center rounded-full text-[11px] font-semibold text-white" style={{ background: user?.hue ?? "#42526E" }}>
               {ini(user?.name ?? me)}
             </span>
             <span className="min-w-0">
               <b className="block truncate text-[13px] font-semibold">{user?.name ?? me}</b>
-              <small className="block text-[11.5px] text-mute">{user?.role ?? member?.role ?? "Team"}</small>
+              <small className="block text-[11.5px] text-mute">{user?.role ?? "Team"}</small>
             </span>
             {user ? <span className="ml-auto rounded-full bg-success-bg px-1.5 py-px text-[9px] font-semibold tracking-wide text-success uppercase">Signed in</span> : null}
           </div>
@@ -349,14 +270,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         <Sidebar />
         <main className="h-screen min-w-0 flex-1 overflow-auto">
           <div className="fixed top-[14px] right-6 z-30 flex items-center gap-2">
-            <SelfStatus />
             <ProfileMenu />
           </div>
           {children}
         </main>
       </div>
       <ToastHost />
-      <CallHost />
     </>
   );
 }

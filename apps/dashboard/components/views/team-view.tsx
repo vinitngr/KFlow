@@ -7,7 +7,7 @@ import { useConfirm } from "@/hooks/use-confirm";
 import { useTeam } from "@/hooks/use-team";
 import type { TeamMember } from "@/lib/types";
 import { canManageTeam, isOwner } from "@/lib/roles";
-import { Avatar, Button, Chip, Lozenge, Pill, Toggle, Track } from "@/components/ui/primitives";
+import { Avatar, Button, Chip, Lozenge, Pill, Toggle } from "@/components/ui/primitives";
 import { Icon } from "@/components/ui/icons";
 import { MemberModal } from "@/components/modals/member-modal";
 import { cn } from "@/lib/cn";
@@ -18,11 +18,6 @@ const fmtDate = (iso: string | null | undefined) =>
   iso
     ? new Date(iso).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })
     : "—";
-
-const fmtPickup = (seconds: number | null) => {
-  if (seconds == null) return "—";
-  return seconds >= 60 ? `${Math.round(seconds / 60)} min` : `${seconds}s`;
-};
 
 /** Deterministic avatar colour for the inviter mini-badge (client-side only). */
 const INVITER_HUES = ["#0C66E4", "#6E5DC6", "#1F845A", "#B65C02", "#C9372C", "#42526E"];
@@ -58,23 +53,6 @@ export function TeamView() {
   const list = members.filter((m) =>
     filter === "all" ? true : filter === "active" ? m.status === "active" : m.status === "pending"
   );
-
-  async function toggleAvailability(m: TeamMember) {
-    // Self-service presence — no confirm needed, it's reversible.
-    setBusyId(m.id);
-    try {
-      const ok = await update(m.id, { available: !m.available });
-      if (ok) {
-        await refresh(); // keep the shell's presence button in sync
-        toast(
-          m.available ? "You're inactive" : "You're active",
-          m.available ? "Escalations will skip you until you switch back." : "Back in the routing pool"
-        );
-      }
-    } finally {
-      setBusyId(null);
-    }
-  }
 
   async function toggleStatus(m: TeamMember) {
     const next = m.status === "disabled" ? "active" : "disabled";
@@ -155,7 +133,7 @@ export function TeamView() {
         <div className="text-xs text-mute">Admin / Team</div>
         <h1 className="mt-0.5 mb-1 text-2xl font-semibold tracking-[-0.02em]">Team</h1>
         <div className="text-[13px] text-mute">
-          Roles decide who can change what. Tags decide who gets an escalation; disabled and pending teammates are never picked.
+          Roles decide who can change what. Tags describe what each member handles.
         </div>
       </header>
 
@@ -192,7 +170,7 @@ export function TeamView() {
           <table className="mt-4 w-full border-collapse overflow-hidden rounded-lg border border-line">
             <thead>
               <tr>
-                {["Member", "Role", "Tags", "Load", "Rating", "Avg pickup", "Handled", "Status", ...(canEdit ? [""] : [])].map((h, i) => (
+                {["Member", "Role", "Tags", "Status", ...(canEdit ? [""] : [])].map((h, i) => (
                   <th key={i} className="bg-col px-3.5 py-2.5 text-left text-[11px] font-semibold tracking-[0.06em] text-mute uppercase">
                     {h}
                   </th>
@@ -211,19 +189,7 @@ export function TeamView() {
                     );
                   }
                   if (self) {
-                    // Your own switch: personal presence, always self-service.
-                    return (
-                      <div className="flex items-center gap-2.5">
-                        <Toggle
-                          on={m.available}
-                          disabled={busyId === m.id}
-                          title={m.available ? "You're in the routing pool — click to go inactive" : "Escalations skip you — click to go active"}
-                          aria-label="My availability"
-                          onClick={() => void toggleAvailability(m)}
-                        />
-                        <span className="text-xs text-mute">{m.available ? "Active" : "Inactive"}</span>
-                      </div>
-                    );
+                    return <Lozenge tone="success">Active</Lozenge>;
                   }
                   if (canEdit && !isOwner(m.role)) {
                     return (
@@ -236,13 +202,12 @@ export function TeamView() {
                           onClick={() => void toggleStatus(m)}
                         />
                         <span className="text-xs text-mute">{m.status === "active" ? "Active" : "Disabled"}</span>
-                        {!m.available ? <Lozenge tone="warn">Off escalations</Lozenge> : null}
                       </div>
                     );
                   }
                   return (
-                    <Lozenge tone={m.status === "active" ? (m.available ? "success" : "warn") : "neutral"}>
-                      {m.status === "active" ? (m.available ? "Active" : "Off escalations") : "Disabled"}
+                    <Lozenge tone={m.status === "active" ? "success" : "neutral"}>
+                      {m.status === "active" ? "Active" : "Disabled"}
                     </Lozenge>
                   );
                 };
@@ -277,15 +242,6 @@ export function TeamView() {
                         {m.tags.length > 3 ? <span className="text-[11px] font-medium text-mute">+{m.tags.length - 3}</span> : null}
                       </div>
                     </td>
-                    <td className="w-[130px] px-3.5 py-2.5 align-middle">
-                      <div className="flex items-center gap-2 text-xs">
-                        <Track value={0} tone="brand" className="w-[64px]" />
-                        <em className="w-9 text-right font-mono text-[11px] font-medium not-italic text-mute">0/{m.capacity}</em>
-                      </div>
-                    </td>
-                    <td className="px-3.5 py-2.5 align-middle text-[13px] tabular-nums">{m.rating ? `${m.rating.toFixed(1)} ★` : "—"}</td>
-                    <td className="px-3.5 py-2.5 align-middle font-mono text-xs text-mute">{fmtPickup(m.avgPickupSeconds)}</td>
-                    <td className="px-3.5 py-2.5 align-middle text-[13px] tabular-nums">{m.handledTotal}</td>
                     <td className="px-3.5 py-2.5 align-middle">
                       <div className="flex items-center gap-2">
                         {statusCell()}
@@ -306,7 +262,7 @@ export function TeamView() {
               })}
               {list.length === 0 ? (
                 <tr>
-                  <td colSpan={canEdit ? 9 : 8} className="px-3.5 py-8 text-center text-[13px] text-mute">
+                  <td colSpan={canEdit ? 5 : 4} className="px-3.5 py-8 text-center text-[13px] text-mute">
                     {filter === "invited" ? "No pending invites." : "No members here yet."}
                   </td>
                 </tr>

@@ -8,7 +8,6 @@ import type { AdminSettingsDoc, ServerInfo } from "@/lib/types";
 export type SettingsSection =
   | "general"
   | "email"
-  | "escalation"
   | "refundPolicy"
   | "enrollmentPolicy"
   | "paymentPolicy"
@@ -31,8 +30,6 @@ function sliceOf(doc: AdminSettingsDoc, section: SettingsSection): object {
       return { workspaceName: doc.workspaceName, supportEmail: doc.supportEmail, tags: doc.tags };
     case "email":
       return doc.email;
-    case "escalation":
-      return doc.escalation;
     case "refundPolicy":
       return doc.refundPolicy;
     case "enrollmentPolicy":
@@ -182,8 +179,6 @@ export function useSettings() {
           };
         case "email":
           return { ...prev, email: savedRef.current.email };
-        case "escalation":
-          return { ...prev, escalation: savedRef.current.escalation };
         case "refundPolicy":
           return { ...prev, refundPolicy: savedRef.current.refundPolicy };
         case "enrollmentPolicy":

@@ -15,7 +15,7 @@ class WorkspaceSettings(Base):
     """Per-organization workspace configuration and policies.
 
     One row per org. Single-org deployments use the seeded default org
-    (org_id=1). Stable fields get real columns; evolving sections (escalation,
+    (org_id=1). Stable fields get real columns; evolving sections (refund policy,
     refund policy, …) live in `extra` as a wire-shaped JSON document so new
     fields never need a migration while the product is still moving fast.
     """
@@ -97,8 +97,6 @@ class TeamProfile(Base):
     `status` is the invite lifecycle: `pending` until the invitee sets a
     password, then `active` (or `disabled` by an admin). Assigned tags are a
     subset of the workspace tag vocabulary, cascaded when a tag is removed.
-    Load/rating fields are real columns from day one but stay at their empty
-    defaults until chats are real.
     """
 
     __tablename__ = "team_profiles"
@@ -114,15 +112,7 @@ class TeamProfile(Base):
         ForeignKey("organizations.id"), nullable=False, default=DEFAULT_ORG_ID, index=True
     )
     status: Mapped[str] = mapped_column(String(20), nullable=False, default="active")
-    # Personal presence: the member's own on/off switch for escalations.
-    # Self-service only — admins set status (enable/disable), never this.
-    available: Mapped[bool] = mapped_column(nullable=False, default=True)
     assigned_tags: Mapped[list] = mapped_column(JSON, nullable=False, default=list)
-    capacity: Mapped[int] = mapped_column(nullable=False, default=6)
-    rating: Mapped[float] = mapped_column(nullable=False, default=0.0)
-    avg_pickup_seconds: Mapped[int | None] = mapped_column(nullable=True)
-    handled_total: Mapped[int] = mapped_column(nullable=False, default=0)
-    handled_by_tag: Mapped[dict] = mapped_column(JSON, nullable=False, default=dict)
     invited_by: Mapped[str | None] = mapped_column(String(36), nullable=True)
     invited_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=utcnow)

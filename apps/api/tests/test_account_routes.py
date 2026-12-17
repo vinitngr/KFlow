@@ -15,7 +15,7 @@ MEMBER_PASSWORD = "member-password-1"
 def member_client(admin_client: TestClient) -> TestClient:
     invite = admin_client.post(
         "/api/admin/team",
-        json={"email": MEMBER_EMAIL, "name": "Member Person", "role": "Member"},
+        json={"email": MEMBER_EMAIL, "name": "Member Person", "role": "Mentor"},
     )
     assert invite.status_code == 200, invite.text
     token = re.search(r"token=([\w-]+)", invite.json()["setupUrl"]).group(1)
