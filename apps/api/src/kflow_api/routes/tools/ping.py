@@ -12,6 +12,7 @@ Two jobs:
 from __future__ import annotations
 
 import json
+import logging
 from typing import Any
 
 from fastapi import APIRouter, Depends, Request
@@ -22,6 +23,7 @@ from kflow_db import utcnow
 
 from kflow_api.config import Settings
 from kflow_api.plugins.dependencies import get_db, get_settings
+from kflow_api.plugins.logging import redact
 from kflow_api.plugins.tool_identity import ToolIdentity, redacted_headers, tool_identity_of
 from kflow_api.schemas.tools import (
     ToolPingIdentity,
@@ -32,6 +34,7 @@ from kflow_api.schemas.tools import (
 from kflow_api.services.api_keys import organization_for_key, resolve_api_key
 
 router = APIRouter()
+logger = logging.getLogger("kflow.tool_ping")
 
 _bearer = HTTPBearer(auto_error=False)
 _api_key_header = APIKeyHeader(name="X-API-Key", auto_error=False)
@@ -87,23 +90,30 @@ async def tool_ping(
 
     org = organization_for_key(db, key) if key is not None else None
 
-    # Re-enable when debugging the Kipps wire contract (2026-12-16 finding:
-    # Kipps sends no learner-phone header; see kipps-config/ping-tool.md):
-    # logger.info(
-    #     "TOOL PING\n"
-    #     "  authorized: %s | key: %s | org: %s\n"
-    #     "  identity:   phone=%s source=%s\n"
-    #     "  headers:    %s\n"
-    #     "  body:       %s",
-    #     key is not None,
-    #     key.name if key else None,
-    #     org.name if org else None,
-    #     identity.phone,
-    #     identity.source,
-    #     json.dumps(redacted_headers(request.headers), indent=2),
-    #     json.dumps(body_out, indent=2) if body_out is not None else "(empty)",
-    # )
     body_out = _clip_body(parsed) if parsed is not None else None
+
+    # Discovery probe: every ping logs exactly what Kipps sent, so we can see
+    # whether the caller includes a phone/session id in headers, query, or body.
+    # Secret-bearing header values are masked by redacted_headers().
+    logger.info(
+        "Kipps tool ping received",
+        extra={
+            "event": "kipps_tool_ping",
+            "authorized": key is not None,
+            "key_name": key.name if key is not None else None,
+            "org_id": org.id if org is not None else None,
+            "org_name": org.name if org is not None else None,
+            "identity_phone": identity.phone,
+            "identity_source": identity.source,
+            "client_host": request.client.host if request.client else None,
+            "method": request.method,
+            "path": request.url.path,
+            "query": redact(dict(request.query_params)),
+            "headers": redact(redacted_headers(request.headers)),
+            "body": body_out,
+            "raw_body_preview": preview,
+        },
+    )
 
     return ToolPingResponse(
         ok=True,

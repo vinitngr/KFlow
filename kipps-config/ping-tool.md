@@ -38,3 +38,16 @@ identify the learner yet. Options:
 Ping showed no header, so **option 1 is the decision (2026-12-16)**: production
 accepts the `phone` argument; `X-Phone-Number` still wins when present, and a
 header/argument mismatch is rejected.
+
+## Follow-up test (2026-12-17): dynamic placeholders
+
+- **Headers do not interpolate variables.** `X-Phone-Number: {{phone_number}}`
+  arrived literally as `{{phone_number}}` (PHP-style/Kipps placeholders are not
+  substituted in API Function headers). Header values are static.
+- **Attributes are AI-filled.** A `Phone` attribute arrived in the body only
+  after the agent asked the user for their phone number. Kipps does not inject
+  the WhatsApp session phone into API Function calls.
+- KFlow now ignores unresolved `{{...}}` phone header/body values defensively.
+- Decision: use Kipps built-in **Assign to Human Agent** for escalation;
+  keep demand/waitlist anonymous (phone optional); ask for identity only on
+  money/account actions (attribute `phone`, lowercase) or via order id/email.

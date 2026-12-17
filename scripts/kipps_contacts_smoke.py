@@ -26,7 +26,7 @@ import sys
 from datetime import datetime, timezone
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "packages" / "kipps-client"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "packages" / "kipps-client" / "src"))
 
 from kflow_kipps_client import (  # noqa: E402
     ContactCreate,

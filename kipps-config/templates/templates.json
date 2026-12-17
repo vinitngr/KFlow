@@ -377,5 +377,108 @@
         ]
       }
     ]
+  },
+  {
+    "name": "payment_link_expired",
+    "category": "UTILITY",
+    "language": "en",
+    "components": [
+      {
+        "type": "BODY",
+        "text": "Hi {{1}}, your previous payment link for {{2}} (Order: {{3}}) has expired. Use this new link: {{4}} to complete your payment of {{5}} at your convenience.",
+        "example": {
+          "body_text": [
+            ["Vinit", "Go for Backend Cohort", "ORD-1024", "https://rzp.io/l/new-link", "₹2,999"]
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "name": "payment_failed",
+    "category": "UTILITY",
+    "language": "en",
+    "components": [
+      {
+        "type": "BODY",
+        "text": "Hi {{1}}, your payment attempt of {{2}} for {{3}} (Order: {{4}}) could not be completed. Please retry using this link: {{5}} to avoid losing your slot.",
+        "example": {
+          "body_text": [
+            ["Vinit", "₹2,999", "Go for Backend Cohort", "ORD-1024", "https://rzp.io/l/sample-link"]
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "name": "payment_received",
+    "category": "UTILITY",
+    "language": "en",
+    "components": [
+      {
+        "type": "BODY",
+        "text": "Hi {{1}}, we have received your payment of {{2}} for {{3}} (Order: {{4}}). Thank you for completing your payment.",
+        "example": {
+          "body_text": [
+            ["Vinit", "₹2,999", "Go for Backend Cohort", "ORD-1024"]
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "name": "payment_reminder",
+    "category": "UTILITY",
+    "language": "en",
+    "components": [
+      {
+        "type": "BODY",
+        "text": "Hi {{1}}, your payment of {{2}} for {{3}} (Order: {{4}}) is still pending. Complete it securely using this link: {{5}} to confirm your seat.",
+        "example": {
+          "body_text": [
+            ["Vinit", "₹2,999", "Go for Backend Cohort", "ORD-1024", "https://rzp.io/l/sample-link"]
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "name": "certificate_pending",
+    "category": "UTILITY",
+    "language": "en",
+    "components": [
+      {
+        "type": "BODY",
+        "text": "Hi {{1}}, your certificate for {{2}} is not yet ready because {{3}}. Reply here once completed or if you need help checking your progress.",
+        "example": {
+          "body_text": [
+            ["Vinit", "Go for Backend Cohort", "your final capstone submission is still pending review"]
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "name": "certificate_issued",
+    "category": "UTILITY",
+    "language": "en",
+    "components": [
+      {
+        "type": "HEADER",
+        "format": "DOCUMENT",
+        "example": {
+          "header_handle": ["<META_RESUMABLE_UPLOAD_HANDLE_PDF>"]
+        }
+      },
+      {
+        "type": "BODY",
+        "text": "Hi {{1}}, your completion certificate for {{2}} (ID: {{3}}) has been issued. The PDF is attached above, and you can also verify it anytime at {{4}} for your records.",
+        "example": {
+          "body_text": [
+            ["Vinit", "Go for Backend Cohort", "CERT-2026-104", "https://kflow.app/cert/CERT-2026-104"]
+          ]
+        }
+      }
+    ]
   }
 ]

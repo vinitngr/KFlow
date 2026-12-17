@@ -14,6 +14,7 @@ from kflow_db import Contact, Course, Order
 
 from kflow_api.config import Settings
 from kflow_api.plugins.errors import ApiError
+from kflow_api.plugins.tool_identity import is_unresolved_placeholder
 from kflow_api.schemas.tool_payments import (
     ToolEnrollRequest,
     ToolEnrollResponse,
@@ -37,6 +38,10 @@ def tool_phone(header_phone: str | None, body_phone: str | None) -> str:
     """
     header = (header_phone or "").strip()
     body = (body_phone or "").strip()
+    if is_unresolved_placeholder(header):
+        header = ""
+    if is_unresolved_placeholder(body):
+        body = ""
     if header and body and header != body:
         raise ApiError(
             400,

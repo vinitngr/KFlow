@@ -49,6 +49,14 @@ def redacted_headers(headers: Mapping[str, str]) -> dict[str, str]:
     }
 
 
+def is_unresolved_placeholder(value: str | None) -> bool:
+    """Kipps API Function headers do not interpolate `{{...}}` variables; a
+    literal placeholder can arrive when one is configured. Treat it as absent
+    instead of as a phone number."""
+    text = (value or "").strip()
+    return text.startswith("{{") and text.endswith("}}")
+
+
 def tool_identity_of(request: Request) -> ToolIdentity:
     """The identity for this request — middleware-stashed when present,
     otherwise derived straight from the header (defensive fallback for test
@@ -57,6 +65,8 @@ def tool_identity_of(request: Request) -> ToolIdentity:
     if identity is not None:
         return identity
     phone = request.headers.get(TOOL_PHONE_HEADER, "").strip() or None
+    if is_unresolved_placeholder(phone):
+        phone = None
     return ToolIdentity(phone=phone, source="header" if phone else "none")
 
 
@@ -66,6 +76,8 @@ class ToolIdentityMiddleware(BaseHTTPMiddleware):
             settings = getattr(request.app.state, "settings", None)
             dev = not getattr(settings, "is_production", True)
             phone = request.headers.get(TOOL_PHONE_HEADER, "").strip() or None
+            if is_unresolved_placeholder(phone):
+                phone = None
             source = "header" if phone else "none"
             if phone is None and dev:
                 from_query = request.query_params.get("phone", "").strip()

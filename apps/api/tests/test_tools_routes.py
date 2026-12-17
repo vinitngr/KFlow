@@ -88,6 +88,16 @@ def test_tool_ping_org_follows_the_key_not_a_hardcoded_org(client) -> None:
     assert body["organization"] == {"id": 2, "name": "Second Org"}
 
 
+def test_tool_ping_ignores_unresolved_phone_placeholder_header(client) -> None:
+    res = client.post(
+        "/api/tools/ping",
+        headers={"X-Phone-Number": "{{phone_number}}"},
+        json={"message": "x", "source": "kipps"},
+    )
+    assert res.status_code == 200
+    assert res.json()["identity"] == {"phone": None, "source": "none"}
+
+
 def test_tool_ping_accepts_a_dev_query_phone(client) -> None:
     res = client.post("/api/tools/ping?phone=%2B919111222333", json={"message": "x", "source": "curl"})
     assert res.status_code == 200

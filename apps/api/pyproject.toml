@@ -30,4 +30,4 @@ where = ["src"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-pythonpath = ["src", "../../packages/core/src", "../../packages/db/src", "../../packages/payments/src", "../../packages/kipps-client"]
+pythonpath = ["src", "../../packages/core/src", "../../packages/db/src", "../../packages/payments/src", "../../packages/kipps-client/src"]
