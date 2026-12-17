@@ -12,14 +12,19 @@ Kipps' dashboard, API, or payload shapes.
 ## What lives in `kipps-config/`
 
 The repo folder `kipps-config/` holds the artifacts we own and hand to Kipps.
-It is empty for now (`.gitkeep` only).
 
 | Artifact | Purpose | Status |
 | --- | --- | --- |
 | System prompt | Kipps' conversational instructions for this workspace | TBD |
-| Function JSON | The tool definitions Kipps loads (names, descriptions, input schema) | TBD |
-| Template texts | Approved WhatsApp templates and their variables | TBD |
+| Tool definitions (`tools/`) | OpenAI-style function JSON with descriptions, input schemas, and the KFlow route reference for each tool | Draft: `search_courses.json`, `get_course.json`, `join_waitlist.json` |
+| Template texts | Approved WhatsApp templates and their variables | Draft in `templates/templates.json` |
 | KB docs | Knowledge base content Kipps can answer from | TBD |
+
+The tool files in `kipps-config/tools/` are our agent-facing definitions; each
+one carries an `x-kflow` block with the backend `https://kflowb.orcn.dev`
+route and the intended `{ "ok": true, "result": "..." }` text response shape.
+The API endpoints still need the matching text-first responses and search
+filters implemented.
 
 The tool definitions must match [`kipps/tools-api.md`](./kipps/tools-api.md)
 and [`tool-contracts.md`](./tool-contracts.md). If they drift, the manifest is

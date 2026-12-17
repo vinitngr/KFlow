@@ -1,0 +1,73 @@
+{
+  "type": "function",
+  "function": {
+    "name": "report_internal_issue",
+    "description": "Report a suspected internal problem to the KFlow team while continuing to help the learner. Use this when something looks wrong or broken during a conversation: a course detail seems incorrect, a Google Meet link looks truncated/invalid, a payment link will not open, a batch is missing or inconsistent, or a tool returns unexpected data.\n\nWrite like a helpful human teammate, not a robot:\n- Say what the learner asked.\n- Say what looked wrong.\n- Say what you expected instead.\n- Include the course/batch/phone only when relevant.\n\nDo not use this for normal learner questions, payment confirmation, or general feedback. Do not claim payment is confirmed. You may continue helping the learner after reporting; only mention the internal report if it is useful to set expectations.",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "issue": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 2000,
+          "description": "Natural-language description of the problem: learner request, what looked wrong, and what was expected."
+        },
+        "category": {
+          "type": "string",
+          "enum": [
+            "course_info",
+            "meet_link",
+            "payment",
+            "enrollment",
+            "tool_error",
+            "other"
+          ],
+          "description": "Best-fit category for the internal activity feed."
+        },
+        "severity": {
+          "type": "string",
+          "enum": [
+            "low",
+            "normal",
+            "high"
+          ],
+          "default": "normal",
+          "description": "Use high when the learner is blocked from class or payment; low for cosmetic/minor issues."
+        },
+        "courseId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 36,
+          "description": "Course ID involved, if any."
+        },
+        "batchId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 36,
+          "description": "Batch ID involved, if any."
+        },
+        "phone": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 40,
+          "description": "Learner phone, only if already available and useful for follow-up."
+        }
+      },
+      "required": [
+        "issue",
+        "category"
+      ],
+      "additionalProperties": false
+    }
+  },
+  "x-kflow": {
+    "method": "POST",
+    "url": "https://kflowb.orcn.dev/api/tools/report_issue",
+    "body": "JSON object with the tool arguments",
+    "auth": "Authorization: Bearer <KFLOW_TOOL_API_KEY> (or X-API-Key)",
+    "response": {
+      "shape": "{ \"ok\": true, \"result\": \"...\" }",
+      "format": "Short confirmation with an internal reference. The backend stores it as an internal activity item flagged for team review."
+    }
+  }
+}

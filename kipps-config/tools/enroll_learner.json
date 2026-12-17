@@ -1,0 +1,59 @@
+{
+  "type": "function",
+  "function": {
+    "name": "enroll_learner",
+    "description": "Enroll a learner in a live course and return a Razorpay payment link. Call only after `search_courses`/`get_course` and the learner has clearly chosen the course they want.\n\nRequired information to collect first:\n- Full name.\n- Phone number. Kipps does not inject the WhatsApp number, so ask for it. Enrollment and payment need this number.\n- Email. This is REQUIRED because the mentor admits learners to Google Meet using this email. If the learner refuses to share an email, do not enroll; explain that the mentor needs it for Google Meet access.\n- Use the exact `courseId` returned by `search_courses`. Pass `batchId` only if the learner selected a specific batch.\n\nAfter calling:\n- Share the returned payment link exactly as given.\n- Never say the payment is confirmed. Payment truth must come from `get_learner_status`.\n- If the tool returns an existing pending order/link, share that same link; do not create a duplicate enrollment.\n- If the course is not live, full, or not enrollable, do not force enrollment; offer another course or `join_waitlist`.",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "description": "Learner's full name."
+        },
+        "phone": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 40,
+          "description": "Learner's phone number collected in conversation. Required because Kipps does not inject the WhatsApp number."
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 320,
+          "description": "Learner's email, required for Google Meet admission and the payment link."
+        },
+        "courseId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 36,
+          "description": "Exact course ID returned by search_courses, e.g. \"CRS-02\"."
+        },
+        "batchId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 36,
+          "description": "Optional batch ID if the learner selected a specific batch."
+        }
+      },
+      "required": [
+        "name",
+        "phone",
+        "email",
+        "courseId"
+      ],
+      "additionalProperties": false
+    }
+  },
+  "x-kflow": {
+    "method": "POST",
+    "url": "https://kflowb.orcn.dev/api/tools/enroll_learner",
+    "body": "JSON object with the tool arguments",
+    "auth": "Authorization: Bearer <KFLOW_TOOL_API_KEY> (or X-API-Key)",
+    "response": {
+      "shape": "{ \"ok\": true, \"result\": \"...\" }",
+      "format": "Plain text with course/batch, amount, payment URL, and order reference. Include a line telling the agent not to claim payment is confirmed."
+    }
+  }
+}

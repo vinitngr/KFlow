@@ -1,0 +1,42 @@
+{
+  "type": "function",
+  "function": {
+    "name": "get_course",
+    "description": "Fetch details for ONE live course from KFlow using its exact course ID. Call this after `search_courses` when the learner asks about a specific course's fees, duration, upcoming batches, schedule/timings, seats, syllabus, or demo class, or before strongly recommending a course.\n\nUse `section` to keep the result compressed:\n- `overview` (default): title, mode, level, price, duration, seats summary, short description.\n- `batches`: batch names, dates, days/times, status, seats left/total, next batch. Never includes the actual Google Meet URL.\n- `syllabus`: module titles and short descriptions.\n- `demo`: whether a demo is available, capacity, and seats left.\n- `all`: only when the learner explicitly asks for the complete course breakdown.\n\nRules:\n- Pass the exact `courseId` returned by `search_courses` (e.g. \"CRS-02\"). Never invent, guess, or reuse an ID that was not returned by `search_courses`.\n- Only live courses are available; draft or internal courses return not found.\n- One course per call. If the learner compares multiple courses, call once per course ID.\n- Never share a Google Meet URL from this tool. Class access belongs to the enrolled learner and is checked by `get_learner_status`.\n\nOutput: compact formatted plain text for the requested section only. Files and internal fields are omitted. If not found, ask the learner to confirm which course they mean or run `search_courses` again.",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "courseId": {
+          "type": "string",
+          "description": "Exact course ID returned by search_courses, e.g. \"CRS-02\". Never guess or fabricate."
+        },
+        "section": {
+          "type": "string",
+          "enum": [
+            "overview",
+            "batches",
+            "syllabus",
+            "demo",
+            "all"
+          ],
+          "default": "overview",
+          "description": "Which part of the course to return. Keep it narrow unless the learner asks for the full breakdown."
+        }
+      },
+      "required": [
+        "courseId"
+      ],
+      "additionalProperties": false
+    }
+  },
+  "x-kflow": {
+    "method": "POST",
+    "url": "https://kflowb.orcn.dev/api/tools/courses/get",
+    "body": "JSON object with the tool arguments",
+    "auth": "Authorization: Bearer <KFLOW_TOOL_API_KEY> (or X-API-Key)",
+    "response": {
+      "shape": "{ \"ok\": true, \"result\": \"...\" }",
+      "format": "Compact server-generated plain text for the requested section: overview, batches (schedule, seats left/total), syllabus, or demo. Omit files, internal fields, and the actual Google Meet URL. Class access is only returned by get_learner_status."
+    }
+  }
+}

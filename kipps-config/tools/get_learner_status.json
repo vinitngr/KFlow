@@ -1,0 +1,50 @@
+{
+  "type": "function",
+  "function": {
+    "name": "get_learner_status",
+    "description": "Phone-locked read tool for the learner's own enrollment, payment, batch schedule, and Google Meet access. Use it when the learner asks: \"did my payment go through?\", \"which batch am I in?\", \"is there class today?\", \"when is my next class?\", \"is today a holiday?\", \"can I get the Meet link?\", or \"what is my course status?\".\n\nIdentity:\n- Pass the phone number used at enrollment. If it is not already known, ask for it; never look up another person's data.\n- Pass `courseId` when the learner is asking about one course. Omit it to show their active courses.\n\nSections:\n- `summary` (default): enrolled course(s), batch, enrollment status, and a one-line payment summary.\n- `payment`: order status, amount, paid/pending/failed, paid date, and the payment link only when it is still payable.\n- `schedule`: batch timing, days, next class, whether there is a class today, and holidays.\n- `access`: Google Meet URL and class access, ONLY when the learner is enrolled and the workspace policy allows access.\n- `all`: all safe sections above.\n\nRules:\n- Never expose other learners, internal files, admin notes, or policy internals.\n- Never claim payment is confirmed unless this tool says the gateway status is paid.\n- Never share a Meet URL unless `section: \"access\"` returns it; never guess or reuse a link from another learner.\n- If no enrollment/order is found, say so and offer to help with enrollment or course search.",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "phone": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 40,
+          "description": "Phone number used at enrollment. Required because Kipps does not inject the WhatsApp number."
+        },
+        "courseId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 36,
+          "description": "Optional exact course ID to narrow the status to one course."
+        },
+        "section": {
+          "type": "string",
+          "enum": [
+            "summary",
+            "payment",
+            "schedule",
+            "access",
+            "all"
+          ],
+          "default": "summary",
+          "description": "Which part of the learner's status to return. Keep it narrow unless the learner asks for everything."
+        }
+      },
+      "required": [
+        "phone"
+      ],
+      "additionalProperties": false
+    }
+  },
+  "x-kflow": {
+    "method": "POST",
+    "url": "https://kflowb.orcn.dev/api/tools/learner_status",
+    "body": "JSON object with the tool arguments",
+    "auth": "Authorization: Bearer <KFLOW_TOOL_API_KEY> (or X-API-Key)",
+    "response": {
+      "shape": "{ \"ok\": true, \"result\": \"...\" }",
+      "format": "Compact plain text for the requested section. Payment status comes from the gateway, not chat. Meet URL appears only in the access section and only when enrollment/payment policy allows it."
+    }
+  }
+}
