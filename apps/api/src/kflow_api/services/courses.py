@@ -161,20 +161,24 @@ def create_course(db: Session, payload: CourseCreateRequest) -> Course:
             )
         )
 
+    from kflow_api.services import demand as demand_service
+
+    demand_service.link_demand_to_course(db, course)
     db.commit()
     db.refresh(course)
     return course
 
 
 def publish_course(db: Session, course: Course) -> Course:
-    """Draft → Live. Publishing twice is a no-op.
-
-    Marking the linked demand item launched lives with the demand module, which
-    has no table yet — see `course.demand_id`."""
+    """Draft → Live. Publishing twice is a no-op for the course, while the
+    linked demand topic is reconciled either way."""
     if course.status != "Live":
         course.status = "Live"
-        db.commit()
-        db.refresh(course)
+    from kflow_api.services import demand as demand_service
+
+    demand_service.sync_demand_for_course(db, course)
+    db.commit()
+    db.refresh(course)
     return course
 
 
@@ -282,6 +286,9 @@ def delete_course(db: Session, course: Course, *, config=None) -> str:
             + [contact_id for _, contact_id in order_rows]
         )
     )
+    from kflow_api.services import demand as demand_service
+
+    demand_service.unlink_demand_from_course(db, course)
     db.delete(course)
     db.commit()
     from kflow_api.services.tag_sync import delete_tag, push_contact_tags

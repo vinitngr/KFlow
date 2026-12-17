@@ -115,6 +115,47 @@ def test_draft_course_links_to_demand(admin_client: TestClient) -> None:
     assert body["matchedCourse"]["id"] == draft["id"]
 
 
+def test_course_lifecycle_updates_linked_demand(admin_client: TestClient) -> None:
+    headers = api_key_headers(admin_client)
+    body = admin_client.post(
+        "/api/tools/waitlist",
+        json={"topic": "System design for senior engineers", "phone": "+919500000006"},
+        headers=headers,
+    ).json()
+
+    draft = create_course(
+        admin_client, title="System Design Cohort", demandId=body["demandId"]
+    )
+    row = admin_client.get("/api/admin/demand").json()["demand"][0]
+    assert row["status"] == "building"
+    assert row["linkedCourseId"] == draft["id"]
+
+    published = admin_client.post(f"/api/admin/courses/{draft['id']}/publish")
+    assert published.status_code == 200, published.text
+    row = admin_client.get("/api/admin/demand").json()["demand"][0]
+    assert row["status"] == "live"
+    assert row["linkedCourseId"] == draft["id"]
+
+    deleted = admin_client.delete(f"/api/admin/courses/{draft['id']}")
+    assert deleted.status_code == 200, deleted.text
+    row = admin_client.get("/api/admin/demand").json()["demand"][0]
+    assert row["status"] == "considering"
+    assert row["linkedCourseId"] is None
+
+
+def test_course_from_missing_demand_is_rejected(admin_client: TestClient) -> None:
+    response = admin_client.post(
+        "/api/admin/courses",
+        json={
+            "title": "Ghost Course",
+            "category": "Tech",
+            "mode": "Online",
+            "demandId": "missing-demand",
+        },
+    )
+    assert response.status_code == 404
+
+
 def test_admin_can_list_and_update_demand_status(admin_client: TestClient) -> None:
     headers = api_key_headers(admin_client)
     body = admin_client.post(

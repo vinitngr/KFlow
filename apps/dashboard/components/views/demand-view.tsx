@@ -70,6 +70,11 @@ export function DemandView() {
                   </div>
                 </td>
                 <td className="px-3.5 py-2.5 align-top text-[13px]">
+                  <span className="font-medium text-ink">{d.waitlistCount}</span>
+                  {d.waitlistCount > 0 ? <Lozenge tone="success" className="ml-1.5">verified</Lozenge> : null}
+                </td>
+                <td className="px-3.5 py-2.5 align-top text-[13px] text-mute">{d.asks - d.waitlistCount}</td>
+                <td className="px-3.5 py-2.5 align-top text-[13px]">
                   <span className="inline-flex items-center gap-1.5">
                     {d.spark.length > 1 ? (
                       <Spark values={d.spark} color={d.trendPct > 20 ? "var(--color-success)" : "var(--color-brand)"} />
@@ -77,11 +82,6 @@ export function DemandView() {
                     <span className={`text-xs font-semibold ${d.trendPct > 0 ? "text-success" : "text-mute"}`}>{d.trendPct > 0 ? "+" : ""}{d.trendPct}%</span>
                   </span>
                 </td>
-                <td className="px-3.5 py-2.5 align-top text-[13px]">
-                  <span className="font-medium text-ink">{d.waitlistCount}</span>
-                  {d.waitlistCount > 0 ? <Lozenge tone="success" className="ml-1.5">verified</Lozenge> : null}
-                </td>
-                <td className="px-3.5 py-2.5 align-top text-[13px] text-mute">{d.asks - d.waitlistCount}</td>
                 <td className="px-3.5 py-2.5 align-top font-mono text-xs text-mute whitespace-nowrap">{inr(d.potentialRevenue)}</td>
                 <td className="px-3.5 py-2.5 align-top text-[13px]">
                   <Pill tone={DSTATE[d.status][1] as Tone}>{DSTATE[d.status][0]}</Pill>

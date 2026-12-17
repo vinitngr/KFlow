@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from datetime import datetime
+
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
@@ -135,6 +137,7 @@ def record_demand(
     *,
     conversation_phone: str | None,
     config: Settings | None = None,
+    recorded_at: datetime | None = None,
 ) -> ToolDemandResponse:
     """Capture an unmet-course ask from Kipps. If a matching live course
     exists the agent is told about it and no demand row is written."""
@@ -155,12 +158,15 @@ def record_demand(
         db, topic_text, preferred_mode=payload.preferredMode, level=payload.level
     )
     created_topic = topic is None
+    now = recorded_at or utcnow()
     if topic is None:
         topic = DemandTopic(
             topic=topic_text,
             normalized_key=normalize_topic(topic_text),
             keywords=sorted(topic_tokens(topic_text)),
             category="General",
+            created_at=now,
+            updated_at=now,
         )
         db.add(topic)
         db.flush()
@@ -191,7 +197,6 @@ def record_demand(
         "source": (payload.source or "kipps").strip() or "kipps",
         "conversation_id": payload.conversationId,
     }
-    now = utcnow()
     existing = (
         db.scalar(
             select(DemandEntry).where(DemandEntry.topic_id == topic.id, DemandEntry.phone == phone)

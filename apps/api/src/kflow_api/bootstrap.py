@@ -6,17 +6,14 @@ from datetime import timedelta
 from pathlib import Path
 
 from fastapi import FastAPI
-from kflow_core import normalize_phone, normalize_topic, topic_tokens
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.openapi.docs import get_swagger_ui_html
 from fastapi.responses import HTMLResponse, JSONResponse
 from kflow_db import (
     Base,
     BootstrapState,
-    Contact,
     DEFAULT_ORG_ID,
     DEFAULT_ORG_NAME,
-    DemandEntry,
     DemandTopic,
     Organization,
     TeamProfile,
@@ -315,9 +312,11 @@ def _migrate_sqlite(engine) -> None:
 
 def _seed_demand_samples(session_factory) -> None:
     """Development-only sample demand so the radar is populated before the
-    first live WhatsApp asks arrive. Same test number appears on several
-    topics, like a developer poking the bot; entries with a phone resolve
-    name/email through contacts, anonymous ones stay as unverified asks."""
+    first live WhatsApp asks arrive. Goes through `record_demand` so contacts,
+    wishlist tags and entry dedupe behave exactly like live Kipps capture."""
+    from kflow_api.schemas.demand import ToolDemandRequest
+    from kflow_api.services import demand as demand_service
+
     with session_factory() as db:
         if db.scalar(select(func.count()).select_from(DemandTopic)):
             return
@@ -360,51 +359,32 @@ def _seed_demand_samples(session_factory) -> None:
             },
         ]
         for sample in samples:
-            timestamps = [now - timedelta(days=days, hours=index) for index, (_, days, *_rest) in enumerate(sample["entries"])]
-            earliest = min(timestamps)
-            topic = DemandTopic(
-                topic=sample["topic"],
-                normalized_key=normalize_topic(sample["topic"]),
-                keywords=sorted(topic_tokens(sample["topic"])),
-                category=sample["category"],
-                format=sample["format"],
-                budget_min=None,
-                budget_max=sample["budget_max"],
-                status=sample["status"],
-                created_at=earliest,
-                updated_at=max(timestamps),
-            )
-            db.add(topic)
-            db.flush()
+            topic = None
             for index, (phone, days, asked, mode, level, budget_max) in enumerate(sample["entries"]):
-                stamp = timestamps[index]
-                contact = None
-                if phone:
-                    phone = normalize_phone(phone)
-                    contact = contact_service.find_contact_by_phone(db, phone)
-                    if contact is None:
-                        contact = Contact(
-                            name=contact_service.display_name_for_phone(phone),
-                            phone=phone,
-                            source="waitlist",
-                        )
-                        db.add(contact)
-                        db.flush()
-                db.add(
-                    DemandEntry(
-                        topic_id=topic.id,
-                        contact_id=contact.id if contact else None,
+                stamp = now - timedelta(days=days, hours=index)
+                result = demand_service.record_demand(
+                    db,
+                    ToolDemandRequest(
+                        topic=sample["topic"],
                         phone=phone,
-                        asked_topic=asked,
-                        format=mode,
+                        preferredMode=mode,
                         level=level,
-                        budget_max=budget_max,
+                        budgetMax=budget_max,
+                        notes=asked,
                         source="kipps",
-                        created_at=stamp,
-                        updated_at=stamp,
-                    )
+                    ),
+                    conversation_phone=None,
+                    recorded_at=stamp,
                 )
-        db.commit()
+                if result.demandId:
+                    topic = db.get(DemandTopic, result.demandId)
+            if topic is None:
+                continue
+            topic.category = sample["category"]
+            topic.format = sample["format"]
+            topic.budget_max = sample["budget_max"]
+            topic.status = sample["status"]
+            db.commit()
         logger.info("Seeded sample demand topics for development")
 
 

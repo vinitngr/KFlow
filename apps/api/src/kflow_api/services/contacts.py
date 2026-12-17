@@ -10,7 +10,7 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 
-from sqlalchemy import func, or_, select, update
+from sqlalchemy import delete, func, or_, select, update
 from sqlalchemy.orm import Session
 
 from kflow_core import normalize_phone
@@ -294,6 +294,14 @@ def _merge_contact(db: Session, primary: Contact, duplicate: Contact) -> None:
         if clash is not None:
             if clash.contact_id is None:
                 clash.contact_id = primary.id
+            # The duplicate entry is dropped; its wishlist tag row would
+            # otherwise linger with no source record behind it.
+            db.execute(
+                delete(ContactTag).where(
+                    ContactTag.source_type == "wishlist",
+                    ContactTag.source_id == entry.id,
+                )
+            )
             db.delete(entry)
         else:
             entry.contact_id = primary.id

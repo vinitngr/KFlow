@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from datetime import timedelta
 
-from sqlalchemy import delete, select
+from sqlalchemy import delete, or_, select, update
 from sqlalchemy.orm import Session
 
 from kflow_core import (
@@ -205,6 +205,51 @@ def demand_detail_out(db: Session, topic: DemandTopic) -> DemandSignalOut:
     return _signal_out(db, topic)
 
 
+def _topics_for_course(db: Session, course: Course) -> list[DemandTopic]:
+    conditions = [DemandTopic.linked_course_id == course.id]
+    if course.demand_id:
+        conditions.append(DemandTopic.id == course.demand_id)
+    return list(db.scalars(select(DemandTopic).where(or_(*conditions))))
+
+
+def link_demand_to_course(db: Session, course: Course) -> None:
+    """Link a newly created course to the demand topic it was built from.
+
+    Raises 404 when the caller passes a stale `demandId` so a course never
+    points at a topic that doesn't exist. Status starts at `building` for a
+    draft and jumps to `live` when the course is created already published.
+    """
+    if not course.demand_id:
+        return
+    topic = db.get(DemandTopic, course.demand_id)
+    if topic is None:
+        raise ApiError(404, "NOT_FOUND", f"No demand signal with id {course.demand_id}")
+    topic.linked_course_id = course.id
+    topic.status = "live" if course.status == "Live" else "building"
+    topic.updated_at = utcnow()
+
+
+def sync_demand_for_course(db: Session, course: Course) -> None:
+    """Reflect course publish state on any demand topic linked to it."""
+    for topic in _topics_for_course(db, course):
+        topic.linked_course_id = course.id
+        if course.status == "Live":
+            topic.status = "live"
+        elif topic.status in ("detected", "considering"):
+            topic.status = "building"
+        topic.updated_at = utcnow()
+
+
+def unlink_demand_from_course(db: Session, course: Course) -> None:
+    """Detach a deleted course from its demand topic so it can be built again."""
+    for topic in _topics_for_course(db, course):
+        if topic.linked_course_id == course.id:
+            topic.linked_course_id = None
+        if topic.status in ("building", "live"):
+            topic.status = "considering"
+        topic.updated_at = utcnow()
+
+
 def update_demand(db: Session, topic: DemandTopic, payload: DemandUpdateRequest) -> DemandTopic:
     if payload.status is not None:
         if payload.status not in DEMAND_STATUSES:
@@ -263,6 +308,7 @@ def delete_demand(
             delete_tag(db, config, tag_id=tag.id)
         else:
             tag_service.delete_tag(db, tag)
+    db.execute(update(Course).where(Course.demand_id == topic.id).values(demand_id=None))
     db.execute(delete(DemandEntry).where(DemandEntry.topic_id == topic.id))
     db.delete(topic)
     db.commit()
