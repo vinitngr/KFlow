@@ -18,6 +18,10 @@ import type {
 
 const BASE = "/api/admin/enrollments";
 
+function actionPath(rowId: string, action: string): string {
+  return `/${encodeURIComponent(rowId)}/${action}`;
+}
+
 export interface EnrollmentCreateInput {
   name: string;
   phone: string;
@@ -103,17 +107,20 @@ export function useEnrollments() {
   );
 
   const regenerate = useCallback(
-    (row: EnrollmentRowInfo) => runRow(row.id, () => request(`/payment-link`, { method: "POST" })),
+    (row: EnrollmentRowInfo) =>
+      runRow(row.id, () => request(actionPath(row.id, "payment-link"), { method: "POST" })),
     [runRow]
   );
 
   const markPaid = useCallback(
-    (row: EnrollmentRowInfo) => runRow(row.id, () => request(`/mark-paid`, { method: "POST" })),
+    (row: EnrollmentRowInfo) =>
+      runRow(row.id, () => request(actionPath(row.id, "mark-paid"), { method: "POST" })),
     [runRow]
   );
 
   const drop = useCallback(
-    (row: EnrollmentRowInfo) => runRow(row.id, () => request(`/drop`, { method: "POST" })),
+    (row: EnrollmentRowInfo) =>
+      runRow(row.id, () => request(actionPath(row.id, "drop"), { method: "POST" })),
     [runRow]
   );
 
