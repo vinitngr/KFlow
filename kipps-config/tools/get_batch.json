@@ -1,0 +1,51 @@
+{
+  "type": "function",
+  "function": {
+    "name": "get_batch",
+    "description": "Read one batch (cohort) of a course: its schedule, holidays, seats left, and \u2014 only for enrolled learners \u2014 the Google Meet link. Use it when a learner asks about a specific batch: \"what time is the batch?\", \"which days?\", \"are there seats left?\", \"is there a holiday this week?\", \"give me my class link\".\n\nSections:\n- `overview` (default): batch name, status, mentor, seats, and the next session if any.\n- `schedule`: days, start time, duration, timezone, start/end dates.\n- `holidays`: upcoming leave dates.\n- `seats`: capacity and seats left (without learner names).\n- `access`: Google Meet URL \u2014 ONLY for this section, ONLY when `phone` is given and the learner is enrolled and paid per workspace policy.\n- `all`: all safe sections.\n\nRules:\n- `section: \"access\"` requires the learner's phone. Never return the Meet URL for a learner who is not enrolled, and never share one learner's link with another.\n- Never expose internal fields (files, admin notes, other learners) in any section.",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "batchId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 36,
+          "description": "Exact batch ID, e.g. \"CRS-02-B1\"."
+        },
+        "phone": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 40,
+          "description": "Learner's phone. Required only when section is \"access\" so enrollment and payment can be verified."
+        },
+        "section": {
+          "type": "string",
+          "enum": [
+            "overview",
+            "schedule",
+            "holidays",
+            "seats",
+            "access",
+            "all"
+          ],
+          "default": "overview",
+          "description": "Which part of the batch to return. Keep it narrow."
+        }
+      },
+      "required": [
+        "batchId"
+      ],
+      "additionalProperties": false
+    }
+  },
+  "x-kflow": {
+    "method": "POST",
+    "url": "https://kflowb.orcn.dev/api/tools/batch",
+    "body": "JSON object with the tool arguments",
+    "auth": "Authorization: Bearer <KFLOW_TOOL_API_KEY> (or X-API-Key)",
+    "response": {
+      "shape": "{ \"ok\": true, \"result\": \"...\" }",
+      "format": "Plain text for the requested section. The Meet URL appears ONLY in the access section and only for an enrolled, paid learner."
+    }
+  }
+}

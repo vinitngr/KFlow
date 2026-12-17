@@ -1,0 +1,65 @@
+{
+  "type": "function",
+  "function": {
+    "name": "request_demo",
+    "description": "Reserve a seat in a free demo class. Call it only after the learner clearly asks for a demo and you know the courseId from search_courses/get_course.\n\nBefore calling:\n- Collect the learner's full name, phone number (Kipps does not inject the WhatsApp number), and email. Email is REQUIRED because the mentor admits demo attendees to Google Meet by email \u2014 same rule as enrollment.\n- Pass batchId only when the learner picked a specific demo batch.\n\nWhat the tool does:\n- Creates the demo joiner as a pending request and assigns a seat when one is free.\n- If the workspace demo policy allows auto-approval and a seat is free, the joiner is approved immediately and the Meet link is returned. Otherwise the request stays pending for team approval and NO Meet link is returned yet.\n- If the demo is full, the learner goes on the demo waitlist \u2014 say so plainly.\n\nRules:\n- Never share a Meet link that this tool did not return.\n- Never call request_demo for a course whose demo is disabled; tell the learner there is no demo class for it.\n- If the learner already has an approved demo or reached the per-learner cap, say what the tool returns; do not promise extra sessions.",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "description": "Learner's full name."
+        },
+        "phone": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 40,
+          "description": "Learner's phone number collected in conversation. Required because Kipps does not inject the WhatsApp number."
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 320,
+          "description": "Learner's email, required so the mentor can admit them to the Google Meet demo class."
+        },
+        "courseId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 36,
+          "description": "Exact course ID returned by search_courses, e.g. \"CRS-02\"."
+        },
+        "batchId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 36,
+          "description": "Optional batch ID when the learner picked a specific demo batch."
+        },
+        "note": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 300,
+          "description": "Optional learner context, e.g. \"wants the evening batch\", \"complete beginner\"."
+        }
+      },
+      "required": [
+        "name",
+        "phone",
+        "email",
+        "courseId"
+      ],
+      "additionalProperties": false
+    }
+  },
+  "x-kflow": {
+    "method": "POST",
+    "url": "https://kflowb.orcn.dev/api/tools/request_demo",
+    "body": "JSON object with the tool arguments",
+    "auth": "Authorization: Bearer <KFLOW_TOOL_API_KEY> (or X-API-Key)",
+    "response": {
+      "shape": "{ \"ok\": true, \"result\": \"...\" }",
+      "format": "Plain text: demo status (approved with Meet link, pending approval, or waitlisted), the demo date/time when known, and what happens next. The Meet URL appears ONLY when the joiner is approved."
+    }
+  }
+}

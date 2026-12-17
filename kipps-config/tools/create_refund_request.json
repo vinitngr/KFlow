@@ -1,0 +1,51 @@
+{
+  "type": "function",
+  "function": {
+    "name": "create_refund_request",
+    "description": "Open a refund claim for a learner. Call this ONLY after the learner clearly asks for a refund and has named the course or order. Do not call it speculatively or because the learner seems unhappy.\n\nBefore calling:\n- Collect the phone number used at enrollment (Kipps does not inject it).\n- Collect a short reason in the learner's words (e.g. \"gRPC module missing\", \"charged twice\", \"cannot attend the batch\").\n- Use the exact courseId/orderId from `get_learner_status`/`search_courses` when the learner mentions one.\n\nRules:\n- KFlow checks the refund policy (window, progress, amount, proof) and the team decides the outcome. NEVER promise approval, an amount, or a settlement date.\n- Idempotent: if an open claim already exists for the same order, the tool returns that claim instead of creating a duplicate \u2014 share it instead of re-raising.\n- If the tool says the claim was not created (outside window, needs proof, already settled), explain that reason to the learner; do not argue with the policy.",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "phone": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 40,
+          "description": "Phone number used at enrollment. Required because Kipps does not inject the WhatsApp number."
+        },
+        "reason": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 500,
+          "description": "Short learner-facing reason for the refund, in their words."
+        },
+        "courseId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 36,
+          "description": "Optional course ID when the learner named the course."
+        },
+        "orderId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 36,
+          "description": "Optional order ID when the learner mentions it or it came from get_learner_status."
+        }
+      },
+      "required": [
+        "phone",
+        "reason"
+      ],
+      "additionalProperties": false
+    }
+  },
+  "x-kflow": {
+    "method": "POST",
+    "url": "https://kflowb.orcn.dev/api/tools/create_refund_request",
+    "body": "JSON object with the tool arguments",
+    "auth": "Authorization: Bearer <KFLOW_TOOL_API_KEY> (or X-API-Key)",
+    "response": {
+      "shape": "{ \"ok\": true, \"result\": \"...\" }",
+      "format": "Plain text: the created (or existing) claim id, course/order, amount, and current status. Include the policy-driven next step (e.g. 'under review', 'needs proof') and a line telling the agent NOT to promise approval or a refund date."
+    }
+  }
+}

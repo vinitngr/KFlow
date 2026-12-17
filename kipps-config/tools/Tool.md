@@ -20,15 +20,17 @@ Agent-facing responses should be compact text:
 | `enroll_learner` | Write | `POST` | `/api/tools/enroll_learner` | `name`, `phone`, `email`, `courseId` | `batchId` | Exists |
 | `get_learner_status` | Read | `POST` | `/api/tools/learner_status` | `phone` | `courseId`, `section` (`summary`, `payment`, `schedule`, `access`, `all`) | Route to add |
 | `report_internal_issue` | Write | `POST` | `/api/tools/report_issue` | `issue`, `category` | `severity`, `courseId`, `batchId`, `phone` | Route to add |
+| `request_team_help` | Write | `POST` | `/api/tools/team_help` | `phone`, `request` | `email`, `category` (`email_change`, `certificate`, `payment_receipt`, `enrollment_change`, `account_issue`, `other`) | Route to add |
 
 ## Planned tools
 
 | Tool | Type | Purpose |
 | --- | --- | --- |
 | `get_batch` | Read | Batch-level schedule, holidays, seats, and gated Meet access |
-| `escalate_conversation` | Write | Hand a conversation to a human |
+| `request_demo` | Write | Reserve a demo class seat (pending approval / auto-approve per policy) |
+| `get_course_material` | Read | Enrolled learners: list/access module files (gated like Meet access) — future |
 | `get_refund_status` | Read | Read a refund claim and its timeline |
-| `create_refund_request` | Write | Open a refund claim for human approval |
+| `create_refund_request` | Write | Open a refund claim for review (policy checked by KFlow) |
 
 ## Deliberately skipped / merged
 
@@ -37,6 +39,7 @@ Agent-facing responses should be compact text:
 | `check_payment_status` | Merged into `get_learner_status(section="payment")` |
 | `get_class_access` | Merged into `get_learner_status(section="access")` |
 | `create_order` | Skip — `enroll_learner` is idempotent |
+| `escalate_conversation` | Skip — use Kipps' built-in human handoff / Assign to Human Agent instead |
 | `regenerate_payment_link` | Skip for agent — team can regenerate manually |
 | `get_batch_meet_url` | Skip — Meet URL belongs to gated batch access |
 
@@ -46,6 +49,12 @@ Agent-facing responses should be compact text:
   when the learner is enrolled and access is allowed.
 - `enroll_learner` requires `email`: the mentor admits learners to Google Meet
   using that email.
+- Demo info surfaces through `get_course(section="demo")` plus one "free demo available" line in search/get overview when a course has a demo enabled.
+- `request_demo` requires `name`, `phone`, `email` (email for the Meet invite, same rule as enrollment); it reserves a pending seat, auto-approves when the demo policy allows, and returns the Meet link only once approved.
+- Refund policy is NOT a tool. It lives in the Kipps KB (`kipps-config/kb/refund-policy.md`) so the agent can explain it; final eligibility is only ever checked by `create_refund_request` on the backend.
 - Payment status comes from the gateway, never from the agent.
+- Requests the agent cannot handle (email change, certificate, receipt/invoice, enrollment change) go through `request_team_help` — logged for the team to fix and follow up manually. No promises of result or timeline.
+- Feedback/sentiment: NO backend tool. Use Kipps' built-in Tag Contact with a controlled vocabulary — experience tags `Good experience`, `Needs help`; sentiment tags `Angry`, `Frustrated`. One experience/sentiment tag per contact at a time (replace, never accumulate).
+- Ask for feedback ONLY once, near the end of a resolved conversation — never in regular course/link/payment chats.
 - Use `report_internal_issue` for wrong/truncated Meet links, broken payment
   links, inconsistent course data, or tool errors.

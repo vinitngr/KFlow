@@ -9,7 +9,11 @@
         "text": "Hi {{1}}, we have received your refund request (ID: {{2}}) for {{3}}. Our team at KFLOW will review it and update you within 24-48 hours.",
         "example": {
           "body_text": [
-            ["Rohan", "R-1042", "Data Science with Python"]
+            [
+              "Rohan",
+              "R-1042",
+              "Data Science with Python"
+            ]
           ]
         }
       }
@@ -25,7 +29,12 @@
         "text": "Hi {{1}}, your refund request {{2}} for {{3}} has been approved. The amount of {{4}} will be credited to your original payment method within 5-7 business days.",
         "example": {
           "body_text": [
-            ["Rohan", "R-1042", "Data Science with Python", "₹1,499"]
+            [
+              "Rohan",
+              "R-1042",
+              "Data Science with Python",
+              "\u20b91,499"
+            ]
           ]
         }
       }
@@ -41,7 +50,12 @@
         "text": "Hi {{1}}, your refund request {{2}} for {{3}} could not be approved because {{4}}. Reply here if you have questions or need clarification.",
         "example": {
           "body_text": [
-            ["Rohan", "R-1042", "Data Science with Python", "the 7-day refund window has passed"]
+            [
+              "Rohan",
+              "R-1042",
+              "Data Science with Python",
+              "the 7-day refund window has passed"
+            ]
           ]
         }
       },
@@ -66,7 +80,12 @@
         "text": "Hi {{1}}, we need one quick detail to process your refund request {{2}} for {{3}}: {{4}}. Please reply with the details so we can proceed.",
         "example": {
           "body_text": [
-            ["Rohan", "R-1042", "Data Science with Python", "your UPI ID or transaction reference number"]
+            [
+              "Rohan",
+              "R-1042",
+              "Data Science with Python",
+              "your UPI ID or transaction reference number"
+            ]
           ]
         }
       }
@@ -82,7 +101,12 @@
         "text": "Hi {{1}}, reminder for your upcoming {{2}} live demo session scheduled at {{3}}. Join using your Google Meet link: {{4}}.",
         "example": {
           "body_text": [
-            ["Rohan", "Data Science with Python", "Today, 7:00 PM IST", "https://meet.google.com/abc-defg-hij"]
+            [
+              "Rohan",
+              "Data Science with Python",
+              "Today, 7:00 PM IST",
+              "https://meet.google.com/abc-defg-hij"
+            ]
           ]
         }
       },
@@ -107,7 +131,12 @@
         "text": "Hi {{1}}, your {{2}} live class starts at {{3}}. Join on time via Google Meet: {{4}}.",
         "example": {
           "body_text": [
-            ["Rohan", "Data Science with Python", "Today, 7:00 PM IST", "https://meet.google.com/abc-defg-hij"]
+            [
+              "Rohan",
+              "Data Science with Python",
+              "Today, 7:00 PM IST",
+              "https://meet.google.com/abc-defg-hij"
+            ]
           ]
         }
       },
@@ -132,7 +161,12 @@
         "text": "Hi {{1}}, your schedule for {{2}} has been updated to {{3}}. Please use this Google Meet link for your sessions: {{4}}.",
         "example": {
           "body_text": [
-            ["Rohan", "Data Science with Python", "Sundays at 6:00 PM IST", "https://meet.google.com/xyz-uvwx-rst"]
+            [
+              "Rohan",
+              "Data Science with Python",
+              "Sundays at 6:00 PM IST",
+              "https://meet.google.com/xyz-uvwx-rst"
+            ]
           ]
         }
       },
@@ -161,7 +195,12 @@
         "text": "Hi {{1}}, your batch switch for {{2}} is confirmed. Your new schedule is {{3}}, and your joining link is {{4}}.",
         "example": {
           "body_text": [
-            ["Rohan", "Data Science with Python", "Sundays at 6:00 PM IST", "https://meet.google.com/xyz-uvwx-rst"]
+            [
+              "Rohan",
+              "Data Science with Python",
+              "Sundays at 6:00 PM IST",
+              "https://meet.google.com/xyz-uvwx-rst"
+            ]
           ]
         }
       }
@@ -176,7 +215,9 @@
         "type": "HEADER",
         "format": "DOCUMENT",
         "example": {
-          "header_handle": ["<META_RESUMABLE_UPLOAD_HANDLE_PDF>"]
+          "header_handle": [
+            "<META_RESUMABLE_UPLOAD_HANDLE_PDF>"
+          ]
         }
       },
       {
@@ -184,7 +225,12 @@
         "text": "Hi {{1}}, your enrolment in {{2}} is confirmed! Your batch starts on {{3}}, and your class joining link is {{4}}. Your enrolment receipt is attached above.",
         "example": {
           "body_text": [
-            ["Rohan", "Data Science with Python", "Sat, 20 Dec at 7:00 PM IST", "https://meet.google.com/abc-defg-hij"]
+            [
+              "Rohan",
+              "Data Science with Python",
+              "Sat, 20 Dec at 7:00 PM IST",
+              "https://meet.google.com/abc-defg-hij"
+            ]
           ]
         }
       }
@@ -200,7 +246,11 @@
         "text": "Hi {{1}}, you have been added to the waitlist for {{2}} (Batch: {{3}}). We will notify you here as soon as a seat opens up.",
         "example": {
           "body_text": [
-            ["Rohan", "Data Science with Python", "Weekend Evening Batch"]
+            [
+              "Rohan",
+              "Data Science with Python",
+              "Weekend Evening Batch"
+            ]
           ]
         }
       }
@@ -215,7 +265,9 @@
         "type": "HEADER",
         "format": "IMAGE",
         "example": {
-          "header_handle": ["<META_RESUMABLE_UPLOAD_HANDLE_IMAGE>"]
+          "header_handle": [
+            "<META_RESUMABLE_UPLOAD_HANDLE_IMAGE>"
+          ]
         }
       },
       {
@@ -223,7 +275,11 @@
         "text": "Hi {{1}}, seats are now open for our new {{2}} cohort starting {{3}}! Learn live with hands-on projects and mentor support. Reply below to book a free demo or reserve your spot.",
         "example": {
           "body_text": [
-            ["Rohan", "Applied AI & Agents", "22 Dec 2026"]
+            [
+              "Rohan",
+              "Applied AI & Agents",
+              "22 Dec 2026"
+            ]
           ]
         }
       },
@@ -252,7 +308,12 @@
         "text": "Hi {{1}}, thanks for attending the {{2}} demo session! Complete your enrolment before {{3}} to lock in {{4}} for the upcoming cohort.",
         "example": {
           "body_text": [
-            ["Rohan", "Data Science with Python", "Tomorrow, 11:59 PM IST", "20% early-enrolment fee waiver"]
+            [
+              "Rohan",
+              "Data Science with Python",
+              "Tomorrow, 11:59 PM IST",
+              "20% early-enrolment fee waiver"
+            ]
           ]
         }
       },
@@ -281,7 +342,12 @@
         "text": "Hi {{1}}, our support specialist {{2}} has reviewed your query regarding {{3}} (Ticket: {{4}}) and left an update for you. Reply here whenever you are ready to continue.",
         "example": {
           "body_text": [
-            ["Rohan", "Priya", "batch timing conflict", "T-409"]
+            [
+              "Rohan",
+              "Priya",
+              "batch timing conflict",
+              "T-409"
+            ]
           ]
         }
       }
@@ -297,7 +363,12 @@
         "text": "Hi {{1}}, {{2}} from our support team has joined the chat to assist you with {{3}} (Ticket: {{4}}).",
         "example": {
           "body_text": [
-            ["Rohan", "Priya", "refund status", "T-409"]
+            [
+              "Rohan",
+              "Priya",
+              "refund status",
+              "T-409"
+            ]
           ]
         }
       }
@@ -313,7 +384,11 @@
         "text": "Hi {{1}}, your support ticket {{3}} has been marked as resolved by {{2}}. If you need any further help with this issue, tap the button below.",
         "example": {
           "body_text": [
-            ["Rohan", "Priya", "T-409"]
+            [
+              "Rohan",
+              "Priya",
+              "T-409"
+            ]
           ]
         }
       },
@@ -338,7 +413,12 @@
         "text": "Hi {{1}}, the previous joining link for your {{2}} session ({{3}}) is no longer working. Please use this updated Google Meet link to join: {{4}}. Sorry for the inconvenience!",
         "example": {
           "body_text": [
-            ["Rohan", "Data Science with Python", "Today, 7:00 PM", "https://meet.google.com/new-room-xyz"]
+            [
+              "Rohan",
+              "Data Science with Python",
+              "Today, 7:00 PM",
+              "https://meet.google.com/new-room-xyz"
+            ]
           ]
         }
       },
@@ -363,7 +443,11 @@
         "text": "Hi {{1}}, important update regarding your {{2}} enrollment: {{3}}. Please check your dashboard or reply here if you have any questions.",
         "example": {
           "body_text": [
-            ["Rohan", "Data Science with Python", "Today's live session has been rescheduled from 7:00 PM to 8:30 PM IST due to instructor unavailability"]
+            [
+              "Rohan",
+              "Data Science with Python",
+              "Today's live session has been rescheduled from 7:00 PM to 8:30 PM IST due to instructor unavailability"
+            ]
           ]
         }
       },
@@ -388,7 +472,13 @@
         "text": "Hi {{1}}, your previous payment link for {{2}} (Order: {{3}}) has expired. Use this new link: {{4}} to complete your payment of {{5}} at your convenience.",
         "example": {
           "body_text": [
-            ["Vinit", "Go for Backend Cohort", "ORD-1024", "https://rzp.io/l/new-link", "₹2,999"]
+            [
+              "Vinit",
+              "Go for Backend Cohort",
+              "ORD-1024",
+              "https://rzp.io/l/new-link",
+              "\u20b92,999"
+            ]
           ]
         }
       }
@@ -404,7 +494,13 @@
         "text": "Hi {{1}}, your payment attempt of {{2}} for {{3}} (Order: {{4}}) could not be completed. Please retry using this link: {{5}} to avoid losing your slot.",
         "example": {
           "body_text": [
-            ["Vinit", "₹2,999", "Go for Backend Cohort", "ORD-1024", "https://rzp.io/l/sample-link"]
+            [
+              "Vinit",
+              "\u20b92,999",
+              "Go for Backend Cohort",
+              "ORD-1024",
+              "https://rzp.io/l/sample-link"
+            ]
           ]
         }
       }
@@ -420,7 +516,12 @@
         "text": "Hi {{1}}, we have received your payment of {{2}} for {{3}} (Order: {{4}}). Thank you for completing your payment.",
         "example": {
           "body_text": [
-            ["Vinit", "₹2,999", "Go for Backend Cohort", "ORD-1024"]
+            [
+              "Vinit",
+              "\u20b92,999",
+              "Go for Backend Cohort",
+              "ORD-1024"
+            ]
           ]
         }
       }
@@ -436,7 +537,13 @@
         "text": "Hi {{1}}, your payment of {{2}} for {{3}} (Order: {{4}}) is still pending. Complete it securely using this link: {{5}} to confirm your seat.",
         "example": {
           "body_text": [
-            ["Vinit", "₹2,999", "Go for Backend Cohort", "ORD-1024", "https://rzp.io/l/sample-link"]
+            [
+              "Vinit",
+              "\u20b92,999",
+              "Go for Backend Cohort",
+              "ORD-1024",
+              "https://rzp.io/l/sample-link"
+            ]
           ]
         }
       }
@@ -452,7 +559,11 @@
         "text": "Hi {{1}}, your certificate for {{2}} is not yet ready because {{3}}. Reply here once completed or if you need help checking your progress.",
         "example": {
           "body_text": [
-            ["Vinit", "Go for Backend Cohort", "your final capstone submission is still pending review"]
+            [
+              "Vinit",
+              "Go for Backend Cohort",
+              "your final capstone submission is still pending review"
+            ]
           ]
         }
       }
@@ -467,7 +578,9 @@
         "type": "HEADER",
         "format": "DOCUMENT",
         "example": {
-          "header_handle": ["<META_RESUMABLE_UPLOAD_HANDLE_PDF>"]
+          "header_handle": [
+            "<META_RESUMABLE_UPLOAD_HANDLE_PDF>"
+          ]
         }
       },
       {
@@ -475,7 +588,53 @@
         "text": "Hi {{1}}, your completion certificate for {{2}} (ID: {{3}}) has been issued. The PDF is attached above, and you can also verify it anytime at {{4}} for your records.",
         "example": {
           "body_text": [
-            ["Vinit", "Go for Backend Cohort", "CERT-2026-104", "https://kflow.app/cert/CERT-2026-104"]
+            [
+              "Vinit",
+              "Go for Backend Cohort",
+              "CERT-2026-104",
+              "https://kflow.app/cert/CERT-2026-104"
+            ]
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "name": "request_followup",
+    "category": "UTILITY",
+    "language": "en",
+    "components": [
+      {
+        "type": "BODY",
+        "text": "Hi {{1}}, this is {{2}} from our team. We are following up on your request about {{3}} (Ref: {{4}}). Do you have a moment so we can sort it out for you?",
+        "example": {
+          "body_text": [
+            [
+              "Rohan",
+              "Priya",
+              "your certificate request",
+              "REQ-001"
+            ]
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "name": "request_update",
+    "category": "UTILITY",
+    "language": "en",
+    "components": [
+      {
+        "type": "BODY",
+        "text": "Hi {{1}}, an update on your request (Ref: {{2}}): {{3}}. Reply here if you need anything else.",
+        "example": {
+          "body_text": [
+            [
+              "Rohan",
+              "REQ-001",
+              "your certificate has been generated and emailed to you"
+            ]
           ]
         }
       }

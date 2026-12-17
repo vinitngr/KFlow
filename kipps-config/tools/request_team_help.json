@@ -1,0 +1,58 @@
+{
+  "type": "function",
+  "function": {
+    "name": "request_team_help",
+    "description": "Log a learner's request that you CANNOT handle yourself, so the team can fix it and follow up with them manually. Use it for things like: change my email, certificate not received, need a payment receipt, need a GST invoice, want to cancel/withdraw my enrollment, something is wrong with my account.\n\nDo NOT use it for what other tools already do: course info (search_courses/get_course), enrollment and payment (enroll_learner), payment or class access (get_learner_status), refunds (get_refund_status / create_refund_request), waitlists (join_waitlist), demo classes (request_demo).\n\nBefore calling:\n- Collect the phone number used at enrollment. Kipps does not inject the WhatsApp number, so ask for it. Email is optional but take it when the request is about email.\n- Capture the request in the LEARNER'S OWN WORDS, short and specific. Do not paraphrase into internal jargon; the team reads this as-is.\n\nAfter calling:\n- Tell the learner the request is logged and the team will follow up. Do NOT promise a fix, a timeline, or a result.\n- Ask: \"Would you like me to connect you with someone from the team?\" If yes, the team takes over from here (Kipps handoff).\n- If the learner has a refund-related complaint, use `create_refund_request` instead; if it is a data/bug issue with OUR system (wrong course data, broken Meet link), use `report_internal_issue`.",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "phone": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 40,
+          "description": "Learner's phone number collected in conversation. Required because Kipps does not inject the WhatsApp number."
+        },
+        "request": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 600,
+          "description": "What the learner wants, in their own words. The team reads this as-is."
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 320,
+          "description": "Optional learner email. Take it when the request is about their email or where a receipt/invoice should go."
+        },
+        "category": {
+          "type": "string",
+          "enum": [
+            "email_change",
+            "certificate",
+            "payment_receipt",
+            "enrollment_change",
+            "account_issue",
+            "other"
+          ],
+          "default": "other",
+          "description": "Rough bucket for routing. The team reads the full request text either way."
+        }
+      },
+      "required": [
+        "phone",
+        "request"
+      ],
+      "additionalProperties": false
+    }
+  },
+  "x-kflow": {
+    "method": "POST",
+    "url": "https://kflowb.orcn.dev/api/tools/team_help",
+    "body": "JSON object with the tool arguments",
+    "auth": "Authorization: Bearer <KFLOW_TOOL_API_KEY> (or X-API-Key)",
+    "response": {
+      "shape": "{ \"ok\": true, \"result\": \"...\" }",
+      "format": "Plain text confirmation with a request reference. Remind the agent to tell the learner it is logged, promise nothing, and offer the team handoff question."
+    }
+  }
+}

@@ -1,0 +1,38 @@
+{
+  "type": "function",
+  "function": {
+    "name": "get_refund_status",
+    "description": "Phone-locked read of a learner's refund claims. Use it when the learner asks: \"what happened to my refund?\", \"when will I get my money back?\", \"why was my refund declined?\", or quotes a refund ID.\n\nIdentity:\n- Pass the phone number the learner used at enrollment. If it is not already known, ask for it; never look up another person's refund.\n- With no `requestId`, return their open and recent claims. With `requestId`, return that one claim in detail.\n\nRules:\n- Never expose other learners' claims, internal review notes, or policy internals.\n- Never promise money has arrived. Say what the claim status says (requested / needs review / processing / settled / declined) and, when present, the expected processing time.\n- If a claim was declined, read the given reason from the result; do not invent reasons. Offer `create_refund_request` only if the learner has a new or different claim.",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "phone": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 40,
+          "description": "Phone number used at enrollment. Required because Kipps does not inject the WhatsApp number."
+        },
+        "requestId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 36,
+          "description": "Optional refund ID (e.g. RFD-1042) to fetch one claim in detail."
+        }
+      },
+      "required": [
+        "phone"
+      ],
+      "additionalProperties": false
+    }
+  },
+  "x-kflow": {
+    "method": "POST",
+    "url": "https://kflowb.orcn.dev/api/tools/refund_status",
+    "body": "JSON object with the tool arguments",
+    "auth": "Authorization: Bearer <KFLOW_TOOL_API_KEY> (or X-API-Key)",
+    "response": {
+      "shape": "{ \"ok\": true, \"result\": \"...\" }",
+      "format": "Plain text: one line per claim (id, course/order, amount, status) or full detail with a short timeline when requestId is given. Include the expected processing time when the policy defines one."
+    }
+  }
+}
