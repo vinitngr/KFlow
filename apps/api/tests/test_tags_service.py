@@ -9,6 +9,7 @@ from kflow_db import (
     Contact,
     ContactTag,
     Course,
+    CourseBatch,
     Enrollment,
     Tag,
     create_engine_from_url,
@@ -99,10 +100,20 @@ def test_enrollment_hook_assigns_active_and_removes_dropped() -> None:
     with Session() as db:
         contact = Contact(name="Asha", phone="+919999999999")
         course = Course(id="CRS-01", title="Go", category="Tech", mode="Online")
-        db.add_all([contact, course])
+        batch_one = CourseBatch(
+            id="CRS-01-B1", course_id="CRS-01", name="Evening Cohort", capacity=20
+        )
+        batch_two = CourseBatch(
+            id="CRS-01-B2", course_id="CRS-01", name="Weekend Cohort", capacity=20
+        )
+        db.add_all([contact, course, batch_one, batch_two])
         db.flush()
         enrollment = Enrollment(
-            contact_id=contact.id, course_id=course.id, status="active", source="manual"
+            contact_id=contact.id,
+            course_id=course.id,
+            batch_id=batch_one.id,
+            status="active",
+            source="manual",
         )
         db.add(enrollment)
         db.flush()
@@ -111,7 +122,28 @@ def test_enrollment_hook_assigns_active_and_removes_dropped() -> None:
         db.commit()
         stored = tags.contact_tags_for(db, contact.id)
         assert [(tag.slug, tag.name, tag.type) for tag in stored] == [
-            ("enrolled-crs-01", "Enrolled: Go", "enrollment")
+            ("batch-crs-01-b1", "Batch: Go — Evening Cohort", "enrollment"),
+            ("enrolled", "Enrolled", "enrollment"),
+            ("enrolled-crs-01", "Enrolled: Go", "enrollment"),
+        ]
+
+        # Moving batch replaces that enrollment's batch tag and nothing else.
+        enrollment.batch_id = batch_two.id
+        tags.on_enrollment_changed(db, enrollment)
+        db.commit()
+        assert [tag.slug for tag in tags.contact_tags_for(db, contact.id)] == [
+            "batch-crs-01-b2",
+            "enrolled",
+            "enrolled-crs-01",
+        ]
+
+        # Clearing the batch drops the batch tag; the contact stays enrolled.
+        enrollment.batch_id = None
+        tags.on_enrollment_changed(db, enrollment)
+        db.commit()
+        assert [tag.slug for tag in tags.contact_tags_for(db, contact.id)] == [
+            "enrolled",
+            "enrolled-crs-01",
         ]
 
         enrollment.status = "dropped"
@@ -122,7 +154,10 @@ def test_enrollment_hook_assigns_active_and_removes_dropped() -> None:
         enrollment.status = "active"
         tags.on_enrollment_changed(db, enrollment)
         db.commit()
-        assert [tag.slug for tag in tags.contact_tags_for(db, contact.id)] == ["enrolled-crs-01"]
+        assert [tag.slug for tag in tags.contact_tags_for(db, contact.id)] == [
+            "enrolled",
+            "enrolled-crs-01",
+        ]
     engine.dispose()
 
 
@@ -139,11 +174,13 @@ def test_enroll_and_drop_via_admin_api_auto_tag_contact(admin_client: TestClient
         contact = db.query(Contact).filter(Contact.phone == "+919999999999").one()
         assigned = tags.contact_tags_for(db, contact.id)
         assert [(tag.slug, tag.type) for tag in assigned] == [
-            ("enrolled-crs-01", "enrollment")
+            (f"batch-{course['id'].lower()}-b1", "enrollment"),
+            ("enrolled", "enrollment"),
+            (f"enrolled-{course['id'].lower()}", "enrollment"),
         ]
-        assignment = db.query(ContactTag).one()
-        assert assignment.source_type == "enrollment"
-        assert assignment.source_id == learner["id"]
+        assignments = db.query(ContactTag).all()
+        assert {assignment.source_type for assignment in assignments} == {"enrollment"}
+        assert {assignment.source_id for assignment in assignments} == {learner["id"]}
 
     dropped = admin_client.post(f"/api/admin/enrollments/{learner['id']}/drop")
     assert dropped.status_code == 200, dropped.text
@@ -177,7 +214,9 @@ def test_drop_keeps_tag_from_another_course_enrollment(admin_client: TestClient)
     with admin_client.app.state.session_factory() as db:
         contact = db.query(Contact).filter(Contact.phone == phone).one()
         assert [tag.slug for tag in tags.contact_tags_for(db, contact.id)] == [
-            f"enrolled-{second['id'].lower()}"
+            f"batch-{second['id'].lower()}-b1",
+            "enrolled",
+            f"enrolled-{second['id'].lower()}",
         ]
 
 

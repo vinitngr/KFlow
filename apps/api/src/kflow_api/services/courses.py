@@ -189,6 +189,9 @@ def patch_course(db: Session, course: Course, payload: CoursePatchRequest) -> Co
     sent = payload.model_fields_set
     if payload.title is not None:
         course.title = payload.title.strip()
+        from kflow_api.services import tags as tag_service
+
+        tag_service.sync_course_tag_name(db, course)
     if payload.category is not None:
         course.category = payload.category.strip()
     if payload.mode is not None:
@@ -254,7 +257,16 @@ def delete_course(db: Session, course: Course, *, config=None) -> str:
     for enrollment_id, _contact_id in rows:
         tags.remove_assignment(db, source_type="enrollment", source_id=enrollment_id)
     course_tag = tags.enrollment_tag_for_course(db, course_id)
-    tag_id = course_tag.id if course_tag is not None else None
+    batch_tags = [
+        tag
+        for batch in course.batches
+        if (tag := tags.enrollment_batch_tag_for_batch(db, batch.id)) is not None
+    ]
+    tag_ids = list(
+        dict.fromkeys(
+            [tag.id for tag in ([course_tag] if course_tag is not None else []) + batch_tags]
+        )
+    )
     db.delete(course)
     db.commit()
     from kflow_api.services.tag_sync import delete_tag, push_contact_tags
@@ -262,9 +274,9 @@ def delete_course(db: Session, course: Course, *, config=None) -> str:
     if config is not None:
         for contact_id in dict.fromkeys(_contact_id for _, _contact_id in rows):
             push_contact_tags(db, config, contact_id)
-    # Push first while the tag is still mapped so contact PATCHes can strip it,
-    # then remove the now-orphaned course tag (and its Kipps mirror).
-    if tag_id is not None:
+    # Push first while the tags are still mapped so contact PATCHes can strip
+    # them, then remove the now-orphaned course/batch tags (and Kipps mirrors).
+    for tag_id in tag_ids:
         delete_tag(db, config, tag_id=tag_id)
     return course_id
 
@@ -299,6 +311,9 @@ def patch_batch(db: Session, batch: CourseBatch, payload: BatchPatchRequest) -> 
     sent = payload.model_fields_set
     if payload.name is not None:
         batch.name = payload.name.strip()
+        from kflow_api.services import tags as tag_service
+
+        tag_service.sync_batch_tag_name(db, batch)
     if payload.capacity is not None:
         batch.capacity = payload.capacity
     if "mentor" in sent:

@@ -1,9 +1,9 @@
 from __future__ import annotations
 
 from fastapi.testclient import TestClient
-from kflow_api.services import contact_sync, tag_sync
+from kflow_api.services import contact_sync, tag_sync, tags as tag_service
 from kflow_db import Contact, Tag
-from tests.course_fixtures import create_course, login_as_member
+from tests.course_fixtures import course_payload, create_course, login_as_member
 from tests.kipps_fake import FakeKipps, config_for_sync_tests, make_kipps
 
 
@@ -85,9 +85,13 @@ def test_derived_tags_follow_their_source_record(admin_client: TestClient) -> No
     contact = admin_client.get("/api/admin/contacts").json()["contacts"][0]
     tags = admin_client.get("/api/admin/tags").json()["tags"]
     assert [(tag["slug"], tag["type"]) for tag in tags] == [
-        (f"enrolled-{course['id'].lower()}", "enrollment")
+        (f"batch-{course['id'].lower()}-b1", "enrollment"),
+        ("enrolled", "enrollment"),
+        (f"enrolled-{course['id'].lower()}", "enrollment"),
     ]
-    enrollment_tag = tags[0]
+    enrollment_tag = next(
+        tag for tag in tags if tag["slug"] == f"enrolled-{course['id'].lower()}"
+    )
 
     assert admin_client.delete(f"/api/admin/tags/{enrollment_tag['id']}").status_code == 409
     assign_derived = admin_client.post(
@@ -105,6 +109,94 @@ def test_derived_tags_follow_their_source_record(admin_client: TestClient) -> No
     # The source lifecycle still removes it: dropping the learner clears the tag.
     assert admin_client.post(f"/api/admin/enrollments/{learner['id']}/drop").status_code == 200
     assert admin_client.get(f"/api/admin/contacts/{contact['id']}").json()["contact"]["tags"] == []
+
+
+def test_batch_change_swaps_batch_tag_and_keeps_enrolled(admin_client: TestClient) -> None:
+    base_batch = course_payload()["batches"][0]
+    course = create_course(
+        admin_client,
+        publish=True,
+        batches=[
+            base_batch,
+            {**base_batch, "name": "Weekend Cohort"},
+        ],
+    )
+    first_batch, second_batch = course["batches"][0]["id"], course["batches"][1]["id"]
+    learner = admin_client.post(
+        f"/api/admin/courses/{course['id']}/learners",
+        json={"name": "Asha Rao", "phone": "+919999999999", "batchId": first_batch},
+    ).json()["learner"]
+
+    moved = admin_client.patch(
+        f"/api/admin/courses/{course['id']}/learners/{learner['id']}/batch",
+        json={"batchId": second_batch},
+    )
+    assert moved.status_code == 200, moved.text
+    with admin_client.app.state.session_factory() as db:
+        contact = db.query(Contact).filter(Contact.phone == "+919999999999").one()
+        assert [tag.slug for tag in tag_service.contact_tags_for(db, contact.id)] == [
+            f"batch-{second_batch.lower()}",
+            "enrolled",
+            f"enrolled-{course['id'].lower()}",
+        ]
+
+    cleared = admin_client.patch(
+        f"/api/admin/courses/{course['id']}/learners/{learner['id']}/batch",
+        json={"batchId": None},
+    )
+    assert cleared.status_code == 200, cleared.text
+    with admin_client.app.state.session_factory() as db:
+        contact = db.query(Contact).filter(Contact.phone == "+919999999999").one()
+        assert [tag.slug for tag in tag_service.contact_tags_for(db, contact.id)] == [
+            "enrolled",
+            f"enrolled-{course['id'].lower()}",
+        ]
+
+    assert admin_client.post(f"/api/admin/enrollments/{learner['id']}/drop").status_code == 200
+    with admin_client.app.state.session_factory() as db:
+        contact = db.query(Contact).filter(Contact.phone == "+919999999999").one()
+        assert tag_service.contact_tags_for(db, contact.id) == []
+
+
+def test_enrollment_and_batch_tag_changes_mirror_to_kipps(
+    admin_client: TestClient, monkeypatch
+) -> None:
+    fake = FakeKipps()
+    _configure_kipps(admin_client, fake, monkeypatch)
+    base_batch = course_payload()["batches"][0]
+    course = create_course(
+        admin_client,
+        publish=True,
+        batches=[base_batch, {**base_batch, "name": "Weekend Cohort"}],
+    )
+    first_batch, second_batch = course["batches"][0]["id"], course["batches"][1]["id"]
+    learner = admin_client.post(
+        f"/api/admin/courses/{course['id']}/learners",
+        json={"name": "Asha Rao", "phone": "+919999999999", "batchId": first_batch},
+    ).json()["learner"]
+    with admin_client.app.state.session_factory() as db:
+        contact = db.query(Contact).filter(Contact.phone == "+919999999999").one()
+        remote_id = contact.kipps_contact_id
+    assert remote_id in fake.contacts
+    assert set(fake.tag_names(remote_id)) == {
+        f"batch-{first_batch.lower()}",
+        "enrolled",
+        f"enrolled-{course['id'].lower()}",
+    }
+
+    moved = admin_client.patch(
+        f"/api/admin/courses/{course['id']}/learners/{learner['id']}/batch",
+        json={"batchId": second_batch},
+    )
+    assert moved.status_code == 200, moved.text
+    assert set(fake.tag_names(remote_id)) == {
+        f"batch-{second_batch.lower()}",
+        "enrolled",
+        f"enrolled-{course['id'].lower()}",
+    }
+
+    assert admin_client.post(f"/api/admin/enrollments/{learner['id']}/drop").status_code == 200
+    assert fake.tag_names(remote_id) == []
 
 
 def test_member_can_read_tags_but_not_mutate(
@@ -214,16 +306,30 @@ def test_deleting_course_removes_its_tag_locally_and_in_kipps(
     )
     with admin_client.app.state.session_factory() as db:
         contact = db.query(Contact).filter(Contact.phone == "+919999999999").one()
-        tag = db.query(Tag).one()
+        course_tag = next(
+            tag for tag in db.query(Tag).all() if tag.slug == f"enrolled-{course['id'].lower()}"
+        )
+        batch_tag = next(
+            tag
+            for tag in db.query(Tag).all()
+            if tag.slug == f"batch-{course['batches'][0]['id'].lower()}"
+        )
         kipps_contact_id = contact.kipps_contact_id
-        kipps_tag_id = tag.kipps_tag_id
+        course_tag_id = course_tag.kipps_tag_id
+        batch_tag_id = batch_tag.kipps_tag_id
     assert kipps_contact_id in fake.contacts
-    assert kipps_tag_id in fake.tags
-    assert fake.tag_names(kipps_contact_id) == [f"enrolled-{course['id'].lower()}"]
+    assert course_tag_id in fake.tags
+    assert batch_tag_id in fake.tags
+    assert set(fake.tag_names(kipps_contact_id)) == {
+        f"batch-{course['batches'][0]['id'].lower()}",
+        "enrolled",
+        f"enrolled-{course['id'].lower()}",
+    }
 
     deleted = admin_client.delete(f"/api/admin/courses/{course['id']}")
     assert deleted.status_code == 200, deleted.text
     with admin_client.app.state.session_factory() as db:
-        assert db.query(Tag).count() == 0
-    assert kipps_tag_id not in fake.tags
+        assert [tag.slug for tag in db.query(Tag).all()] == ["enrolled"]
+    assert course_tag_id not in fake.tags
+    assert batch_tag_id not in fake.tags
     assert fake.tag_names(kipps_contact_id) == []

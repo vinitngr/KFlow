@@ -44,8 +44,12 @@ from .demand import (
 )
 from .phone import normalize_phone
 from .tags import (
+    ENROLLED_TAG_NAME,
+    ENROLLED_TAG_SLUG,
     demand_tag_name,
     demand_tag_slug,
+    enrollment_batch_tag_name,
+    enrollment_batch_tag_slug,
     enrollment_tag_name,
     enrollment_tag_slug,
     tag_slug,
@@ -54,6 +58,8 @@ from .tags import (
 __all__ = [
     "ACTIVE_ENROLLMENT_STATUSES",
     "DEMAND_STATUSES",
+    "ENROLLED_TAG_NAME",
+    "ENROLLED_TAG_SLUG",
     "MATCH_THRESHOLD",
     "ALLOWED_TRANSITIONS",
     "ENROLLABLE_BATCH_STATUSES",
@@ -69,6 +75,8 @@ __all__ = [
     "evaluate_enrollment",
     "demand_tag_name",
     "demand_tag_slug",
+    "enrollment_batch_tag_name",
+    "enrollment_batch_tag_slug",
     "enrollment_tag_name",
     "enrollment_tag_slug",
     "grace_ends_at",

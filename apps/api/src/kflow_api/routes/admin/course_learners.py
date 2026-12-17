@@ -53,11 +53,14 @@ def assign_batch(
     payload: LearnerBatchAssignRequest,
     actor: AuthenticatedUser = Depends(require_admin),
     db: Session = Depends(get_db),
+    config: Settings = Depends(get_settings),
 ) -> LearnerResponse:
     """Assign, move, or clear (batchId=null) the learner's cohort."""
     course = course_service.course_or_404(db, course_id)
     enrollment = learner_service.learner_or_404(db, course_id, learner_id)
-    enrollment = learner_service.assign_batch(db, course, enrollment, payload.batchId)
+    enrollment = learner_service.assign_batch(
+        db, course, enrollment, payload.batchId, config=config
+    )
     return LearnerResponse(learner=learner_detail(db, enrollment))
 
 

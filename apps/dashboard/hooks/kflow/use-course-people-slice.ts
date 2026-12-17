@@ -79,6 +79,9 @@ export function useCoursePeopleSlice({ dataRef, toast, applyCourse, patchCourse 
     try {
       const learner = await api.assignBatch(courseId, learnerId, batchId);
       patchCourse(courseId, (course) => withLearner(course, learner));
+      // Batch seat counts live on the course response; refresh so the cards
+      // and capacity bars stay in step with the move/clear.
+      applyCourse(await api.getCourse(courseId));
       const batch = dataRef.current.courses
         .find((course) => course.id === courseId)
         ?.batches.find((item) => item.id === batchId);

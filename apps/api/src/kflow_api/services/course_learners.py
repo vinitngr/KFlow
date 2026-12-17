@@ -165,6 +165,8 @@ def assign_batch(
     course: Course,
     enrollment: Enrollment,
     batch_id: str | None,
+    *,
+    config: Settings | None = None,
 ) -> Enrollment:
     """Assign, move, or clear (batchId=null) a learner's cohort."""
     if batch_id is not None:
@@ -177,8 +179,13 @@ def assign_batch(
             if not decision.allowed:
                 raise ApiError(409, "CONFLICT", decision.message or "Batch is full")
     enrollment.batch_id = batch_id
+    tags.on_enrollment_changed(db, enrollment)
     db.commit()
     db.refresh(enrollment)
+    if config is not None:
+        from kflow_api.services.tag_sync import push_contact_tags
+
+        push_contact_tags(db, config, enrollment.contact_id)
     return enrollment
 
 

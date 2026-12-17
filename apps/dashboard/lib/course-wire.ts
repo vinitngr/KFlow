@@ -49,6 +49,7 @@ export interface ApiBatch {
   name: string;
   schedule: ApiSchedule;
   capacity: number;
+  enrolled: number;
   mentor: string | null;
   status: string;
 }
@@ -169,6 +170,7 @@ export function toBatch(batch: ApiBatch): CourseBatch {
     name: batch.name,
     schedule: toSchedule(batch.schedule),
     capacity: batch.capacity,
+    enrolled: batch.enrolled ?? 0,
     mentor: text(batch.mentor),
     status: batch.status as CourseBatch["status"],
   };

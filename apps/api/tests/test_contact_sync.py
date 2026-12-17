@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from kflow_api.config import Settings
 from kflow_api.services import contact_sync, tags
-from kflow_db import Contact
+from kflow_db import Contact, ContactTag, Course, Enrollment, Tag
 from tests.kipps_fake import FakeKipps, make_kipps, config_for_sync_tests, session_for_sync_tests
 
 
@@ -55,6 +55,64 @@ def test_pull_upserts_by_normalized_phone_fills_missing_and_imports_tags() -> No
             "kubernetes-waitlist"
         ]
         assert waitlist["id"] == "kt-1"
+    engine.dispose()
+
+
+def test_pull_does_not_import_derived_tags_or_keep_stale_kipps_rows() -> None:
+    engine, Session = session_for_sync_tests()
+    fake = FakeKipps()
+    fake.add_contact(
+        "919000000001",
+        first_name="Asha",
+        tag_names=["enrolled-crs-05", "chat"],
+    )
+    with Session() as db:
+        contact = Contact(name="Asha", phone="+919000000001")
+        course = Course(id="CRS-05", title="Excel", category="Tech", mode="Online")
+        db.add_all([contact, course])
+        db.flush()
+        enrollment = Enrollment(
+            contact_id=contact.id,
+            course_id=course.id,
+            status="active",
+            source="manual",
+        )
+        db.add(enrollment)
+        db.flush()
+        tags.on_enrollment_changed(db, enrollment)
+        db.commit()
+
+        # Simulate an old pull that stored derived tags as Kipps-owned rows.
+        derived = next(tag for tag in tags.list_tags(db) if tag.slug == "enrolled-crs-05")
+        tags.assign_tag(
+            db,
+            contact_id=contact.id,
+            tag_id=derived.id,
+            source_type="kipps",
+            source_id="kt-old",
+        )
+        db.commit()
+
+        contact_sync.pull_contacts(db, config_for_sync_tests(), client=make_kipps(fake))
+        rows = db.query(ContactTag).filter(ContactTag.contact_id == contact.id).all()
+        assert {
+            (
+                row.source_type,
+                db.get(Tag, row.tag_id).slug,
+            )
+            for row in rows
+        } == {
+            ("enrollment", "enrolled"),
+            ("enrollment", "enrolled-crs-05"),
+            ("kipps", "chat"),
+        }
+
+        # Dropping the source now removes the derived tag; no Kipps-owned row
+        # remains to keep it alive locally or in the mirror.
+        enrollment.status = "dropped"
+        tags.on_enrollment_changed(db, enrollment)
+        db.commit()
+        assert [tag.slug for tag in tags.contact_tags_for(db, contact.id)] == ["chat"]
     engine.dispose()
 
 

@@ -144,6 +144,11 @@ def _pull_contact(db: Session, remote: KippsContact) -> tuple[bool, int]:
             local_tag, was_created = _local_tag_for_remote(db, item)
             imported += int(was_created)
             remote_id = str(item.id)
+        # Only tags KFlow knows nothing about are owned by Kipps. Derived and
+        # manual tags follow their KFlow source; a `kipps` row would resurrect
+        # them after the source record (e.g. an enrollment) is removed.
+        if local_tag.type != "kipps":
+            continue
         tag_service.assign_tag(
             db,
             contact_id=local.id,
@@ -182,6 +187,7 @@ def pull_contacts(
         if fetched >= page.count:
             break
         page_number += 1
+    tag_service.remove_stale_kipps_assignments(db)
     db.commit()
     return PullResult(created=created, updated=updated, tags_imported=tags_imported)
 

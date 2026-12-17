@@ -13,11 +13,15 @@ from sqlalchemy.orm import Session
 
 from kflow_core import (
     ACTIVE_ENROLLMENT_STATUSES,
+    ENROLLED_TAG_NAME,
+    ENROLLED_TAG_SLUG,
+    enrollment_batch_tag_name,
+    enrollment_batch_tag_slug,
     enrollment_tag_name,
     enrollment_tag_slug,
     tag_slug,
 )
-from kflow_db import ContactTag, Course, Enrollment, Tag
+from kflow_db import ContactTag, Course, CourseBatch, Enrollment, Tag
 
 from kflow_api.plugins.errors import ApiError
 from kflow_api.schemas.tags import TagOut
@@ -43,10 +47,16 @@ def tag_or_404(db: Session, tag_id: str) -> Tag:
     return tag
 
 
+def tag_by_slug(db: Session, slug: str) -> Tag | None:
+    return db.scalar(select(Tag).where(Tag.slug == slug))
+
+
 def enrollment_tag_for_course(db: Session, course_id: str) -> Tag | None:
-    return db.scalar(
-        select(Tag).where(Tag.slug == enrollment_tag_slug(course_id))
-    )
+    return tag_by_slug(db, enrollment_tag_slug(course_id))
+
+
+def enrollment_batch_tag_for_batch(db: Session, batch_id: str) -> Tag | None:
+    return tag_by_slug(db, enrollment_batch_tag_slug(batch_id))
 
 
 def tag_out(tag: Tag) -> TagOut:
@@ -203,17 +213,62 @@ def tags_for_contact_sync(db: Session, contact_id: str) -> list[Tag]:
 
 
 def on_enrollment_changed(db: Session, enrollment: Enrollment) -> None:
-    """Assign the course tag while enrolled; remove that assignment on drop."""
+    """Reconcile one enrollment's derived tags.
+
+    Every active enrollment contributes three tags: the fundamental `enrolled`
+    tag, the course tag, and (when pinned to a batch) the batch tag. All
+    assignments are keyed to this enrollment (`source_type="enrollment"`,
+    `source_id=enrollment.id`), so dropping it or changing its batch removes
+    only its own rows. A tag disappears from the contact automatically once
+    no other active enrollment still contributes it.
+    """
+    desired: list[Tag] = []
     if enrollment.status in ACTIVE_ENROLLMENT_STATUSES:
         course = db.get(Course, enrollment.course_id)
-        if course is None:
-            return
-        tag = ensure_tag(
-            db,
-            slug=enrollment_tag_slug(course.id),
-            name=enrollment_tag_name(course.title),
-            type="enrollment",
+        if course is not None:
+            desired.append(
+                ensure_tag(
+                    db,
+                    slug=ENROLLED_TAG_SLUG,
+                    name=ENROLLED_TAG_NAME,
+                    type="enrollment",
+                )
+            )
+            desired.append(
+                ensure_tag(
+                    db,
+                    slug=enrollment_tag_slug(course.id),
+                    name=enrollment_tag_name(course.title),
+                    type="enrollment",
+                )
+            )
+            if enrollment.batch_id:
+                batch = db.get(CourseBatch, enrollment.batch_id)
+                if batch is not None:
+                    desired.append(
+                        ensure_tag(
+                            db,
+                            slug=enrollment_batch_tag_slug(batch.id),
+                            name=enrollment_batch_tag_name(course.title, batch.name),
+                            type="enrollment",
+                        )
+                    )
+
+    desired_ids = {tag.id for tag in desired}
+    existing = list(
+        db.scalars(
+            select(ContactTag).where(
+                ContactTag.source_type == "enrollment",
+                ContactTag.source_id == enrollment.id,
+            )
         )
+    )
+    for assignment in existing:
+        if assignment.tag_id not in desired_ids:
+            db.delete(assignment)
+    if existing:
+        db.flush()
+    for tag in desired:
         assign_tag(
             db,
             contact_id=enrollment.contact_id,
@@ -221,5 +276,73 @@ def on_enrollment_changed(db: Session, enrollment: Enrollment) -> None:
             source_type="enrollment",
             source_id=enrollment.id,
         )
-        return
-    remove_assignment(db, source_type="enrollment", source_id=enrollment.id)
+
+
+def sync_course_tag_name(db: Session, course: Course) -> None:
+    tag = enrollment_tag_for_course(db, course.id)
+    if tag is not None:
+        tag.name = enrollment_tag_name(course.title)
+
+
+def sync_batch_tag_name(db: Session, batch: CourseBatch) -> None:
+    tag = enrollment_batch_tag_for_batch(db, batch.id)
+    course = db.get(Course, batch.course_id)
+    if tag is not None and course is not None:
+        tag.name = enrollment_batch_tag_name(course.title, batch.name)
+
+
+def backfill_enrollment_tags(db: Session) -> int:
+    """Reconcile enrollment tags for existing rows (idempotent, boot-time)."""
+    changed = 0
+    enrollments = list(
+        db.scalars(select(Enrollment).order_by(Enrollment.enrolled_at, Enrollment.id))
+    )
+    for enrollment in enrollments:
+        before = {
+            row.tag_id
+            for row in db.scalars(
+                select(ContactTag).where(
+                    ContactTag.source_type == "enrollment",
+                    ContactTag.source_id == enrollment.id,
+                )
+            )
+        }
+        on_enrollment_changed(db, enrollment)
+        after = {
+            row.tag_id
+            for row in db.scalars(
+                select(ContactTag).where(
+                    ContactTag.source_type == "enrollment",
+                    ContactTag.source_id == enrollment.id,
+                )
+            )
+        }
+        if before != after:
+            changed += 1
+    changed += remove_stale_kipps_assignments(db)
+    db.commit()
+    return changed
+
+
+def remove_stale_kipps_assignments(db: Session) -> int:
+    """Drop `kipps`-sourced rows for tags KFlow owns.
+
+    Pull used to import every remote tag as `source_type="kipps"`, which made
+    a derived tag (e.g. Enrolled: Course) linger after its source record was
+    removed. Only locally imported `kipps` tags should carry imported rows.
+    """
+    rows = list(
+        db.scalars(
+            select(ContactTag)
+            .join(Tag, Tag.id == ContactTag.tag_id)
+            .where(
+                ContactTag.source_type == "kipps",
+                Tag.type != "kipps",
+            )
+        )
+    )
+    for row in rows:
+        db.delete(row)
+    if rows:
+        db.flush()
+    return len(rows)

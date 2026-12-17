@@ -429,6 +429,16 @@ def _backfill_demand_tags(session_factory) -> None:
         logger.info("Backfilled %s demand wishlist tag assignments", assigned)
 
 
+def _backfill_enrollment_tags(session_factory) -> None:
+    """Reconcile enrolled/course/batch tags for existing enrollments."""
+    from kflow_api.services.tags import backfill_enrollment_tags
+
+    with session_factory() as db:
+        changed = backfill_enrollment_tags(db)
+    if changed:
+        logger.info("Reconciled derived tags for %s enrollments", changed)
+
+
 def create_app(settings: Settings | None = None) -> FastAPI:
     settings = settings or Settings()
     configure_logging(settings.log_level, settings.resolved_log_format)
@@ -463,6 +473,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         _seed_demand_samples(session_factory)
     _repair_contacts(session_factory)
     _backfill_demand_tags(session_factory)
+    _backfill_enrollment_tags(session_factory)
 
     register_error_handlers(app)
 

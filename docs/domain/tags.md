@@ -44,7 +44,7 @@ failure-tolerant: local writes succeed even when Kipps fails.
 | Type | Meaning | Status |
 | --- | --- | --- |
 | `manual` | Admin-added label | Active: admin UI creates/assigns/deletes |
-| `enrollment` | Derived from an enrollment | Active auto-tag |
+| `enrollment` | Derived from an enrollment (fundamental `Enrolled` + course + batch tags) | Active auto-tag |
 | `refund` | Derived from a refund request | Reserve type; add when refund domain exists |
 | `wishlist` | Derived from a demand/waitlist entry | Active — demand radar auto-tag |
 | `waitlist` | Derived from a waitlist entry | Reserve type; demand uses `wishlist` |
@@ -117,17 +117,33 @@ One row per assignment; a contact can have many tags from many sources.
 
 ## Enrollment auto-tag rule (current scope)
 
-- Create tag per course:
-  - `slug = "enrolled-{course_id}"` lowercased, e.g. `enrolled-crs-01`
-  - `name = "Enrolled: {course.title}"`
-  - `type = "enrollment"`
+Every enrollment contributes up to three tags, all with `type="enrollment"`
+and all keyed to the enrollment row (`source_type="enrollment"`,
+`source_id=enrollment.id`):
+
+1. **Fundamental enrolled tag** — `slug="enrolled"`, `name="Enrolled"` — while
+   the contact has any active enrollment.
+2. **Course tag** — `slug="enrolled-{course_id}"` lowercased,
+   `name="Enrolled: {course.title}"`.
+3. **Batch tag** (when `batch_id` is set) —
+   `slug="batch-{batch_id}"` lowercased,
+   `name="Batch: {course.title} — {batch.name}"`.
+
+Rules:
+
 - When an enrollment is created or becomes active (`active`, `stalled`,
-  `completed`): ensure tag exists and upsert assignment with
-  `source_type="enrollment"`, `source_id=enrollment.id`.
-- When an enrollment is dropped/cancelled: delete the assignment matching
-  `source_type="enrollment"`, `source_id=enrollment.id`.
-- Re-enrolling the same enrollment row (dropped → active) recreates that
-  assignment.
+  `completed`), `on_enrollment_changed` upserts those assignments.
+- Moving the learner to another batch replaces that enrollment's batch
+  assignment; clearing the batch removes it while keeping course + enrolled.
+- Dropping/cancelling removes that enrollment's assignments only. Because one
+  assignment row exists per enrollment and tag, the contact keeps the
+  `Enrolled`/course/batch tag while any other active enrollment still
+  contributes it, and loses it automatically when none do.
+- Re-enrolling the dropped enrollment row recreates its assignments.
+- Course/batch renames update the local tag display name (slug is stable).
+- Boot-time `backfill_enrollment_tags` reconciles existing enrollments.
+- All enrollment, drop, payment-webhook, paid, and batch-assignment paths push
+  the contact's tags to Kipps after the local commit.
 
 ## Demand / waitlist auto-tag rule
 
@@ -162,6 +178,7 @@ remove_contact_tag(db, *, contact_id, tag_id, source_type="manual", source_id=""
 contact_tags_for(db, contact_id) -> list[Tag]
 tags_for_contact_sync(db, contact_id) -> list[Tag]  # includes kipps_tag_id
 on_enrollment_changed(db, enrollment) -> None
+backfill_enrollment_tags(db) -> int
 ```
 
 Kipps mirror (`services/tag_sync.py`, `services/contact_sync.py`):
@@ -197,9 +214,12 @@ phase).
   phone; store `kipps_contact_id`, `kipps_synced_at`.
 - Only fill missing/placeholder local fields; never overwrite a real local
   name/email blindly.
-- Imported unknown Kipps tags are created locally as `type="kipps"` with
-  `kipps_tag_id` set, and assigned with `source_type="kipps"`,
-  `source_id=<kipps tag id>`.
+- Only **unknown** Kipps tags are imported locally as `type="kipps"` with
+  `kipps_tag_id` set and assigned with `source_type="kipps"`,
+  `source_id=<kipps tag id>`. Tags KFlow already owns (manual, enrollment,
+  wishlist, …) are never given Kipps-owned assignments: their membership comes
+  from the local source record, and stale `kipps` rows for them are removed on
+  pull/boot.
 - Pull is on-demand (`contact_sync.pull_contacts` / `scripts/kipps_contacts_sync.py`)
   for now; no background worker.
 
