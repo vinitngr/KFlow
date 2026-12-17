@@ -8,6 +8,7 @@ them live in `services/courses.py`.
 from __future__ import annotations
 
 from datetime import date, datetime
+from typing import Literal
 
 from pydantic import BaseModel, Field
 
@@ -41,6 +42,9 @@ class CourseBatchOut(BaseModel):
     enrolled: int = 0
     mentor: str | None = None
     status: str
+    # Schedule progress (0–100) from the batch lifecycle; null when the
+    # calendar has no end date or schedule to measure against.
+    progress: int | None = None
 
 
 class SyllabusModuleOut(BaseModel):
@@ -66,6 +70,9 @@ class CourseLearnerOut(BaseModel):
     lastActiveAt: date | None = None
     status: str
     source: str
+    # Latest order for this contact+course: paid, unpaid (pending/failed), or
+    # none for manual enrollments with no payment order.
+    paymentStatus: Literal["paid", "unpaid", "none"] = "none"
     batchId: str | None = None
     # Session date (YYYY-MM-DD) → mark, written by the mentor.
     attendance: dict[str, str] = Field(default_factory=dict)

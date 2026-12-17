@@ -44,6 +44,11 @@ from .demand import (
     merge_entry_fields,
 )
 from .phone import normalize_phone
+from .progress import (
+    STALLED_AFTER_DAYS,
+    attendance_progress_percent,
+    learner_status,
+)
 from .tags import (
     ENROLLED_TAG_NAME,
     ENROLLED_TAG_SLUG,
@@ -61,6 +66,7 @@ from .tags import (
 __all__ = [
     "ACTIVE_ENROLLMENT_STATUSES",
     "DEMAND_STATUSES",
+    "STALLED_AFTER_DAYS",
     "ENROLLED_TAG_NAME",
     "ENROLLED_TAG_SLUG",
     "MATCH_THRESHOLD",
@@ -71,6 +77,7 @@ __all__ = [
     "UNPAID_ORDER_STATUSES",
     "TransitionResult",
     "apply_transition",
+    "attendance_progress_percent",
     "can_regenerate_link",
     "can_transition",
     "candidate_score",
@@ -86,6 +93,7 @@ __all__ = [
     "grace_ends_at",
     "is_overdue",
     "is_terminal",
+    "learner_status",
     "normalize_phone",
     "normalize_topic",
     "link_expired",

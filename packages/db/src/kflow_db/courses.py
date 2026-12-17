@@ -153,6 +153,9 @@ class CourseBatch(Base):
     meet_url: Mapped[str | None] = mapped_column(String(500), nullable=True)
     # Explicit leave dates on top of the weekly off days.
     holidays: Mapped[list] = mapped_column(JSON, nullable=False, default=list)
+    # Freeze point for schedule progress while the batch is paused; cleared on
+    # resume so the calendar keeps counting from where it stopped.
+    paused_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=utcnow, onupdate=utcnow)
 

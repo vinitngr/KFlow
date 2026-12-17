@@ -22,6 +22,18 @@ const ATTENDANCE_CELL = {
   unmarked: "bg-col text-mute border border-dashed border-line",
 } as const;
 
+const PAYMENT_TONE = {
+  paid: "success",
+  unpaid: "danger",
+  none: "neutral",
+} as const;
+
+const PAYMENT_LABEL = {
+  paid: "Paid",
+  unpaid: "Unpaid",
+  none: "No payment",
+} as const;
+
 const ATTENDANCE_LABEL = {
   present: "Attended",
   absent: "Absent",
@@ -107,8 +119,11 @@ export function LearnersTab({ detail }: { detail: CourseDetailModel }) {
                       <td className="px-3 py-2.5 align-top">
                         <div className="text-[12.5px] font-semibold text-ink">{learner.name}</div>
                         <div className="text-[11px] text-mute">{learner.phone} · {learner.email}</div>
-                        <div className="mt-0.5 text-[10.5px] text-mute">
-                          Module {learner.currentModule} · {learner.source}
+                        <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[10.5px] text-mute">
+                          <Pill tone={PAYMENT_TONE[learner.paymentStatus]}>
+                            {PAYMENT_LABEL[learner.paymentStatus]}
+                          </Pill>
+                          <span>Module {learner.currentModule} · {learner.source}</span>
                         </div>
                       </td>
                       <td className="px-3 py-2.5 align-top">

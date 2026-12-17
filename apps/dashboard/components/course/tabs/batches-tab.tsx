@@ -49,7 +49,7 @@ function BatchCard({ courseId, batch, enrolledCount }: { courseId: string; batch
           </Pill>
         </span>
       }
-      sub={`${scheduleLabel(batch.schedule)} · ${countSessions(batch.schedule)} scheduled sessions · ${enrolledCount}/${batch.capacity} seats`}
+      sub={`${scheduleLabel(batch.schedule)} · ${countSessions(batch.schedule)} scheduled sessions · ${enrolledCount}/${batch.capacity} seats${batch.progress != null ? ` · ${batch.progress}% elapsed` : ""}`}
     >
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <label className="block">

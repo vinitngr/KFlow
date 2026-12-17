@@ -188,9 +188,11 @@ export interface CourseBatch {
   enrolled?: number;
   mentor: string;
   status: "enrolling" | "active" | "paused" | "completed";
+  /** Server-computed schedule progress (0–100), gated by batch status. */
+  progress?: number | null;
 }
 
-export type CourseBatchInput = Omit<CourseBatch, "id" | "status">;
+export type CourseBatchInput = Omit<CourseBatch, "id" | "status" | "progress">;
 
 export interface CourseLearner {
   id: string;
@@ -203,6 +205,7 @@ export interface CourseLearner {
   lastActiveAt: string; // YYYY-MM-DD
   status: LearnerStatus;
   source: "order" | "demo" | "manual";
+  paymentStatus: "paid" | "unpaid" | "none";
   /** Which batch/cohort the learner attends. */
   batchId: string | null;
   /** Session date (YYYY-MM-DD) → attendance. Written when a learner joins Google Meet. */

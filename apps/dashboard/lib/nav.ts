@@ -30,7 +30,7 @@ export const NAV: NavGroup[] = [
     label: "Admin",
     items: [
       { key: "team", label: "Team", href: "/admin/team", icon: "team" },
-      { key: "tags", label: "Tags", href: "/admin/tags", icon: "tag" },
+      { key: "tags", label: "Tags & contacts", href: "/admin/tags", icon: "tag" },
       { key: "activity", label: "Activity", href: "/admin/activity", icon: "activity" },
       { key: "settings", label: "Settings", href: "/admin/settings", icon: "settings" },
     ],

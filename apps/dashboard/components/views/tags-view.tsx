@@ -184,7 +184,7 @@ export function TagsView() {
   return (
     <>
       <header className="px-8 pt-[22px]">
-        <div className="text-xs text-mute">Admin / Tags</div>
+        <div className="text-xs text-mute">Admin / Tags &amp; contacts</div>
         <h1 className="mt-0.5 mb-1 text-2xl font-semibold tracking-[-0.02em]">Tags &amp; contacts</h1>
         <div className="text-[13px] text-mute">
           Group contacts with tags. KFlow is the source of truth; changes mirror to Kipps when configured.
@@ -306,74 +306,82 @@ export function TagsView() {
                   {search.trim() ? "No contacts match that search." : "No contacts yet."}
                 </EmptyState>
               ) : (
-                <table className="w-full border-collapse overflow-hidden rounded-lg border border-line">
-                  <thead>
-                    <tr>
-                      {["Contact", "Tags", "Kipps"].map((heading) => (
-                        <th
-                          key={heading}
-                          className="bg-col px-3 py-2 text-left text-[11px] font-semibold tracking-[0.06em] text-mute uppercase"
-                        >
-                          {heading}
-                        </th>
-                      ))}
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {contacts.map((contact) => {
-                      const assignedIds = new Set(contact.tags.map((tag) => tag.id));
-                      const available = assignableTags.filter((tag) => !assignedIds.has(tag.id));
-                      return (
-                        <tr key={contact.id} className="border-t border-line align-top">
-                          <td className="px-3 py-2.5 text-[13px]">
-                            <b className="block font-semibold">{contact.name}</b>
-                            <span className="text-xs text-mute">{contact.phone}</span>
-                            {contact.email ? <span className="block text-xs text-mute">{contact.email}</span> : null}
-                            <span className="text-[11px] text-mute capitalize">Source: {contact.source}</span>
-                          </td>
-                          <td className="px-3 py-2.5">
-                            <div className="flex flex-wrap items-center gap-1.5">
-                              {contact.tags.length === 0 ? <span className="text-xs text-mute">No tags</span> : null}
-                              {contact.tags.map((tag) => (
-                                <span
-                                  key={tag.id}
-                                  className="inline-flex items-center gap-1 rounded-full border border-line-2 bg-card px-2 py-0.5 text-[11.5px] font-medium text-ink-2"
-                                >
-                                  {tag.name}
-                                  {canEdit && tag.type === "manual" ? (
-                                    <button
-                                      type="button"
-                                      aria-label={`Remove ${tag.name} from ${contact.name}`}
-                                      className="text-mute hover:text-danger"
-                                      disabled={busy !== null}
-                                      onClick={() => void handleRemove(contact, tag)}
-                                    >
-                                      ×
-                                    </button>
-                                  ) : null}
-                                </span>
-                              ))}
-                            </div>
-                            {canEdit && available.length > 0 ? (
-                              <select
-                                aria-label={`Add a tag to ${contact.name}`}
-                                className={`${panelSelectSmClass} mt-2`}
-                                value=""
-                                disabled={busy !== null}
-                                onChange={(event) => {
-                                  void handleAssign(contact, event.target.value);
-                                  event.target.value = "";
-                                }}
-                              >
-                                <option value="">+ Add tag…</option>
-                                {available.map((tag) => (
-                                  <option key={tag.id} value={tag.id}>
-                                    {tag.name}
-                                  </option>
+                <div className="overflow-x-auto rounded-lg border border-line">
+                  <table className="w-full table-fixed border-collapse">
+                    <thead>
+                      <tr>
+                        {["Contact", "Tags", "Kipps"].map((heading) => (
+                          <th
+                            key={heading}
+                            className={`bg-col px-3 py-2 text-left text-[11px] font-semibold tracking-[0.06em] text-mute uppercase ${
+                              heading === "Contact" ? "w-[30%]" : heading === "Tags" ? "w-[52%]" : "w-[18%]"
+                            }`}
+                          >
+                            {heading}
+                          </th>
+                        ))}
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {contacts.map((contact) => {
+                        const assignedIds = new Set(contact.tags.map((tag) => tag.id));
+                        const available = assignableTags.filter((tag) => !assignedIds.has(tag.id));
+                        return (
+                          <tr key={contact.id} className="border-t border-line align-top">
+                            <td className="px-3 py-2.5 text-[13px]">
+                              <b className="block truncate font-semibold">{contact.name}</b>
+                              <span className="text-xs text-mute">{contact.phone}</span>
+                              {contact.email ? (
+                                <span className="block truncate text-xs text-mute">{contact.email}</span>
+                              ) : null}
+                              <span className="text-[11px] text-mute capitalize">Source: {contact.source}</span>
+                            </td>
+                            <td className="px-3 py-2.5">
+                              <div className="flex max-h-24 flex-wrap items-center gap-1 overflow-y-auto pr-1">
+                                {contact.tags.length === 0 ? (
+                                  <span className="text-xs text-mute">No tags</span>
+                                ) : null}
+                                {contact.tags.map((tag) => (
+                                  <span
+                                    key={tag.id}
+                                    title={tag.name}
+                                    className="inline-flex max-w-[160px] items-center gap-1 rounded-full border border-line-2 bg-card px-1.5 py-0.5 text-[10.5px] font-medium text-ink-2"
+                                  >
+                                    <span className="truncate">{tag.name}</span>
+                                    {canEdit && tag.type === "manual" ? (
+                                      <button
+                                        type="button"
+                                        aria-label={`Remove ${tag.name} from ${contact.name}`}
+                                        className="flex-none text-mute hover:text-danger"
+                                        disabled={busy !== null}
+                                        onClick={() => void handleRemove(contact, tag)}
+                                      >
+                                        ×
+                                      </button>
+                                    ) : null}
+                                  </span>
                                 ))}
-                              </select>
-                            ) : null}
-                          </td>
+                              </div>
+                              {canEdit && available.length > 0 ? (
+                                <select
+                                  aria-label={`Add a tag to ${contact.name}`}
+                                  className={`${panelSelectSmClass} mt-2`}
+                                  value=""
+                                  disabled={busy !== null}
+                                  onChange={(event) => {
+                                    void handleAssign(contact, event.target.value);
+                                    event.target.value = "";
+                                  }}
+                                >
+                                  <option value="">+ Add tag…</option>
+                                  {available.map((tag) => (
+                                    <option key={tag.id} value={tag.id}>
+                                      {tag.name}
+                                    </option>
+                                  ))}
+                                </select>
+                              ) : null}
+                            </td>
                           <td className="px-3 py-2.5">
                             <Lozenge tone={contact.kippsContactId ? "success" : "neutral"}>
                               {contact.kippsContactId ? "Synced" : "Not synced"}
@@ -399,6 +407,7 @@ export function TagsView() {
                     })}
                   </tbody>
                 </table>
+                </div>
               )}
             </AdminPanel>
           </div>

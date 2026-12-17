@@ -33,11 +33,28 @@ export function CoursesView() {
 
   const lives = data.courses.filter((c) => c.status === "Live");
   const enr = sum(lives.map((c) => c.enrolled)) || 1;
-  const list = data.courses.filter(
-    (c) => filter === "all" || c.cat === filter || c.mode === filter || (filter === "Draft" && c.status === "Draft")
-  );
+  // Surface the courses that are "green" right now: live cohorts with an
+  // active batch first, then open-for-enrollment, then other live courses,
+  // with drafts last. Within a tier, more learners and more progress win.
+  const rank = (c: Course) => {
+    if (c.status !== "Live") return 3;
+    if (c.batches.some((b) => b.status === "active")) return 0;
+    if (c.batches.some((b) => b.status === "enrolling")) return 1;
+    return 2;
+  };
+  const list = data.courses
+    .filter(
+      (c) =>
+        filter === "all" ||
+        c.cat === filter ||
+        c.mode === filter ||
+        (filter === "Draft" && c.status === "Draft") ||
+        (filter === "Active" && c.status === "Live" && c.batches.some((b) => b.status === "active")) ||
+        (filter === "Enrolling" && c.status === "Live" && c.batches.some((b) => b.status === "enrolling")),
+    )
+    .sort((a, b) => rank(a) - rank(b) || b.enrolled - a.enrolled || b.prog - a.prog);
 
-  const filters = ["all", "Tech", "Non-tech", "Online", "Remote live", "Draft"];
+  const filters = ["all", "Active", "Enrolling", "Tech", "Non-tech", "Online", "Remote live", "Draft"];
 
   return (
     <>

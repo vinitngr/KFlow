@@ -7,9 +7,12 @@ attendance maps) are computed here so routes stay thin.
 
 from __future__ import annotations
 
+from datetime import datetime, timezone
+
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from kflow_core import STALLED_AFTER_DAYS, UNPAID_ORDER_STATUSES
 from kflow_db import (
     Attendance,
     Contact,
@@ -19,9 +22,11 @@ from kflow_db import (
     CourseSyllabus,
     DemoJoiner,
     Enrollment,
+    Order,
 )
 
 from kflow_api.plugins.errors import ApiError
+from kflow_api.services.batch_calendar import held_session_dates, scheduled_session_dates
 from kflow_api.schemas.course_outputs import (
     CourseAssetOut,
     CourseBatchOut,
@@ -43,6 +48,42 @@ _DEMO_SEAT_STATES = ("pending", "approved")
 _ACTIVE_ENROLLMENT_STATES = ("active", "stalled", "completed")
 
 
+def _batch_progress_percent(batch: CourseBatch, now: datetime) -> int | None:
+    """Percent of the batch's scheduled sessions already delivered.
+
+    Progress follows the batch lifecycle: a draft/enrolling batch has not
+    started (0%), a paused batch is frozen at `paused_at`, and a completed
+    batch is 100% regardless of the calendar. Only an active batch advances
+    with time, counting sessions whose start time has passed (weekly off days
+    and holidays excluded).
+    """
+    if batch.status == "completed":
+        return 100
+    if batch.status in ("draft", "enrolling"):
+        return 0
+
+    total = len(scheduled_session_dates(batch))
+    if total == 0:
+        return None
+
+    reference = now
+    if batch.status == "paused" and batch.paused_at is not None:
+        paused = batch.paused_at
+        reference = paused.replace(tzinfo=timezone.utc) if paused.tzinfo is None else paused
+    passed = len(held_session_dates(batch, reference))
+    return round((passed / total) * 100)
+
+
+def _course_progress_percent(enrollments: list[Enrollment]) -> int:
+    """Average learner progress (0–100) across non-dropped enrollments."""
+    values = [
+        item.progress for item in enrollments if item.status in _ACTIVE_ENROLLMENT_STATES
+    ]
+    if not values:
+        return 0
+    return round(sum(values) / len(values))
+
+
 def schedule_out(batch: CourseBatch) -> CourseScheduleOut:
     holidays = [
         CourseHolidayOut(date=item["date"], label=item.get("label") or "")
@@ -61,7 +102,9 @@ def schedule_out(batch: CourseBatch) -> CourseScheduleOut:
     )
 
 
-def batch_out(batch: CourseBatch, enrolled: int = 0) -> CourseBatchOut:
+def batch_out(
+    batch: CourseBatch, enrolled: int = 0, now: datetime | None = None
+) -> CourseBatchOut:
     return CourseBatchOut(
         id=batch.id,
         name=batch.name,
@@ -70,6 +113,7 @@ def batch_out(batch: CourseBatch, enrolled: int = 0) -> CourseBatchOut:
         enrolled=enrolled,
         mentor=batch.mentor,
         status=batch.status,
+        progress=_batch_progress_percent(batch, now or datetime.now().astimezone()),
     )
 
 
@@ -131,11 +175,59 @@ def demo_out(course: Course, joiners: list[DemoJoiner]) -> CourseDemoOut:
     )
 
 
+def _payment_status(order: Order | None) -> str:
+    if order is None:
+        return "none"
+    if order.status == "paid":
+        return "paid"
+    if order.status in UNPAID_ORDER_STATUSES:
+        return "unpaid"
+    return "none"
+
+
+def _latest_orders(db: Session, course_id: str, contact_ids: set[str]) -> dict[str, Order]:
+    """Latest order per contact for one course (one query for the roster)."""
+    if not contact_ids:
+        return {}
+    latest: dict[str, Order] = {}
+    rows = db.scalars(
+        select(Order)
+        .where(Order.course_id == course_id, Order.contact_id.in_(contact_ids))
+        .order_by(Order.created_at.desc(), Order.id)
+    )
+    for order in rows:
+        latest.setdefault(order.contact_id, order)
+    return latest
+
+
+def _latest_order_for_enrollment(db: Session, enrollment: Enrollment) -> Order | None:
+    return db.scalar(
+        select(Order)
+        .where(
+            Order.contact_id == enrollment.contact_id,
+            Order.course_id == enrollment.course_id,
+        )
+        .order_by(Order.created_at.desc(), Order.id)
+        .limit(1)
+    )
+
+
 def learner_out(
     enrollment: Enrollment,
     contact: Contact,
     attendance: dict[str, str],
+    order: Order | None = None,
 ) -> CourseLearnerOut:
+    status = enrollment.status
+    if (
+        status == "active"
+        and enrollment.last_active_at is not None
+        and (datetime.now().astimezone().date() - enrollment.last_active_at.date()).days
+        > STALLED_AFTER_DAYS
+    ):
+        # Time keeps moving even when attendance isn't marked; a learner with
+        # no attended session in over a week reads as stalled immediately.
+        status = "stalled"
     return CourseLearnerOut(
         id=enrollment.id,
         name=contact.name,
@@ -145,8 +237,9 @@ def learner_out(
         progress=enrollment.progress,
         currentModule=enrollment.current_module,
         lastActiveAt=enrollment.last_active_at.date() if enrollment.last_active_at else None,
-        status=enrollment.status,
+        status=status,
         source=enrollment.source,
+        paymentStatus=_payment_status(order),
         batchId=enrollment.batch_id,
         attendance=attendance,
     )
@@ -198,24 +291,31 @@ def course_out(db: Session, course: Course, *, include_learners: bool = True) ->
     keeping the aggregate counts correct."""
     enrollments = _course_enrollments(db, course.id)
     enrolled = sum(1 for item in enrollments if item.status in _ACTIVE_ENROLLMENT_STATES)
-    progress = round(sum(item.progress for item in enrollments) / len(enrollments)) if enrollments else 0
+    progress = _course_progress_percent(enrollments)
     completed = sum(1 for item in enrollments if item.status == "completed")
     stalled = sum(1 for item in enrollments if item.status == "stalled")
 
     learners: list[CourseLearnerOut] = []
     if include_learners and enrollments:
         attendance = attendance_map(db, [item.id for item in enrollments])
+        contact_ids = {item.contact_id for item in enrollments}
         contacts = {
             contact.id: contact
-            for contact in db.scalars(
-                select(Contact).where(Contact.id.in_({item.contact_id for item in enrollments}))
-            )
+            for contact in db.scalars(select(Contact).where(Contact.id.in_(contact_ids)))
         }
+        orders = _latest_orders(db, course.id, contact_ids)
         for enrollment in enrollments:
             contact = contacts.get(enrollment.contact_id)
             if contact is None:
                 continue
-            learners.append(learner_out(enrollment, contact, attendance.get(enrollment.id, {})))
+            learners.append(
+                learner_out(
+                    enrollment,
+                    contact,
+                    attendance.get(enrollment.id, {}),
+                    orders.get(enrollment.contact_id),
+                )
+            )
 
     modules = sorted(course.syllabus, key=lambda module: (module.order, module.created_at))
     joiners = sorted(course.demo_joiners, key=lambda joiner: joiner.requested_at, reverse=True)
@@ -272,4 +372,9 @@ def learner_detail(db: Session, enrollment: Enrollment) -> CourseLearnerOut:
         # The FK guarantees a contact; this is a defensive 404, not a rule.
         raise ApiError(404, "NOT_FOUND", "The learner's contact is missing")
     attendance = attendance_map(db, [enrollment.id])[enrollment.id]
-    return learner_out(enrollment, contact, attendance)
+    return learner_out(
+        enrollment,
+        contact,
+        attendance,
+        _latest_order_for_enrollment(db, enrollment),
+    )

@@ -229,6 +229,8 @@ def test_unpaid_course_tag_follows_payment_lifecycle(admin_client: TestClient) -
     created = enroll(admin_client, course)
     unpaid_slug = f"unpaid-{course['id'].lower()}"
     enrolled_slug = f"enrolled-{course['id'].lower()}"
+    learners = admin_client.get(f"/api/admin/courses/{course['id']}").json()["course"]["learners"]
+    assert learners[0]["paymentStatus"] == "unpaid"
     with admin_client.app.state.session_factory() as db:
         contact = db.query(Contact).filter(Contact.phone == "+919999999999").one()
         assert [tag.slug for tag in tag_service.contact_tags_for(db, contact.id)] == [
@@ -242,6 +244,8 @@ def test_unpaid_course_tag_follows_payment_lifecycle(admin_client: TestClient) -
 
     paid = admin_client.post(f"/api/admin/enrollments/{created['order']['id']}/mark-paid")
     assert paid.status_code == 200, paid.text
+    learners = admin_client.get(f"/api/admin/courses/{course['id']}").json()["course"]["learners"]
+    assert learners[0]["paymentStatus"] == "paid"
     with admin_client.app.state.session_factory() as db:
         contact = db.query(Contact).filter(Contact.phone == "+919999999999").one()
         assert [tag.slug for tag in tag_service.contact_tags_for(db, contact.id)] == [

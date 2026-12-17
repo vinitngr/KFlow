@@ -138,7 +138,10 @@ export function batchSummaries(course: Course, now: number = Date.now()): BatchS
       ? Math.round(stats.reduce((sum, s) => sum + (s.rate ?? 0), 0) / stats.length)
       : null;
     const total = sessionDates(batch.schedule).length;
-    const past = sessionDates(batch.schedule, batch.schedule.startDate, today).filter((d) => d <= today).length;
+    let past = sessionDates(batch.schedule, batch.schedule.startDate, today).filter((d) => d <= today).length;
+    // Mirror the server: only an active batch accrues sessions.
+    if (batch.status === "enrolling") past = 0;
+    else if (batch.status === "completed") past = total;
     return {
       batch,
       learners: members.length,

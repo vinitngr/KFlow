@@ -20,6 +20,7 @@ def test_enroll_learner_creates_a_reusable_contact(admin_client: TestClient) -> 
     assert response.status_code == 201, response.text
     learner = response.json()["learner"]
     assert learner["name"] == "Asha Rao"
+    assert learner["paymentStatus"] == "none"
     assert learner["batchId"] == batch_id
     assert learner["source"] == "manual"
     assert learner["attendance"] == {}

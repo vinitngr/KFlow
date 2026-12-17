@@ -260,6 +260,8 @@ def _migrate_sqlite(engine) -> None:
             },
         )
         _ensure_columns(conn, "demo_joiners", {"note": "TEXT"})
+        # Batch pause timestamp lets schedule progress freeze while paused.
+        _ensure_columns(conn, "course_batches", {"paused_at": "DATETIME"})
         # Assets describe what they are for, not just a file name.
         _ensure_columns(conn, "course_assets", {"description": "TEXT"})
         _ensure_columns(

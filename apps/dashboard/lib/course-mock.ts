@@ -170,6 +170,8 @@ function buildLearners(
     });
       const source: CourseLearner["source"] =
         i === seed.learnerCount - 1 ? "demo" : i === seed.learnerCount - 2 ? "manual" : "order";
+      const paymentStatus: CourseLearner["paymentStatus"] =
+        source === "manual" ? "none" : i % 4 === 0 ? "unpaid" : "paid";
       return {
       id: `${seed.id}-L${i + 1}`,
       name,
@@ -181,6 +183,7 @@ function buildLearners(
       lastActiveAt,
       status,
       source,
+      paymentStatus,
       batchId: batch?.id ?? null,
       attendance,
     };

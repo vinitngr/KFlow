@@ -12,6 +12,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from kflow_db import Course, CourseAsset, CourseBatch, CourseSyllabus, Enrollment, Order
+from kflow_db.base import utcnow
 
 from kflow_api.plugins.errors import ApiError
 from kflow_api.schemas.course_inputs import (
@@ -333,7 +334,12 @@ def patch_batch(db: Session, batch: CourseBatch, payload: BatchPatchRequest) -> 
     if "mentor" in sent:
         batch.mentor = payload.mentor
     if payload.status is not None:
+        was_paused = batch.status == "paused"
         batch.status = payload.status
+        if payload.status == "paused" and not was_paused:
+            batch.paused_at = utcnow()
+        elif payload.status != "paused":
+            batch.paused_at = None
     if payload.schedule is not None:
         apply_schedule(batch, payload.schedule)
     db.commit()

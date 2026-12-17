@@ -8,22 +8,34 @@ Every write respects the workspace enrollment/payment policies from Settings.
 from __future__ import annotations
 
 from datetime import datetime, time
+from math import ceil
 
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from kflow_db import Attendance, Contact, Course, CourseBatch, Enrollment, utcnow
+from kflow_db import (
+    Attendance,
+    Contact,
+    Course,
+    CourseBatch,
+    CourseSyllabus,
+    Enrollment,
+    utcnow,
+)
 
 from kflow_core import (
     ACTIVE_ENROLLMENT_STATUSES,
+    attendance_progress_percent,
     check_batch_enrollable,
     evaluate_enrollment,
+    learner_status,
 )
 from kflow_api.config import Settings
 from kflow_api.plugins.errors import ApiError
 from kflow_api.schemas.course_inputs import AttendanceUpsertRequest, EnrollmentCreateRequest
 from kflow_api.services import contacts as contact_service
 from kflow_api.services import tags
+from kflow_api.services.batch_calendar import held_session_dates
 from kflow_api.services.courses import batch_or_404
 
 
@@ -190,6 +202,45 @@ def assign_batch(
     return enrollment
 
 
+def recompute_learner_progress(db: Session, enrollment: Enrollment) -> None:
+    """Refresh stored progress/status from the learner's attendance.
+
+    Progress is attended sessions over sessions held so far for the batch;
+    status follows the stalled rule (no attended session for 7+ days). Called
+    after attendance writes so the dashboard advances without manual edits.
+    """
+    if enrollment.status in ("dropped", "completed"):
+        return
+    batch = db.get(CourseBatch, enrollment.batch_id) if enrollment.batch_id else None
+    now = datetime.now().astimezone()
+    held = held_session_dates(batch, now) if batch is not None else []
+    marks = list(
+        db.scalars(select(Attendance).where(Attendance.enrollment_id == enrollment.id))
+    )
+    present_dates = {record.date for record in marks if record.mark == "present"}
+    present_held = [day for day in held if day in present_dates]
+    progress = attendance_progress_percent(len(present_held), len(held))
+    module_count = int(
+        db.scalar(
+            select(func.count())
+            .select_from(CourseSyllabus)
+            .where(CourseSyllabus.course_id == enrollment.course_id)
+        )
+        or 0
+    )
+    last_present = max(present_dates) if present_dates else None
+    batch_started = batch is not None and (
+        bool(held) or (batch.start_date is not None and batch.start_date <= now.date())
+    )
+    enrollment.progress = progress
+    enrollment.current_module = (
+        0 if progress == 0 or module_count == 0 else max(1, ceil(progress / 100 * module_count))
+    )
+    enrollment.status = learner_status(last_present, now.date(), batch_started=batch_started)
+    if last_present is not None:
+        enrollment.last_active_at = datetime.combine(last_present, time(12, 0))
+
+
 def upsert_attendance(
     db: Session,
     batch: CourseBatch,
@@ -227,6 +278,8 @@ def upsert_attendance(
         db.add(Attendance(enrollment_id=enrollment.id, date=payload.date, mark=payload.mark))
     else:
         record.mark = payload.mark
+    db.flush()
+    recompute_learner_progress(db, enrollment)
     db.commit()
     db.refresh(enrollment)
     return enrollment

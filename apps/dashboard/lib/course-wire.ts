@@ -52,6 +52,7 @@ export interface ApiBatch {
   enrolled: number;
   mentor: string | null;
   status: string;
+  progress: number | null;
 }
 
 export interface ApiModule {
@@ -85,6 +86,7 @@ export interface ApiLearner {
   lastActiveAt: string | null;
   status: string;
   source: string;
+  paymentStatus: "paid" | "unpaid" | "none";
   batchId: string | null;
   attendance: Record<string, string>;
 }
@@ -173,6 +175,7 @@ export function toBatch(batch: ApiBatch): CourseBatch {
     enrolled: batch.enrolled ?? 0,
     mentor: text(batch.mentor),
     status: batch.status as CourseBatch["status"],
+    progress: batch.progress ?? null,
   };
 }
 
@@ -212,6 +215,7 @@ export function toLearner(learner: ApiLearner): CourseLearner {
     lastActiveAt: text(learner.lastActiveAt),
     status: learner.status as LearnerStatus,
     source: learner.source as CourseLearner["source"],
+    paymentStatus: learner.paymentStatus ?? "none",
     batchId: learner.batchId,
     attendance: learner.attendance as Record<string, AttendanceMark>,
   };
