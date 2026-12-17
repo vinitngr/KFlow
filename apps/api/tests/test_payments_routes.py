@@ -220,6 +220,54 @@ def test_gateway_settings_require_test_keys_and_never_echo_secrets(
     assert kept.json()["settings"]["paymentGateway"]["razorpayWebhookSecretConfigured"] is True
 
 
+def test_unpaid_course_tag_follows_payment_lifecycle(admin_client: TestClient) -> None:
+    from kflow_api.services import tags as tag_service
+    from kflow_db import Contact
+
+    use_gateway(admin_client)
+    course = create_course(admin_client, publish=True)
+    created = enroll(admin_client, course)
+    unpaid_slug = f"unpaid-{course['id'].lower()}"
+    enrolled_slug = f"enrolled-{course['id'].lower()}"
+    with admin_client.app.state.session_factory() as db:
+        contact = db.query(Contact).filter(Contact.phone == "+919999999999").one()
+        assert [tag.slug for tag in tag_service.contact_tags_for(db, contact.id)] == [
+            f"batch-{course['batches'][0]['id'].lower()}",
+            "enrolled",
+            enrolled_slug,
+            unpaid_slug,
+        ]
+        unpaid = tag_service.unpaid_tag_for_course(db, course["id"])
+        assert unpaid is not None and unpaid.type == "payment"
+
+    paid = admin_client.post(f"/api/admin/enrollments/{created['order']['id']}/mark-paid")
+    assert paid.status_code == 200, paid.text
+    with admin_client.app.state.session_factory() as db:
+        contact = db.query(Contact).filter(Contact.phone == "+919999999999").one()
+        assert [tag.slug for tag in tag_service.contact_tags_for(db, contact.id)] == [
+            f"batch-{course['batches'][0]['id'].lower()}",
+            "enrolled",
+            enrolled_slug,
+        ]
+
+    second = enroll(
+        admin_client, course, phone="+918888888888", name="Ravi Kumar"
+    )
+    with admin_client.app.state.session_factory() as db:
+        contact = db.query(Contact).filter(Contact.phone == "+918888888888").one()
+        assert [tag.slug for tag in tag_service.contact_tags_for(db, contact.id)] == [
+            f"batch-{course['batches'][0]['id'].lower()}",
+            "enrolled",
+            enrolled_slug,
+            unpaid_slug,
+        ]
+    dropped = admin_client.post(f"/api/admin/enrollments/{second['enrollmentId']}/drop")
+    assert dropped.status_code == 200, dropped.text
+    with admin_client.app.state.session_factory() as db:
+        contact = db.query(Contact).filter(Contact.phone == "+918888888888").one()
+        assert tag_service.contact_tags_for(db, contact.id) == []
+
+
 def test_enroll_without_gateway_is_503_config_error(admin_client: TestClient) -> None:
     course = create_course(admin_client, publish=True)
     response = admin_client.post(

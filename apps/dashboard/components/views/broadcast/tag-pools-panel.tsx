@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useState } from "react";
 import { cn } from "@/lib/cn";
 import { Panel, PanelTitle, Pill } from "@/components/ui/primitives";
 import { MODE_HINT, type MergeMode, type TagPool } from "./broadcast-data";
@@ -9,6 +10,7 @@ import type { Tone } from "@/components/ui/primitives";
 const TAG_TYPE_LABELS: Record<string, string> = {
   manual: "Manual",
   enrollment: "Enrollment",
+  payment: "Payment",
   kipps: "Kipps",
   refund: "Refund",
   wishlist: "Wishlist",
@@ -20,6 +22,7 @@ const TAG_TYPE_LABELS: Record<string, string> = {
 const TAG_TYPE_TONES: Record<string, Tone> = {
   manual: "brand",
   enrollment: "accent",
+  payment: "warn",
   kipps: "accent",
   refund: "danger",
   wishlist: "warn",
@@ -65,9 +68,17 @@ export function TagPoolsPanel({
   recipientCount: number;
   onModeChange: (mode: MergeMode) => void;
   onToggleTag: (tagId: string) => void;
-  onSetAllTags: (selected: boolean) => void;
+  onSetAllTags: (selected: boolean, tagIds: string[]) => void;
 }) {
-  const allSelected = pools.length > 0 && pools.every((pool) => selectedIds.includes(pool.tag.id));
+  const [typeFilter, setTypeFilter] = useState("all");
+  const typeOptions = Array.from(new Set(pools.map((pool) => pool.tag.type))).sort((a, b) =>
+    (TAG_TYPE_LABELS[a] ?? a).localeCompare(TAG_TYPE_LABELS[b] ?? b)
+  );
+  const activeFilter = typeFilter === "all" || typeOptions.includes(typeFilter) ? typeFilter : "all";
+  const visiblePools =
+    activeFilter === "all" ? pools : pools.filter((pool) => pool.tag.type === activeFilter);
+  const allSelected =
+    visiblePools.length > 0 && visiblePools.every((pool) => selectedIds.includes(pool.tag.id));
   const hint =
     mode === "intersect" && selectedIds.length <= 1
       ? "Pick 2+ tags — intersect keeps only contacts present in every picked tag."
@@ -87,6 +98,22 @@ export function TagPoolsPanel({
 
       <div className="mb-2.5 flex flex-wrap items-center gap-2.5 rounded-lg bg-col/60 px-2.5 py-2">
         <Segmented value={mode} onChange={onModeChange} />
+        <label className="flex items-center gap-1.5 text-[11.5px] text-mute">
+          <span className="sr-only">Filter pools by tag type</span>
+          <select
+            value={activeFilter}
+            onChange={(event) => setTypeFilter(event.target.value)}
+            className="h-[28px] rounded-[6px] border border-line-2 bg-col px-2 text-[12px] font-medium text-ink outline-none focus:border-brand"
+            aria-label="Filter pools by tag type"
+          >
+            <option value="all">All types</option>
+            {typeOptions.map((type) => (
+              <option key={type} value={type}>
+                {TAG_TYPE_LABELS[type] ?? type}
+              </option>
+            ))}
+          </select>
+        </label>
         <span className="min-w-0 text-[11.5px] text-mute">{hint}</span>
         <span className="ml-auto flex-none font-mono text-[11.5px] font-semibold text-ink-2">
           {recipientCount} matched
@@ -111,7 +138,12 @@ export function TagPoolsPanel({
                     type="checkbox"
                     className="h-[15px] w-[15px] accent-brand"
                     checked={allSelected}
-                    onChange={(event) => onSetAllTags(event.target.checked)}
+                    onChange={(event) =>
+                      onSetAllTags(
+                        event.target.checked,
+                        visiblePools.map((pool) => pool.tag.id)
+                      )
+                    }
                     aria-label="Select all tags"
                   />
                 </th>
@@ -121,7 +153,7 @@ export function TagPoolsPanel({
               </tr>
             </thead>
             <tbody>
-              {pools.map((pool) => {
+              {visiblePools.map((pool) => {
                 const selected = selectedIds.includes(pool.tag.id);
                 return (
                   <tr

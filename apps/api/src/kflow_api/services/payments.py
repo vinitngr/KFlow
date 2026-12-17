@@ -182,6 +182,9 @@ def regenerate_link(
         if not result.allowed:
             raise ApiError(409, "CONFLICT", result.message or "This order cannot be paid")
         order.status = "pending"
+        from kflow_api.services import tags
+
+        tags.on_order_changed(db, order)
     if order.status != "pending":
         raise ApiError(409, "CONFLICT", "Only unpaid orders can get a new payment link")
 
@@ -232,11 +235,9 @@ def sweep_orders(db: Session, ws: WorkspaceSettings, config=None) -> int:
         )
         expired = now > order_expires_at(order.created_at, expire_after_days)
         if expired or (auto_drop and overdue):
-            enrollment = order.enrollment
-            if enrollment is not None and enrollment.status != "dropped":
+            if cancel_unpaid_order(db, order):
                 touched_contacts.add(order.contact_id)
-            cancel_unpaid_order(db, order)
-            changed += 1
+                changed += 1
     if changed:
         db.commit()
         if config is not None:
@@ -247,20 +248,22 @@ def sweep_orders(db: Session, ws: WorkspaceSettings, config=None) -> int:
     return changed
 
 
-def cancel_unpaid_order(db: Session, order: Order) -> None:
+def cancel_unpaid_order(db: Session, order: Order) -> bool:
     """Close an unpaid order and release the seat it held, if any."""
     if order.status == "paid":
-        return
+        return False
     result = apply_transition(order.status, "cancelled")
-    if not result.allowed:
-        return
+    if not result.allowed or not result.changed:
+        return False
     order.status = "cancelled"
+    from kflow_api.services import tags
+
+    tags.on_order_changed(db, order)
     enrollment = order.enrollment
     if enrollment is not None and enrollment.status != "dropped":
         enrollment.status = "dropped"
-        from kflow_api.services import tags
-
         tags.on_enrollment_changed(db, enrollment)
+    return True
 
 
 def apply_payment_webhook(
@@ -314,7 +317,7 @@ def apply_payment_webhook(
         return {"ok": True, "duplicate": True, "applied": False}
     if order is not None:
         db.refresh(order)
-    if applied and order is not None and order.enrollment_id:
+    if applied and order is not None:
         from kflow_api.services.tag_sync import push_contact_tags
 
         push_contact_tags(db, config, order.contact_id)
@@ -379,6 +382,9 @@ def _apply_outcome(db: Session, ws: WorkspaceSettings, event: WebhookEvent, orde
         if not result.allowed or not result.changed:
             return False
         order.status = "failed"
+        from kflow_api.services import tags
+
+        tags.on_order_changed(db, order)
         return True
 
     # PaymentSucceeded
@@ -404,5 +410,8 @@ def _apply_outcome(db: Session, ws: WorkspaceSettings, event: WebhookEvent, orde
     order.paid_amount_minor = paid
     order.provider_payment_id = event.outcome.provider_payment_id
     order.paid_at = event.occurred_at.replace(tzinfo=None)
+    from kflow_api.services import tags
+
+    tags.on_order_changed(db, order)
     ensure_paid_enrollment(db, order)
     return True

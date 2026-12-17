@@ -13,6 +13,7 @@ import { Button, Lozenge, SearchInput } from "@/components/ui/primitives";
 const TAG_TYPE_LABELS: Record<string, string> = {
   manual: "Manual",
   enrollment: "Enrollment",
+  payment: "Payment",
   kipps: "Kipps",
   refund: "Refund",
   wishlist: "Wishlist",
@@ -46,6 +47,7 @@ export function TagsView() {
     assignContactTag,
     removeContactTag,
     syncContacts,
+    syncContact,
   } = useTags();
 
   const canEdit = canManageTeam(user?.role ?? "");
@@ -147,11 +149,33 @@ export function TagsView() {
       }
       const pulled = summary.pulled.created + summary.pulled.updated;
       toast(
-        "Contacts synced with Kipps",
-        `Pulled ${pulled} (${summary.pulled.created} new, ${summary.pulled.updated} updated) · pushed ${summary.pushed}${summary.failed ? ` · ${summary.failed} failed` : ""}`
+        "Tags and contacts synced with Kipps",
+        `Pulled ${pulled} contacts (${summary.pulled.created} new, ${summary.pulled.updated} updated) · ${summary.pulled.tagsImported} new tags · pushed ${summary.pushed}${summary.failed ? ` · ${summary.failed} failed` : ""}`
       );
     } catch (err) {
       toast("Kipps sync failed", errorText(err, "Local data is unchanged; try again later."));
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  async function handleSyncContact(contact: Contact) {
+    setBusy(`sync-contact-${contact.id}`);
+    try {
+      const summary = await syncContact(contact.id);
+      if (summary.skipped) {
+        toast(
+          "Kipps sync is off",
+          "Set KIPPS_API_TOKEN on the API server to enable contact mirroring."
+        );
+        return;
+      }
+      toast(
+        `${contact.name} synced with Kipps`,
+        `${summary.pulled.tagsImported} new tags imported · tags pushed${summary.failed ? ` · ${summary.failed} failed` : ""}`
+      );
+    } catch (err) {
+      toast("Could not sync contact with Kipps", errorText(err, "Try again."));
     } finally {
       setBusy(null);
     }
@@ -182,7 +206,7 @@ export function TagsView() {
           <div className="grid gap-[18px]">
             <AdminPanel
               title="Tag catalog"
-              sub="Manual tags can be assigned to contacts. Enrollment tags follow each learner's enrollment."
+              sub="Manual tags can be assigned to contacts. Enrollment and unpaid/payment tags follow each learner's records."
               aside={
                 <>
                   {canEdit ? (
@@ -200,7 +224,7 @@ export function TagsView() {
                   ) : null}
                   {canEdit ? (
                     <Button size="sm" disabled={busy !== null} onClick={() => void handleSync()}>
-                      {busy === "sync" ? "Syncing…" : "Sync with Kipps"}
+                      {busy === "sync" ? "Syncing…" : "Sync tags & contacts"}
                     </Button>
                   ) : null}
                 </>
@@ -263,7 +287,7 @@ export function TagsView() {
 
             <AdminPanel
               title={`Contacts · ${total}`}
-              sub="Assign manual tags here; enrollment tags update when a learner enrolls or drops."
+              sub="Assign manual tags here; enrollment and unpaid tags update from their source records."
               aside={
                 <form onSubmit={handleSearch} className="flex items-center gap-2">
                   <SearchInput
@@ -358,6 +382,16 @@ export function TagsView() {
                               <div className="mt-1 text-[11px] text-mute" title={contact.kippsSyncedAt}>
                                 {fmtDate(contact.kippsSyncedAt)}
                               </div>
+                            ) : null}
+                            {canEdit ? (
+                              <Button
+                                size="sm"
+                                variant="ghost"
+                                disabled={busy !== null}
+                                onClick={() => void handleSyncContact(contact)}
+                              >
+                                {busy === `sync-contact-${contact.id}` ? "Syncing…" : "Sync"}
+                              </Button>
                             ) : null}
                           </td>
                         </tr>

@@ -11,6 +11,7 @@ from kflow_db import (
     Course,
     CourseBatch,
     Enrollment,
+    Order,
     Tag,
     create_engine_from_url,
     create_session_factory,
@@ -158,6 +159,95 @@ def test_enrollment_hook_assigns_active_and_removes_dropped() -> None:
             "enrolled",
             "enrolled-crs-01",
         ]
+    engine.dispose()
+
+
+def test_unpaid_order_tag_coexists_with_enrollment_and_clears_on_paid_or_cancel() -> None:
+    engine, Session = _session()
+    with Session() as db:
+        contact = Contact(name="Asha", phone="+919999999999")
+        course = Course(id="CRS-01", title="Go", category="Tech", mode="Online")
+        db.add_all([contact, course])
+        db.flush()
+        enrollment = Enrollment(
+            contact_id=contact.id,
+            course_id=course.id,
+            status="active",
+            source="order",
+        )
+        first = Order(
+            id="ORD-00000001",
+            contact_id=contact.id,
+            course_id=course.id,
+            enrollment_id=enrollment.id,
+            status="pending",
+            amount=2999,
+        )
+        db.add_all([enrollment, first])
+        db.flush()
+        tags.on_enrollment_changed(db, enrollment)
+        tags.on_order_changed(db, first)
+        db.commit()
+
+        stored = tags.contact_tags_for(db, contact.id)
+        assert [(tag.slug, tag.name, tag.type) for tag in stored] == [
+            ("enrolled", "Enrolled", "enrollment"),
+            ("enrolled-crs-01", "Enrolled: Go", "enrollment"),
+            ("unpaid-crs-01", "Unpaid: Go", "payment"),
+        ]
+
+        # A failed attempt is still unpaid; a second unpaid order in the same
+        # course keeps the tag when the first order is paid, then clearing the
+        # last unpaid order drops it while enrollment tags stay.
+        second = Order(
+            id="ORD-00000002",
+            contact_id=contact.id,
+            course_id=course.id,
+            status="failed",
+            amount=2999,
+        )
+        db.add(second)
+        db.flush()
+        tags.on_order_changed(db, second)
+        first.status = "paid"
+        tags.on_order_changed(db, first)
+        db.commit()
+        assert [tag.slug for tag in tags.contact_tags_for(db, contact.id)] == [
+            "enrolled",
+            "enrolled-crs-01",
+            "unpaid-crs-01",
+        ]
+
+        second.status = "cancelled"
+        tags.on_order_changed(db, second)
+        tags.sync_course_tag_name(db, course)
+        db.commit()
+        assert [tag.slug for tag in tags.contact_tags_for(db, contact.id)] == [
+            "enrolled",
+            "enrolled-crs-01",
+        ]
+
+        course.title = "Go Pro"
+        third = Order(
+            id="ORD-00000003",
+            contact_id=contact.id,
+            course_id=course.id,
+            status="pending",
+            amount=2999,
+        )
+        db.add(third)
+        db.flush()
+        tags.on_order_changed(db, third)
+        tags.sync_course_tag_name(db, course)
+        db.commit()
+        tag = tags.unpaid_tag_for_course(db, course.id)
+        assert tag is not None
+        assert (tag.slug, tag.name, tag.type) == (
+            "unpaid-crs-01",
+            "Unpaid: Go Pro",
+            "payment",
+        )
+        assert tags.backfill_order_tags(db) == 0
     engine.dispose()
 
 

@@ -40,7 +40,9 @@ def rename_demand_tag(db: Session, topic_id: str, topic_name: str) -> None:
         tag.name = demand_tag_name(topic_name)
 
 
-def backfill_demand_tags(db: Session) -> int:
+def backfill_demand_tags(
+    db: Session, *, affected: set[str] | None = None
+) -> int:
     """Attach the wishlist tag to existing demand entries (idempotent)."""
     assigned = 0
     topics = list(db.scalars(select(DemandTopic).order_by(DemandTopic.created_at, DemandTopic.id)))
@@ -76,6 +78,8 @@ def backfill_demand_tags(db: Session) -> int:
                     source_type="wishlist",
                     source_id=entry.id,
                 )
+                if affected is not None:
+                    affected.add(entry.contact_id)
                 assigned += 1
     db.commit()
     return assigned

@@ -1,7 +1,8 @@
 from __future__ import annotations
 
+from kflow_api import bootstrap
 from kflow_api.config import Settings
-from kflow_api.services import contact_sync, tags
+from kflow_api.services import contact_sync, tag_sync, tags
 from kflow_db import Contact, ContactTag, Course, Enrollment, Tag
 from tests.kipps_fake import FakeKipps, make_kipps, config_for_sync_tests, session_for_sync_tests
 
@@ -138,6 +139,114 @@ def test_reconcile_pushes_extra_local_contact_to_kipps() -> None:
         assert pushed["last_name"] == "Only"
         db.refresh(local_only)
         assert local_only.kipps_contact_id == pushed["id"]
+    engine.dispose()
+
+
+def test_pull_imports_full_kipps_tag_catalog_and_prunes_deleted_tags() -> None:
+    engine, Session = session_for_sync_tests()
+    fake = FakeKipps()
+    escalate = fake.add_tag("Escalate", "kt-escalate")
+    unused = fake.add_tag("high-priority", "kt-high")
+    fake.add_contact("919000000001", first_name="Asha", tag_names=["Escalate"])
+    with Session() as db:
+        contact = Contact(name="Asha", phone="+919000000001")
+        stale = Tag(slug="stale-kipps", name="Stale Kipps", type="kipps", kipps_tag_id="kt-gone")
+        db.add_all([contact, stale])
+        db.flush()
+        tags.assign_tag(
+            db,
+            contact_id=contact.id,
+            tag_id=stale.id,
+            source_type="kipps",
+            source_id="kt-gone",
+        )
+        db.commit()
+
+        result = contact_sync.pull_contacts(db, config_for_sync_tests(), client=make_kipps(fake))
+        assert result.tags_imported == 2
+
+        by_id = {str(tag.kipps_tag_id): tag for tag in tags.list_tags(db)}
+        assert by_id[escalate["id"]].type == "kipps"
+        assert by_id[escalate["id"]].name == "Escalate"
+        assert by_id[unused["id"]].type == "kipps"
+        assert db.get(Tag, stale.id) is None
+        assert [(row.source_type, db.get(Tag, row.tag_id).slug) for row in db.query(ContactTag).all()] == [
+            ("kipps", "escalate")
+        ]
+
+        # Removing a Kipps-owned tag from the remote contact removes the local
+        # imported assignment, while the remote tag catalog still owns the tag.
+        fake.contacts[next(iter(fake.contacts))]["tag_ids"] = []
+        contact_sync.pull_contacts(db, config_for_sync_tests(), client=make_kipps(fake))
+        assert db.query(ContactTag).filter(ContactTag.contact_id == contact.id).all() == []
+        assert by_id[escalate["id"]].id == db.scalar(
+            Tag.__table__.select().with_only_columns(Tag.id).where(Tag.kipps_tag_id == escalate["id"])
+        )
+
+        # Deleting a Kipps-owned tag in Kipps removes its local imported tag.
+        del fake.tags[unused["id"]]
+        contact_sync.pull_contacts(db, config_for_sync_tests(), client=make_kipps(fake))
+        assert db.scalar(Tag.__table__.select().with_only_columns(Tag.id).where(Tag.kipps_tag_id == unused["id"])) is None
+    engine.dispose()
+
+
+def test_push_keeps_kipps_owned_tag_names() -> None:
+    engine, Session = session_for_sync_tests()
+    fake = FakeKipps()
+    escalate = fake.add_tag("Escalate", "kt-escalate")
+    fake.add_contact("919000000001", first_name="Asha", tag_names=["Escalate"])
+    with Session() as db:
+        contact_sync.pull_contacts(db, config_for_sync_tests(), client=make_kipps(fake))
+        local = db.query(Contact).filter(Contact.phone == "+919000000001").one()
+        summary = contact_sync.reconcile(db, config_for_sync_tests(), client=make_kipps(fake))
+        assert summary.failed == 0
+        # The imported tag keeps its Kipps display name and is assigned by that
+        # name rather than the lowercased local slug.
+        assert fake.tags[escalate["id"]]["name"] == "Escalate"
+        assert sum(1 for tag in fake.tags.values() if tag["name"].casefold() == "escalate") == 1
+        db.refresh(local)
+        remote_id = local.kipps_contact_id
+        assert remote_id in fake.contacts
+        assert "Escalate" in fake.tag_names(remote_id)
+    engine.dispose()
+
+
+def test_boot_cleanup_pushes_stale_derived_tag_removal_to_kipps(monkeypatch) -> None:
+    engine, Session = session_for_sync_tests()
+    fake = FakeKipps()
+    derived = fake.add_tag("enrolled-crs-05", "kt-derived")
+    remote = fake.add_contact(
+        "919876543210", first_name="Asha", tag_names=["enrolled-crs-05"]
+    )
+    kipps = make_kipps(fake)
+    monkeypatch.setattr(tag_sync, "resolve_client", lambda config, client=None: kipps)
+    with Session() as db:
+        contact = Contact(
+            name="Asha",
+            phone="+919876543210",
+            kipps_contact_id=remote["id"],
+        )
+        stale_tag = Tag(
+            slug="enrolled-crs-05",
+            name="Enrolled: Excel",
+            type="enrollment",
+            kipps_tag_id=derived["id"],
+        )
+        db.add_all([contact, stale_tag])
+        db.flush()
+        tags.assign_tag(
+            db,
+            contact_id=contact.id,
+            tag_id=stale_tag.id,
+            source_type="kipps",
+            source_id=derived["id"],
+        )
+        db.commit()
+
+        bootstrap._backfill_enrollment_tags(Session, config_for_sync_tests())
+        with Session() as check:
+            assert check.query(ContactTag).filter(ContactTag.contact_id == contact.id).all() == []
+        assert fake.tag_names(remote["id"]) == []
     engine.dispose()
 
 

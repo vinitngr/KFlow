@@ -27,6 +27,7 @@ from .payments import (
 from .orders import (
     ALLOWED_TRANSITIONS,
     ORDER_STATUSES,
+    UNPAID_ORDER_STATUSES,
     TransitionResult,
     apply_transition,
     can_transition,
@@ -53,6 +54,8 @@ from .tags import (
     enrollment_tag_name,
     enrollment_tag_slug,
     tag_slug,
+    unpaid_tag_name,
+    unpaid_tag_slug,
 )
 
 __all__ = [
@@ -65,6 +68,7 @@ __all__ = [
     "ENROLLABLE_BATCH_STATUSES",
     "ORDER_STATUSES",
     "RuleResult",
+    "UNPAID_ORDER_STATUSES",
     "TransitionResult",
     "apply_transition",
     "can_regenerate_link",
@@ -94,5 +98,7 @@ __all__ = [
     "topic_match_score",
     "topic_tokens",
     "to_subunits",
+    "unpaid_tag_name",
+    "unpaid_tag_slug",
     "merge_entry_fields",
 ]

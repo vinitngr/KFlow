@@ -87,6 +87,7 @@ def enroll_learner(
         phone=payload.phone,
         email=str(payload.email) if payload.email else None,
         source=payload.source,
+        overwrite_name=False,
     )
 
     if policy.get("requireEmail") and not contact.email:

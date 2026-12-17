@@ -419,24 +419,48 @@ def _repair_contacts(session_factory) -> None:
         )
 
 
-def _backfill_demand_tags(session_factory) -> None:
+def _backfill_demand_tags(session_factory, settings: Settings) -> None:
     """Give existing demand/waitlist entries their wishlist tag (idempotent)."""
     from kflow_api.services.demand import backfill_demand_tags
+    from kflow_api.services.tag_sync import push_contact_tags
 
     with session_factory() as db:
-        assigned = backfill_demand_tags(db)
+        affected: set[str] = set()
+        assigned = backfill_demand_tags(db, affected=affected)
+        db.commit()
+        for contact_id in sorted(affected):
+            push_contact_tags(db, settings, contact_id)
     if assigned:
         logger.info("Backfilled %s demand wishlist tag assignments", assigned)
 
 
-def _backfill_enrollment_tags(session_factory) -> None:
-    """Reconcile enrolled/course/batch tags for existing enrollments."""
-    from kflow_api.services.tags import backfill_enrollment_tags
+def _backfill_enrollment_tags(session_factory, settings: Settings) -> None:
+    """Reconcile enrollment tags and mirror affected contacts to Kipps."""
+    from kflow_api.services.tag_sync import push_contact_tags
+    from kflow_api.services.tags import reconcile_enrollment_tags
 
     with session_factory() as db:
-        changed = backfill_enrollment_tags(db)
+        changed, affected = reconcile_enrollment_tags(db)
+        db.commit()
+        for contact_id in sorted(affected):
+            push_contact_tags(db, settings, contact_id)
     if changed:
         logger.info("Reconciled derived tags for %s enrollments", changed)
+
+
+def _backfill_order_tags(session_factory, settings: Settings) -> None:
+    """Reconcile unpaid-course tags and mirror affected contacts to Kipps."""
+    from kflow_api.services.tag_sync import push_contact_tags
+    from kflow_api.services.tags import reconcile_order_tags
+
+    with session_factory() as db:
+        affected: set[str] = set()
+        changed = reconcile_order_tags(db, affected=affected)
+        db.commit()
+        for contact_id in sorted(affected):
+            push_contact_tags(db, settings, contact_id)
+    if changed:
+        logger.info("Reconciled unpaid tags for %s orders", changed)
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
@@ -472,8 +496,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     if settings.is_development:
         _seed_demand_samples(session_factory)
     _repair_contacts(session_factory)
-    _backfill_demand_tags(session_factory)
-    _backfill_enrollment_tags(session_factory)
+    _backfill_demand_tags(session_factory, settings)
+    _backfill_enrollment_tags(session_factory, settings)
+    _backfill_order_tags(session_factory, settings)
 
     register_error_handlers(app)
 

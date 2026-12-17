@@ -21,6 +21,7 @@ Business records still own the facts:
 | Fact | Owner |
 | --- | --- |
 | Learner is enrolled in a course | `enrollments` |
+| Order is still unpaid | `orders` |
 | Refund was requested | future `refund_requests` |
 | Learner wants a course | `demand_entries` (demand radar / waitlist) |
 | Contact belongs to a group | `tags` + `contact_tags` |
@@ -45,6 +46,7 @@ failure-tolerant: local writes succeed even when Kipps fails.
 | --- | --- | --- |
 | `manual` | Admin-added label | Active: admin UI creates/assigns/deletes |
 | `enrollment` | Derived from an enrollment (fundamental `Enrolled` + course + batch tags) | Active auto-tag |
+| `payment` | Derived from an unpaid order (course-specific `Unpaid: …` tag) | Active auto-tag |
 | `refund` | Derived from a refund request | Reserve type; add when refund domain exists |
 | `wishlist` | Derived from a demand/waitlist entry | Active — demand radar auto-tag |
 | `waitlist` | Derived from a waitlist entry | Reserve type; demand uses `wishlist` |
@@ -52,10 +54,10 @@ failure-tolerant: local writes succeed even when Kipps fails.
 | `system` | System rule (e.g. inactive) | Reserve type; add when rules exist |
 | `kipps` | Tag imported from Kipps that KFlow did not create | Active — imported by pull |
 
-**Current implementation scope:** `enrollment` and demand-radar `wishlist`
-auto-tagging. Do not seed or emit tags for refund/campaign/etc. until those
-domains are built. When each domain is added, define its tag slug/rule here
-first.
+**Current implementation scope:** `enrollment`, demand-radar `wishlist`, and
+unpaid-course `payment` auto-tagging. Do not seed or emit tags for
+refund/campaign/etc. until those domains are built. When each domain is added,
+define its tag slug/rule here first.
 
 ## Data model
 
@@ -73,8 +75,10 @@ One row per tag definition.
 | `kipps_tag_id` | Nullable string (UUID from Kipps); Kipps tag id once mirrored/imported |
 | `created_at`, `updated_at` | Timestamps |
 
-- Kipps tag `name` is the local `slug` (matches Kipps examples like
-  `kubernetes-waitlist`). `name` is for KFlow display only.
+- KFlow-owned tags mirror `slug` as the Kipps tag name (matches Kipps examples
+  like `kubernetes-waitlist`). Imported Kipps tags (`type="kipps"`) keep the
+  remote display name (e.g. `Escalate`) and are mapped by `kipps_tag_id`.
+  `name` is for KFlow display only.
 - `slug` is immutable after creation. Renames change `name` only.
 - Unique constraint: `(org_id, slug)`.
 
@@ -145,6 +149,31 @@ Rules:
 - All enrollment, drop, payment-webhook, paid, and batch-assignment paths push
   the contact's tags to Kipps after the local commit.
 
+## Unpaid-course auto-tag rule
+
+- One tag per course while a contact has an **active unpaid order**
+  (`orders.status` in `pending`, `failed`):
+  - `slug = "unpaid-{course_id}"` lowercased, e.g. `unpaid-crs-05`
+  - `name = "Unpaid: {course.title}"`
+  - `type = "payment"`
+- Assignments are keyed to the order (`source_type="order"`,
+  `source_id=order.id`). `failed` is still unpaid; `paid` and `cancelled`
+  (including expiry/drop sweeps) remove that order's contribution.
+- Unpaid is independent of enrollment: a seat-hold learner can carry both
+  `enrolled*` and `unpaid-{course_id}` tags together (and may attend live while
+  payment is pending per policy).
+- Multiple unpaid orders for the same course keep the tag until the last one
+  is paid/cancelled. Paying an order also runs the enrollment tags, so
+  `unpaid-{course_id}` disappears while `enrolled*` appears/remains.
+- Order create, payment success/failure, link regeneration, mark-paid, webhook,
+  drop, and policy-sweep paths call `on_order_changed` and push the contact's
+  tags to Kipps after commit.
+- Course renames update the local `name`; deleting a course removes the
+  order-tag assignments and the orphaned `unpaid-{course_id}` tag locally and
+  in Kipps.
+- Boot-time `reconcile_order_tags` / `backfill_order_tags` reconciles existing
+  orders and pushes affected contacts.
+
 ## Demand / waitlist auto-tag rule
 
 - Create one tag per demand topic (`demand_topics.id`):
@@ -178,7 +207,11 @@ remove_contact_tag(db, *, contact_id, tag_id, source_type="manual", source_id=""
 contact_tags_for(db, contact_id) -> list[Tag]
 tags_for_contact_sync(db, contact_id) -> list[Tag]  # includes kipps_tag_id
 on_enrollment_changed(db, enrollment) -> None
+on_order_changed(db, order) -> None
+reconcile_enrollment_tags(db) -> tuple[int, set[str]]
 backfill_enrollment_tags(db) -> int
+reconcile_order_tags(db, *, affected=None) -> int
+backfill_order_tags(db) -> int
 ```
 
 Kipps mirror (`services/tag_sync.py`, `services/contact_sync.py`):
@@ -191,35 +224,42 @@ tag_sync.remove_contact_tag(db, config, *, contact_id, tag_id, source_type="manu
 tag_sync.push_contact_tags(db, config, contact_id, *, client=None) -> bool
 contact_sync.pull_contacts(db, config, *, client=None) -> PullResult
 contact_sync.reconcile(db, config, *, client=None) -> SyncSummary
+contact_sync.sync_contact(db, config, contact_id, *, client=None) -> SyncSummary
 ```
 
 Enrollment/payment/course flows call `push_contact_tags` after the local
 transaction commits, wrapped so failures are logged and never fail the local
 action. When a course is deleted, its contacts are pushed first while the
-course tag is still mapped (so the contact PATCH strips it from Kipps), then
-the orphaned `enrolled-{course_id}` tag is deleted locally and in Kipps.
+course/batch/unpaid tags are still mapped (so the contact PATCH strips them
+from Kipps), then the orphaned tags are deleted locally and in Kipps.
 Dropping/cancelling an enrollment removes only that enrollment's assignment
 and pushes the contact; the course tag stays for other/future learners.
 Deleting a manual tag removes it from every contact locally and deletes the
-same Kipps tag. `reconcile` pulls Kipps into KFlow, then pushes every local
-contact and all local tags (creating missing Kipps contacts/tags). The CLI
-wrapper is `scripts/kipps_contacts_sync.py` (`--pull-only` skips the push
-phase).
+same Kipps tag. `reconcile` pulls the full Kipps tag catalog and contacts into
+KFlow, then pushes every local tag (including unassigned ones) and contact
+(creating missing Kipps contacts/tags). `sync_contact` does the same catalog
+pull/prune plus one contact's pull and push. The CLI wrapper is
+`scripts/kipps_contacts_sync.py` (`--pull-only` skips the push phase).
 
 ## Kipps sync rules
 
 ### Pull (Kipps → KFlow)
 
+- Pull the **full Kipps tag catalog** (`GET /api/v1/contacts/tags/`) before
+  contacts, importing every tag even when no contact uses it as `type="kipps"`
+  with `kipps_tag_id` set. Kipps owns those tag names: remote renames update
+  the local `name`. Kipps tags deleted remotely are removed locally together
+  with their `kipps` assignments; KFlow-owned tags are never deleted by pull.
 - Paginate `GET /api/v1/contacts/contacts/`; upsert local contact by normalized
   phone; store `kipps_contact_id`, `kipps_synced_at`.
 - Only fill missing/placeholder local fields; never overwrite a real local
   name/email blindly.
-- Only **unknown** Kipps tags are imported locally as `type="kipps"` with
-  `kipps_tag_id` set and assigned with `source_type="kipps"`,
-  `source_id=<kipps tag id>`. Tags KFlow already owns (manual, enrollment,
-  wishlist, …) are never given Kipps-owned assignments: their membership comes
-  from the local source record, and stale `kipps` rows for them are removed on
-  pull/boot.
+- Only **unknown** Kipps tags (`type="kipps"`) are assigned with
+  `source_type="kipps"`, `source_id=<kipps tag id>`. Kipps-owned assignments
+  mirror the remote contact: tags removed remotely are removed locally on pull.
+  Tags KFlow already owns (manual, enrollment, payment, wishlist, …) are never
+  given Kipps-owned assignments: their membership comes from the local source
+  record, and stale `kipps` rows for them are removed on pull/boot.
 - Pull is on-demand (`contact_sync.pull_contacts` / `scripts/kipps_contacts_sync.py`)
   for now; no background worker.
 
@@ -229,18 +269,22 @@ phase).
    `id: null` (unknown phone, HTTP 200) as missing, then create with
    `source="MANUAL"`. Save returned id in `contacts.kipps_contact_id` and stamp
    `kipps_synced_at`.
-2. Ensure every local tag has a Kipps tag:
-   - use `tags.kipps_tag_id` (UUID string) when present (rename the remote tag
-     to the local slug if its name drifted);
+2. Ensure every local tag has a Kipps tag (the catalog is pushed even for
+   unassigned local tags):
+   - use `tags.kipps_tag_id` (UUID string) when present; for KFlow-owned tags
+     rename the remote tag to the local slug if its name drifted, while
+     Kipps-owned (`type="kipps"`) tags keep their remote display name;
    - otherwise match `GET /api/v1/contacts/contacts/tags/` by name == local
-     `slug`;
+     `slug` (or `name` for `type="kipps"`);
    - otherwise `POST /api/v1/contacts/tags/` with `name=slug`.
    - Save the returned UUID string on the local `tags` row.
 3. Fetch current Kipps contact by phone; its `tags` are **names** (strings).
 4. Compute the final array of **tag names**:
    - preserve Kipps tag names that are **not** mapped to any local tag;
    - drop Kipps names mapped to local tags that are no longer assigned;
-   - add the `slug` of every currently assigned local tag.
+   - add the mapped remote name of every currently assigned local tag
+     (`slug` for KFlow-owned tags, remote display name for `type="kipps"`,
+     e.g. `Escalate`).
 5. `PATCH /api/v1/contacts/contacts/{id}/` with the full final `tags` array of
    names (Kipps replaces the array; unknown names silently create tags, so only
    send names ensured/mapped in step 2).
@@ -275,15 +319,16 @@ Wire models and client live only in `packages/kipps-client/`.
 Dashboard routes (session auth). Reads need any signed-in user; mutations need
 admin/owner. Wired in `routes/admin/tags.py` and the dashboard `/admin/tags`
 **Tags & contacts** tab, which shows the tag catalog (including derived
-enrollment and demand `wishlist` tags) and the contact list with the actions
-below plus **Sync with Kipps**.
+enrollment, payment, and demand `wishlist` tags) and the contact list with the
+actions below plus global **Sync tags & contacts** and per-contact **Sync**.
 
 - `GET /api/admin/tags` — list tags (including enrollment/imported tags).
 - `POST /api/admin/tags` — create a `manual` tag (`name`, optional `slug`) and
   mirror it to Kipps.
 - `DELETE /api/admin/tags/{tagId}` — delete a manual/imported tag locally and
-  in Kipps. Derived tags (`enrollment`, `refund`, `wishlist`, `waitlist`,
-  `campaign`, `system`) return 409; change their source record instead.
+  in Kipps. Derived tags (`enrollment`, `payment`, `refund`, `wishlist`,
+  `waitlist`, `campaign`, `system`) return 409; change their source record
+  instead.
 - `POST /api/admin/contacts/{id}/tags` — assign a `manual` tag to a contact
   (`{tagId}`) and push the contact's tags to Kipps. Non-manual tags return 409.
 - `DELETE /api/admin/contacts/{id}/tags/{tagId}` — remove the manual
@@ -293,6 +338,9 @@ below plus **Sync with Kipps**.
   `{summary: {pulled, pushed, failed, skipped}}`. A disabled/unconfigured
   mirror returns `skipped: true`; a hard Kipps failure returns a generic 502
   `UPSTREAM_ERROR` without exposing Kipps payloads.
+- `POST /api/admin/contacts/{contactId}/sync` — pull/prune the Kipps tag
+  catalog, pull that contact's tags, then push the local catalog and contact
+  tags in both directions.
 - `ContactOut` now includes `tags`, `kippsContactId`, `kippsSyncedAt`.
 - Do not expose Kipps tokens or raw Kipps payloads.
 

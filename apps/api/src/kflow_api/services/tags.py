@@ -15,24 +15,37 @@ from kflow_core import (
     ACTIVE_ENROLLMENT_STATUSES,
     ENROLLED_TAG_NAME,
     ENROLLED_TAG_SLUG,
+    UNPAID_ORDER_STATUSES,
     enrollment_batch_tag_name,
     enrollment_batch_tag_slug,
     enrollment_tag_name,
     enrollment_tag_slug,
     tag_slug,
+    unpaid_tag_name,
+    unpaid_tag_slug,
 )
-from kflow_db import ContactTag, Course, CourseBatch, Enrollment, Tag
+from kflow_db import ContactTag, Course, CourseBatch, Enrollment, Order, Tag
 
 from kflow_api.plugins.errors import ApiError
 from kflow_api.schemas.tags import TagOut
 
 TAG_TYPES = frozenset(
-    {"manual", "enrollment", "refund", "wishlist", "waitlist", "campaign", "system", "kipps"}
+    {
+        "manual",
+        "enrollment",
+        "payment",
+        "refund",
+        "wishlist",
+        "waitlist",
+        "campaign",
+        "system",
+        "kipps",
+    }
 )
 # Tags owned by a business record. Their assignments follow that record's
 # lifecycle instead of manual admin edits.
 DERIVED_TAG_TYPES = frozenset(
-    {"enrollment", "refund", "wishlist", "waitlist", "campaign", "system"}
+    {"enrollment", "payment", "refund", "wishlist", "waitlist", "campaign", "system"}
 )
 
 
@@ -57,6 +70,10 @@ def enrollment_tag_for_course(db: Session, course_id: str) -> Tag | None:
 
 def enrollment_batch_tag_for_batch(db: Session, batch_id: str) -> Tag | None:
     return tag_by_slug(db, enrollment_batch_tag_slug(batch_id))
+
+
+def unpaid_tag_for_course(db: Session, course_id: str) -> Tag | None:
+    return tag_by_slug(db, unpaid_tag_slug(course_id))
 
 
 def tag_out(tag: Tag) -> TagOut:
@@ -212,6 +229,39 @@ def tags_for_contact_sync(db: Session, contact_id: str) -> list[Tag]:
     return contact_tags_for(db, contact_id)
 
 
+def _sync_source_assignments(
+    db: Session,
+    *,
+    contact_id: str,
+    source_type: str,
+    source_id: str,
+    desired: list[Tag],
+) -> None:
+    """Replace one source record's tag rows with `desired`, keeping other sources."""
+    desired_ids = {tag.id for tag in desired}
+    existing = list(
+        db.scalars(
+            select(ContactTag).where(
+                ContactTag.source_type == source_type,
+                ContactTag.source_id == source_id,
+            )
+        )
+    )
+    for assignment in existing:
+        if assignment.tag_id not in desired_ids:
+            db.delete(assignment)
+    if existing:
+        db.flush()
+    for tag in desired:
+        assign_tag(
+            db,
+            contact_id=contact_id,
+            tag_id=tag.id,
+            source_type=source_type,
+            source_id=source_id,
+        )
+
+
 def on_enrollment_changed(db: Session, enrollment: Enrollment) -> None:
     """Reconcile one enrollment's derived tags.
 
@@ -254,34 +304,52 @@ def on_enrollment_changed(db: Session, enrollment: Enrollment) -> None:
                         )
                     )
 
-    desired_ids = {tag.id for tag in desired}
-    existing = list(
-        db.scalars(
-            select(ContactTag).where(
-                ContactTag.source_type == "enrollment",
-                ContactTag.source_id == enrollment.id,
-            )
-        )
+    _sync_source_assignments(
+        db,
+        contact_id=enrollment.contact_id,
+        source_type="enrollment",
+        source_id=enrollment.id,
+        desired=desired,
     )
-    for assignment in existing:
-        if assignment.tag_id not in desired_ids:
-            db.delete(assignment)
-    if existing:
-        db.flush()
-    for tag in desired:
-        assign_tag(
-            db,
-            contact_id=enrollment.contact_id,
-            tag_id=tag.id,
-            source_type="enrollment",
-            source_id=enrollment.id,
-        )
+
+
+def on_order_changed(db: Session, order: Order) -> None:
+    """Reconcile one order's derived unpaid-course tag.
+
+    Unpaid is independent of enrollment state: a seat-hold learner can carry
+    both `enrolled*` and `unpaid-{course_id}` tags. Assignments are keyed to
+    the order row (`source_type="order"`, `source_id=order.id`) so paying or
+    cancelling one order removes only its contribution; an older unpaid order
+    keeps the tag until no active unpaid order for that course remains.
+    """
+    desired: list[Tag] = []
+    if order.status in UNPAID_ORDER_STATUSES:
+        course = db.get(Course, order.course_id)
+        if course is not None:
+            desired.append(
+                ensure_tag(
+                    db,
+                    slug=unpaid_tag_slug(course.id),
+                    name=unpaid_tag_name(course.title),
+                    type="payment",
+                )
+            )
+    _sync_source_assignments(
+        db,
+        contact_id=order.contact_id,
+        source_type="order",
+        source_id=order.id,
+        desired=desired,
+    )
 
 
 def sync_course_tag_name(db: Session, course: Course) -> None:
     tag = enrollment_tag_for_course(db, course.id)
     if tag is not None:
         tag.name = enrollment_tag_name(course.title)
+    unpaid = unpaid_tag_for_course(db, course.id)
+    if unpaid is not None:
+        unpaid.name = unpaid_tag_name(course.title)
 
 
 def sync_batch_tag_name(db: Session, batch: CourseBatch) -> None:
@@ -291,9 +359,15 @@ def sync_batch_tag_name(db: Session, batch: CourseBatch) -> None:
         tag.name = enrollment_batch_tag_name(course.title, batch.name)
 
 
-def backfill_enrollment_tags(db: Session) -> int:
-    """Reconcile enrollment tags for existing rows (idempotent, boot-time)."""
+def reconcile_enrollment_tags(db: Session) -> tuple[int, set[str]]:
+    """Reconcile derived enrollment tags and return affected contact ids.
+
+    Callers that mirror to Kipps (boot bootstrap) need to know which contacts
+    changed so the remote contact tags are pushed even when the local write is
+    just an idempotent cleanup.
+    """
     changed = 0
+    affected: set[str] = set()
     enrollments = list(
         db.scalars(select(Enrollment).order_by(Enrollment.enrolled_at, Enrollment.id))
     )
@@ -319,12 +393,61 @@ def backfill_enrollment_tags(db: Session) -> int:
         }
         if before != after:
             changed += 1
-    changed += remove_stale_kipps_assignments(db)
+            affected.add(enrollment.contact_id)
+    changed += remove_stale_kipps_assignments(db, affected=affected)
+    return changed, affected
+
+
+def backfill_enrollment_tags(db: Session) -> int:
+    """Reconcile enrollment tags for existing rows (idempotent, boot-time)."""
+    changed, _affected = reconcile_enrollment_tags(db)
     db.commit()
     return changed
 
 
-def remove_stale_kipps_assignments(db: Session) -> int:
+def reconcile_order_tags(
+    db: Session, *, affected: set[str] | None = None
+) -> int:
+    """Reconcile unpaid-course tags for existing orders and report changed contacts."""
+    changed = 0
+    orders = list(db.scalars(select(Order).order_by(Order.created_at, Order.id)))
+    for order in orders:
+        before = {
+            row.tag_id
+            for row in db.scalars(
+                select(ContactTag).where(
+                    ContactTag.source_type == "order",
+                    ContactTag.source_id == order.id,
+                )
+            )
+        }
+        on_order_changed(db, order)
+        after = {
+            row.tag_id
+            for row in db.scalars(
+                select(ContactTag).where(
+                    ContactTag.source_type == "order",
+                    ContactTag.source_id == order.id,
+                )
+            )
+        }
+        if before != after:
+            changed += 1
+            if affected is not None:
+                affected.add(order.contact_id)
+    return changed
+
+
+def backfill_order_tags(db: Session) -> int:
+    """Reconcile unpaid-course tags for existing orders (idempotent, boot-time)."""
+    changed = reconcile_order_tags(db)
+    db.commit()
+    return changed
+
+
+def remove_stale_kipps_assignments(
+    db: Session, *, affected: set[str] | None = None
+) -> int:
     """Drop `kipps`-sourced rows for tags KFlow owns.
 
     Pull used to import every remote tag as `source_type="kipps"`, which made
@@ -341,6 +464,8 @@ def remove_stale_kipps_assignments(db: Session) -> int:
             )
         )
     )
+    if affected is not None:
+        affected.update(row.contact_id for row in rows)
     for row in rows:
         db.delete(row)
     if rows:

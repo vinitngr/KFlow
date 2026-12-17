@@ -29,20 +29,23 @@ def test_enroll_learner_creates_a_reusable_contact(admin_client: TestClient) -> 
     assert duplicate.status_code == 409
 
     # Same contact, another course → a second enrollment on one contact.
+    # A different entered name must not rename the existing contact by phone.
     second = create_course(admin_client, publish=True)
     again = admin_client.post(
         f"/api/admin/courses/{second['id']}/learners",
         json={
-            "name": "Asha Rao",
+            "name": "Arjun Rao",
             "phone": "+919999999999",
             "batchId": second["batches"][0]["id"],
         },
     )
     assert again.status_code == 201, again.text
+    assert again.json()["learner"]["name"] == "Asha Rao"
 
     contacts = admin_client.get("/api/admin/contacts", params={"search": "9999999999"})
     assert contacts.status_code == 200
     assert contacts.json()["total"] == 1
+    assert contacts.json()["contacts"][0]["name"] == "Asha Rao"
     assert len(contacts.json()["contacts"][0]["enrollments"]) == 2
 
 

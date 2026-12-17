@@ -210,6 +210,7 @@ def test_member_can_read_tags_but_not_mutate(
     assert client.post("/api/admin/tags", json={"name": "Other"}).status_code == 403
     assert client.delete(f"/api/admin/tags/{tag['id']}").status_code == 403
     assert client.post("/api/admin/contacts/sync").status_code == 403
+    assert client.post(f"/api/admin/contacts/{tag['id']}/sync").status_code == 403
 
 
 def test_tag_and_contact_changes_mirror_to_kipps(
@@ -272,6 +273,43 @@ def test_sync_endpoint_pulls_and_pushes_contacts(
     detail = admin_client.get(f"/api/admin/contacts/{local['id']}").json()["contact"]
     assert detail["kippsContactId"] in fake.contacts
     assert [tag["slug"] for tag in detail["tags"]] == []
+
+
+def test_sync_one_contact_endpoint_syncs_catalog_and_contact(
+    admin_client: TestClient, monkeypatch
+) -> None:
+    contact = admin_client.post(
+        "/api/admin/contacts",
+        json={"name": "Asha Rao", "phone": "+919000000001"},
+    ).json()["contact"]
+    local_tag = admin_client.post("/api/admin/tags", json={"name": "VIP"}).json()["tag"]
+    assert admin_client.post(
+        f"/api/admin/contacts/{contact['id']}/tags",
+        json={"tagId": local_tag["id"]},
+    ).status_code == 201
+
+    fake = FakeKipps()
+    escalate = fake.add_tag("Escalate", "kt-escalate")
+    remote = fake.add_contact(
+        "919000000001", first_name="Asha", tag_names=["Escalate"]
+    )
+    _configure_kipps(admin_client, fake, monkeypatch)
+
+    response = admin_client.post(f"/api/admin/contacts/{contact['id']}/sync")
+    assert response.status_code == 200, response.text
+    summary = response.json()["summary"]
+    assert summary["pulled"] == {"created": 0, "updated": 1, "tagsImported": 1}
+    assert summary["pushed"] == 1
+    assert summary["failed"] == 0
+    assert set(fake.tag_names(remote["id"])) == {"Escalate", "vip"}
+    assert sum(1 for tag in fake.tags.values() if tag["name"].casefold() == "escalate") == 1
+    assert fake.tags[escalate["id"]]["name"] == "Escalate"
+    detail = admin_client.get(f"/api/admin/contacts/{contact['id']}").json()["contact"]
+    assert detail["kippsContactId"] == remote["id"]
+    assert {tag["slug"] for tag in detail["tags"]} == {"escalate", "vip"}
+
+    missing = admin_client.post("/api/admin/contacts/does-not-exist/sync")
+    assert missing.status_code == 404
 
 
 def test_sync_endpoint_skips_when_disabled_and_handles_kipps_errors(

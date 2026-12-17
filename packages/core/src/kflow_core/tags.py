@@ -35,6 +35,14 @@ def enrollment_batch_tag_name(course_title: str, batch_name: str) -> str:
     return f"Batch: {course_title.strip()} — {batch_name.strip()}"
 
 
+def unpaid_tag_slug(course_id: str) -> str:
+    return tag_slug(f"unpaid-{course_id}")
+
+
+def unpaid_tag_name(course_title: str) -> str:
+    return f"Unpaid: {course_title.strip()}"
+
+
 def demand_tag_slug(demand_id: str) -> str:
     return tag_slug(f"demand-{demand_id}")
 

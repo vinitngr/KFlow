@@ -9,6 +9,7 @@ import {
   listContacts,
   listTags,
   removeContactTag as removeContactTagApi,
+  syncContact as syncContactApi,
   syncContacts as syncContactsApi,
 } from "@/lib/tags-api";
 import type { Contact, ContactSyncSummary, Tag } from "@/lib/types";
@@ -97,6 +98,12 @@ export function useTags(options: { allContacts?: boolean } = {}) {
     return summary;
   }, [refresh]);
 
+  const syncContact = useCallback(async (contactId: string): Promise<ContactSyncSummary> => {
+    const summary = await syncContactApi(contactId);
+    await refresh();
+    return summary;
+  }, [refresh]);
+
   return {
     tags,
     contacts,
@@ -111,5 +118,6 @@ export function useTags(options: { allContacts?: boolean } = {}) {
     assignContactTag,
     removeContactTag,
     syncContacts,
+    syncContact,
   };
 }

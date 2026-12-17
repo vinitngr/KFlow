@@ -77,9 +77,17 @@ def _ensure_remote_tag(
     client: KippsClient,
     remote_tags: list[KippsTag],
 ) -> KippsTag:
+    remote_name = tag.name if tag.type == "kipps" else tag.slug
     if tag.kipps_tag_id:
         matched = next((item for item in remote_tags if str(item.id) == str(tag.kipps_tag_id)), None)
         if matched is not None:
+            if tag.type == "kipps":
+                # Kipps owns imported tag definitions; follow its display name
+                # and never rename a Kipps-owned tag to the local slug.
+                if tag.name != matched.name:
+                    tag.name = matched.name
+                    db.flush()
+                return matched
             if matched.name != tag.slug:
                 matched = client.contacts.rename_tag(matched.id, tag.slug)
                 remote_tags[:] = [
@@ -88,15 +96,15 @@ def _ensure_remote_tag(
                 ]
             return matched
 
-    found = next((item for item in remote_tags if item.name == tag.slug), None)
-    if found is None:
+    found = next((item for item in remote_tags if item.name == remote_name), None)
+    if found is None and tag.type != "kipps":
         found = next(
-            (item for item in remote_tags if item.name.casefold() == tag.slug.casefold()),
+            (item for item in remote_tags if item.name.casefold() == remote_name.casefold()),
             None,
         )
     if found is None:
         try:
-            found = client.contacts.create_tag(tag.slug)
+            found = client.contacts.create_tag(remote_name)
             remote_tags.append(found)
         except KippsApiError:
             # A concurrent create may have won; re-read before giving up.
@@ -105,7 +113,7 @@ def _ensure_remote_tag(
                 (
                     item
                     for item in remote_tags
-                    if item.name.casefold() == tag.slug.casefold()
+                    if item.name.casefold() == remote_name.casefold()
                 ),
                 None,
             )
@@ -114,6 +122,20 @@ def _ensure_remote_tag(
     tag.kipps_tag_id = str(found.id)
     db.flush()
     return found
+
+
+def push_tag_catalog(
+    db: Session,
+    client: KippsClient,
+    *,
+    remote_tags: list[KippsTag] | None = None,
+) -> list[KippsTag]:
+    """Ensure every local tag exists in Kipps, even with no assigned contacts."""
+    tags = remote_tags if remote_tags is not None else client.contacts.list_tags()
+    for tag in tag_service.list_tags(db):
+        _ensure_remote_tag(db, tag, client, tags)
+    db.flush()
+    return tags
 
 
 def push_contact_record(
@@ -132,20 +154,40 @@ def push_contact_record(
         _ensure_remote_tag(db, tag, client, all_remote_tags)
     assigned = tag_service.tags_for_contact_sync(db, contact.id)
 
-    mapped_names = {tag.slug for tag in local_tags}
+    # Map each local tag to the name Kipps knows it by. Local-owned tags mirror
+    # their slug; Kipps-imported tags keep the remote display name (which can
+    # differ in case/punctuation from the local slug, e.g. "Escalate").
+    remote_name_by_tag: dict[str, str] = {}
+    mapped_names: set[str] = set()
     for local_tag in local_tags:
-        if not local_tag.kipps_tag_id:
-            continue
-        remote_match = next(
-            (item for item in all_remote_tags if str(item.id) == str(local_tag.kipps_tag_id)),
-            None,
-        )
+        remote_match = None
+        if local_tag.kipps_tag_id:
+            remote_match = next(
+                (
+                    item
+                    for item in all_remote_tags
+                    if str(item.id) == str(local_tag.kipps_tag_id)
+                ),
+                None,
+            )
         if remote_match is not None:
-            mapped_names.add(remote_match.name)
+            remote_name = remote_match.name
+        elif local_tag.type == "kipps":
+            remote_name = local_tag.name
+        else:
+            remote_name = local_tag.slug
+        remote_name_by_tag[local_tag.id] = remote_name
+        mapped_names.add(remote_name)
+        mapped_names.add(local_tag.slug)
 
     # Preserve tags owned outside KFlow; replace our mapped tags from local state.
     preserved = [name for name in remote_names if name not in mapped_names]
-    final_names = list(dict.fromkeys(preserved + [tag.slug for tag in assigned]))
+    final_names = list(
+        dict.fromkeys(
+            preserved
+            + [remote_name_by_tag.get(tag.id, tag.slug) for tag in assigned]
+        )
+    )
     if final_names != remote_names:
         client.contacts.set_tags(remote.id, final_names)
 

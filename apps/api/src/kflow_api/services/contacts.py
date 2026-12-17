@@ -105,9 +105,15 @@ def contact_for_phone(
     phone: str,
     email: str | None = None,
     source: str = "chat",
-    overwrite_name: bool = True,
+    overwrite_name: bool = False,
 ) -> Contact:
-    """One contact row per phone across chat, orders, demos, and manual entry."""
+    """One contact row per phone across chat, orders, demos, and manual entry.
+
+    An existing real name is authoritative: enrollment/chat writes fill a
+    placeholder or empty name, but never rename a known contact just because
+    the same phone was submitted with a different name. Renames are explicit
+    admin actions (`overwrite_name=True` at trusted call sites).
+    """
     canonical = normalize_phone(phone)
     incoming_name = (name or "").strip()
     contact = find_contact_by_phone(db, canonical)

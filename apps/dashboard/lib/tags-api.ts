@@ -137,3 +137,11 @@ export async function syncContacts(): Promise<ContactSyncSummary> {
   });
   return body.summary;
 }
+
+export async function syncContact(contactId: string): Promise<ContactSyncSummary> {
+  const body = await request<{ summary: ContactSyncSummary }>(
+    `/contacts/${encodeURIComponent(contactId)}/sync`,
+    { method: "POST" },
+  );
+  return body.summary;
+}

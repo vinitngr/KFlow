@@ -49,8 +49,14 @@ def policies(db: Session, config: Settings) -> tuple[dict, dict]:
 
 def contact_for_phone(db: Session, *, name: str, phone: str, email: str | None) -> Contact:
     """One contact row per normalized phone across chat, orders, demos, and manual entry."""
+    # Same phone + different entered name keeps the existing contact name.
     return contact_service.contact_for_phone(
-        db, name=name, phone=phone, email=email, source="order"
+        db,
+        name=name,
+        phone=phone,
+        email=email,
+        source="order",
+        overwrite_name=False,
     )
 
 
@@ -195,6 +201,7 @@ def enroll_with_payment(
         db, gateway, order, course, contact, payment_policy, link_number=1
     )
     db.add(order)
+    tags.on_order_changed(db, order)
     db.commit()
     db.refresh(order)
     if enrollment is not None:
@@ -328,6 +335,7 @@ def mark_order_paid(db: Session, config: Settings, order: Order, actor_id: str) 
     order.paid_amount_minor = to_subunits(order.amount, order.currency)
     order.provider_payment_id = f"manual-{actor_id}"
     order.paid_at = utcnow()
+    tags.on_order_changed(db, order)
     ensure_paid_enrollment(db, order)
     db.commit()
     db.refresh(order)
@@ -351,16 +359,24 @@ def drop_row(
         enrollment.status = "dropped"
     if enrollment is not None:
         tags.on_enrollment_changed(db, enrollment)
+    contact_id = (
+        enrollment.contact_id
+        if enrollment is not None
+        else order.contact_id
+        if order is not None
+        else None
+    )
     if order is not None and order.status in ("pending", "failed"):
         from kflow_api.services.payments import cancel_unpaid_order
 
         cancel_unpaid_order(db, order)
     db.commit()
-    if enrollment is not None:
+    if contact_id is not None:
         from kflow_api.services.tag_sync import push_contact_tags
 
-        db.refresh(enrollment)
-        push_contact_tags(db, config, enrollment.contact_id)
+        if enrollment is not None:
+            db.refresh(enrollment)
+        push_contact_tags(db, config, contact_id)
 
 
 def class_access_allowed(order: Order | None, enrollment_policy: dict) -> bool:

@@ -11,7 +11,7 @@ import re
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from kflow_db import Course, CourseAsset, CourseBatch, CourseSyllabus, Enrollment
+from kflow_db import Course, CourseAsset, CourseBatch, CourseSyllabus, Enrollment, Order
 
 from kflow_api.plugins.errors import ApiError
 from kflow_api.schemas.course_inputs import (
@@ -254,9 +254,17 @@ def delete_course(db: Session, course: Course, *, config=None) -> str:
             )
         ).all()
     )
+    order_rows = list(
+        db.execute(
+            select(Order.id, Order.contact_id).where(Order.course_id == course_id)
+        ).all()
+    )
     for enrollment_id, _contact_id in rows:
         tags.remove_assignment(db, source_type="enrollment", source_id=enrollment_id)
+    for order_id, _contact_id in order_rows:
+        tags.remove_assignment(db, source_type="order", source_id=order_id)
     course_tag = tags.enrollment_tag_for_course(db, course_id)
+    unpaid_tag = tags.unpaid_tag_for_course(db, course_id)
     batch_tags = [
         tag
         for batch in course.batches
@@ -264,7 +272,13 @@ def delete_course(db: Session, course: Course, *, config=None) -> str:
     ]
     tag_ids = list(
         dict.fromkeys(
-            [tag.id for tag in ([course_tag] if course_tag is not None else []) + batch_tags]
+            [tag.id for tag in ([course_tag] if course_tag is not None else []) + ([unpaid_tag] if unpaid_tag is not None else []) + batch_tags]
+        )
+    )
+    contact_ids = list(
+        dict.fromkeys(
+            [contact_id for _, contact_id in rows]
+            + [contact_id for _, contact_id in order_rows]
         )
     )
     db.delete(course)
@@ -272,7 +286,7 @@ def delete_course(db: Session, course: Course, *, config=None) -> str:
     from kflow_api.services.tag_sync import delete_tag, push_contact_tags
 
     if config is not None:
-        for contact_id in dict.fromkeys(_contact_id for _, _contact_id in rows):
+        for contact_id in contact_ids:
             push_contact_tags(db, config, contact_id)
     # Push first while the tags are still mapped so contact PATCHes can strip
     # them, then remove the now-orphaned course/batch tags (and Kipps mirrors).

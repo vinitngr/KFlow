@@ -150,7 +150,7 @@ def sync_contacts(
     db: Session = Depends(get_db),
     config: Settings = Depends(get_settings),
 ) -> ContactSyncResponse:
-    """Pull Kipps contacts, then push every local contact and its tags."""
+    """Pull Kipps tags/contacts, then push every local contact and its tags."""
     try:
         summary = contact_sync.reconcile(db, config)
     except KippsError as exc:
@@ -158,6 +158,32 @@ def sync_contacts(
             "Kipps sync failed",
             extra={
                 "action": "sync_contacts",
+                "error": type(exc).__name__,
+                "status": getattr(exc, "status_code", None),
+            },
+        )
+        raise ApiError(
+            502, "UPSTREAM_ERROR", "Kipps sync failed. Local data is unchanged; try again later."
+        ) from exc
+    return ContactSyncResponse(summary=contact_sync.summary_out(summary))
+
+
+@router.post("/contacts/{contact_id}/sync", response_model=ContactSyncResponse)
+def sync_contact(
+    contact_id: str,
+    actor: AuthenticatedUser = Depends(require_admin),
+    db: Session = Depends(get_db),
+    config: Settings = Depends(get_settings),
+) -> ContactSyncResponse:
+    """Sync the Kipps tag catalog and one contact's tags in both directions."""
+    contact_service.contact_or_404(db, contact_id)
+    try:
+        summary = contact_sync.sync_contact(db, config, contact_id)
+    except KippsError as exc:
+        logger.warning(
+            "Kipps sync failed",
+            extra={
+                "action": "sync_contact",
                 "error": type(exc).__name__,
                 "status": getattr(exc, "status_code", None),
             },

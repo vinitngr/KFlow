@@ -9,6 +9,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 ORDER_STATUSES = frozenset({"pending", "paid", "failed", "cancelled"})
+# Orders that still expect payment (and therefore mark the learner unpaid).
+UNPAID_ORDER_STATUSES = frozenset({"pending", "failed"})
 
 ALLOWED_TRANSITIONS: dict[str, frozenset[str]] = {
     "pending": frozenset({"paid", "failed", "cancelled"}),

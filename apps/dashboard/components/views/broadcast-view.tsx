@@ -54,7 +54,12 @@ export function BroadcastView() {
   const toggleTag = (tagId: string) =>
     setSelectedTagIds((prev) => (prev.includes(tagId) ? prev.filter((id) => id !== tagId) : [...prev, tagId]));
 
-  const setAllTags = (selected: boolean) => setSelectedTagIds(selected ? pools.map((pool) => pool.tag.id) : []);
+  const setAllTags = (selected: boolean, tagIds: string[]) =>
+    setSelectedTagIds((prev) => {
+      if (selected) return Array.from(new Set([...prev, ...tagIds]));
+      const remove = new Set(tagIds);
+      return prev.filter((id) => !remove.has(id));
+    });
 
   const toggleIgnore = (contactId: string) =>
     setIgnoredIds((prev) => {
