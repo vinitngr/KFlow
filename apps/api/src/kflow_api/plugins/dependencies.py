@@ -12,6 +12,7 @@ from kflow_api.plugins.auth import get_current_user
 from kflow_api.plugins.errors import ApiError
 from kflow_api.plugins.tool_identity import tool_identity_of
 from kflow_api.services.api_keys import resolve_api_key
+from kflow_api.services.activity import actor_from_api_key
 from kflow_api.services.auth import AuthenticatedUser
 from kflow_api.services.settings import get_workspace_settings
 from kflow_api.services.team import ROLE_ADMIN, ROLE_OWNER, normalize_role
@@ -55,6 +56,7 @@ def require_tool_key(
     if key is None:
         raise ApiError(401, "UNAUTHORIZED", "A valid KFlow API key is required")
     request.state.tool_authenticated = True
+    request.state.tool_actor = actor_from_api_key(key)
     return key
 
 

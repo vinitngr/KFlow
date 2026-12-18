@@ -130,7 +130,13 @@ export function ActivityView() {
                           <Avatar name={event.actor.name || event.actor.type} hue={event.actor.hue || "#64748b"} size="sm" />
                           <div className="min-w-0">
                             <div className="truncate font-medium">{event.actor.name || event.actor.type}</div>
-                            <div className="text-xs text-mute">{event.actor.type === "team" ? event.actor.role || "Team member" : event.actor.type}</div>
+                            <div className="text-xs text-mute">
+                              {event.actor.type === "team"
+                                ? event.actor.role || "Team member"
+                                : event.actor.type === "api_key"
+                                  ? "API key"
+                                  : event.actor.type}
+                            </div>
                           </div>
                         </div>
                       </td>
@@ -144,6 +150,9 @@ export function ActivityView() {
                         {Object.keys(event.meta).length > 0 && (
                           <details className="mt-2 text-xs text-mute">
                             <summary className="cursor-pointer">Details</summary>
+                            {event.actor.type === "api_key" && event.actor.id && (
+                              <div className="mt-2">API key ID: {event.actor.id}</div>
+                            )}
                             {Array.isArray(event.meta.changedFields) && (
                               <div className="mt-2 flex flex-wrap gap-1">
                                 {(event.meta.changedFields as string[]).map((field) => <Lozenge key={field} tone="neutral">{field}</Lozenge>)}

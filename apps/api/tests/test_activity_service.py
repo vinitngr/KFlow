@@ -1,4 +1,6 @@
 from kflow_api.services.activity import ActorRef, event_out, list_events, record_activity
+from kflow_api.services.api_keys import generate_api_key
+from kflow_api.services.auth import hash_token
 from kflow_db import Base, create_engine_from_url, create_session_factory
 from fastapi.testclient import TestClient
 from tests.course_fixtures import create_course, login_as_member
@@ -56,6 +58,7 @@ def test_activity_api_requires_admin_and_shows_real_course_events(
     created = next(event for event in events
                    if event["type"] == "course.created" and event["subject"]["id"] == course["id"])
     assert created["actor"]["type"] == "team"
+    assert created["actor"]["name"] == "Admin"
 
     actors = admin_client.get("/api/admin/activity/actors")
     assert actors.status_code == 200, actors.text
@@ -83,3 +86,54 @@ def test_activity_records_login_and_logout(admin_client: TestClient):
         rows, _ = list_events(db, category="auth")
         assert [row.type for row in rows] == ["auth.logout", "auth.login"]
         assert all(row.actor_type == "team" and row.actor_id for row in rows)
+
+
+def test_tool_failure_activity_uses_each_authenticated_api_key_actor(
+    admin_client: TestClient,
+):
+    with admin_client.app.state.session_factory() as db:
+        first_key, first_token = generate_api_key(
+            db, name="Kipps Production", created_by=None
+        )
+        second_key, second_token = generate_api_key(
+            db, name="QA Integration", created_by=None
+        )
+        first_id = first_key.id
+        second_id = second_key.id
+
+    for token in (first_token, second_token):
+        response = admin_client.post(
+            "/api/tools/courses/get",
+            json={"courseId": "missing-course"},
+            headers={"Authorization": f"Bearer {token}"},
+        )
+        assert response.status_code == 404
+
+    response = admin_client.get("/api/admin/activity", params={"category": "tools"})
+    assert response.status_code == 200, response.text
+    events = response.json()["events"]
+    tool_failures = {
+        event["actor"]["id"]: event["actor"]
+        for event in events
+        if event["type"] == "tool.failed"
+    }
+    assert tool_failures[first_id]["type"] == "api_key"
+    assert tool_failures[first_id]["name"] == "Kipps Production"
+    assert tool_failures[second_id]["type"] == "api_key"
+    assert tool_failures[second_id]["name"] == "QA Integration"
+    assert first_token not in response.text
+    assert second_token not in response.text
+    assert hash_token(first_token) not in response.text
+    assert hash_token(second_token) not in response.text
+    assert set(tool_failures) == {first_id, second_id}
+
+    create_course(admin_client)
+    courses = admin_client.get(
+        "/api/admin/activity", params={"category": "courses"}
+    )
+    created = next(
+        event for event in courses.json()["events"]
+        if event["type"] == "course.created"
+    )
+    assert created["actor"]["type"] == "team"
+    assert created["actor"]["name"] == "Admin"

@@ -13,7 +13,8 @@ def _record(request: Request, code: str) -> None:
     try:
         with request.app.state.session_factory() as db:
             record_activity(db, type="tool.failed", summary=f"Tool failed: {tool}",
-                            actor=KIPPS_ACTOR, subject_type="tool", subject_id=tool,
+                            actor=getattr(request.state, "tool_actor", KIPPS_ACTOR),
+                            subject_type="tool", subject_id=tool,
                             coalesce_key=f"{tool}:{code}",
                             meta={"code": code, "requestId": request.state.request_id}, commit=True)
     except Exception:

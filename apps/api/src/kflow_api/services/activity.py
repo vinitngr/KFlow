@@ -26,7 +26,7 @@ from kflow_api.schemas.activity import (
 
 if TYPE_CHECKING:
     from kflow_api.services.auth import AuthenticatedUser
-    from kflow_db import User
+    from kflow_db import ApiKey, User
 
 # At most this many field names / change entries survive compression on one row.
 MAX_TRACKED_FIELDS = 24
@@ -123,6 +123,11 @@ def actor_from_user(user: AuthenticatedUser | User) -> ActorRef:
         role=getattr(user, "role", None),
         hue=getattr(user, "hue", None),
     )
+
+
+def actor_from_api_key(key: ApiKey) -> ActorRef:
+    """Snapshot the configured identity of an authenticated integration key."""
+    return ActorRef(type="api_key", id=key.id, name=key.name)
 
 
 def actor_from_id(db: Session, user_id: str | None) -> ActorRef:
