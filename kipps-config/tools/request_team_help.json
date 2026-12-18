@@ -24,6 +24,12 @@
           "maxLength": 320,
           "description": "Optional learner email. Use the prompt email when available and relevant (for example an email-change request or a receipt); confirm it before sharing. Ask only if needed."
         },
+        "idempotencyKey": {
+          "type": "string",
+          "minLength": 8,
+          "maxLength": 160,
+          "description": "Optional stable key for retrying the same request without creating a duplicate."
+        },
         "category": {
           "type": "string",
           "enum": [

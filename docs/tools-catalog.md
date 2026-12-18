@@ -69,6 +69,11 @@ tool is ready to implement.
 - **Returns:** order status (`paid` / `pending` / `failed` / `cancelled`), paid amount, link expiry, summary line.
 - **Live as:** `POST /api/tools/check_payment_status`.
 
+### `request_team_help` — team support inbox
+- **Input:** `phone`, `request`, optional `email`, `category`, and `idempotencyKey`.
+- **Behavior:** stores a durable request for a teammate; retries with the same key and payload do not duplicate it.
+- **Live as:** `POST /api/tools/team_help`.
+
 ### `regenerate_payment_link` — fresh link for an unpaid order
 - **Input:** `phone?`/header, `courseId` or `orderId`; capped by the workspace regeneration policy.
 - **Live as:** `POST /api/tools/regenerate_payment_link`.

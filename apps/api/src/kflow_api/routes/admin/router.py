@@ -17,6 +17,7 @@ from kflow_api.routes.admin import (
     refunds,
     settings,
     tags,
+    team_requests,
     team,
 )
 
@@ -38,3 +39,4 @@ router.include_router(enrollments.router)
 router.include_router(demand.router)
 router.include_router(health.router)
 router.include_router(refunds.router)
+router.include_router(team_requests.router)

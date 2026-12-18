@@ -1,10 +1,11 @@
 "use client";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useAuth } from "@/hooks/use-auth";
 import { useRefunds } from "@/hooks/use-refunds";
 import { useKFlow } from "@/hooks/use-kflow";
 import { type RefundCommand } from "@/lib/refunds-api";
-import { Button } from "@/components/ui/primitives";
+import { Button, buttonClass } from "@/components/ui/primitives";
+import { Icon } from "@/components/ui/icons";
 import { inr } from "@/lib/utils";
 import { ModalBody, ModalFooter, ModalHead } from "./modal-parts";
 
@@ -20,7 +21,31 @@ export function RefundModal({ id }: { id: string }) {
   const [settlementReference, setSettlementReference] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [kippsInboxTemplate, setKippsInboxTemplate] = useState("");
+  const [inboxError, setInboxError] = useState("");
   const row = refunds.find(r => r.id === id);
+  const conversationPhone = row?.conversationPhone;
+  useEffect(() => {
+    let cancelled = false;
+    void fetch("/api/admin/settings", { cache: "no-store" })
+      .then(async response => {
+        if (!response.ok) throw new Error("Could not load the Kipps inbox link.");
+        const body = (await response.json()) as { server?: { kippsInboxUrl?: string } };
+        if (!body.server?.kippsInboxUrl) throw new Error("Kipps inbox URL is not configured.");
+        new URL(body.server.kippsInboxUrl);
+        if (!cancelled) setKippsInboxTemplate(body.server.kippsInboxUrl);
+      })
+      .catch(err => {
+        if (!cancelled) setInboxError(err instanceof Error ? err.message : "Could not load the Kipps inbox link.");
+      });
+    return () => { cancelled = true; };
+  }, []);
+  let kippsInboxUrl = "";
+  if (kippsInboxTemplate && conversationPhone) {
+    const url = new URL(kippsInboxTemplate);
+    url.searchParams.set("phone", conversationPhone);
+      kippsInboxUrl = url.toString();
+  }
   if (!row) return null;
   const mine = row.owner?.id === user?.id;
   const admin = user?.role === "Owner" || user?.role === "Admin";
@@ -43,6 +68,22 @@ export function RefundModal({ id }: { id: string }) {
     <ModalBody>
       <div className="flex justify-between gap-3"><h2 className="text-lg font-semibold">{row.courseTitle}</h2><b>{row.amount === null ? "Amount unknown" : inr(row.amount)}</b></div>
       <p className="mt-2 text-sm">{row.reason}</p><p className="text-xs text-mute">{row.reasonCode.replaceAll("_", " ")}</p>
+      {kippsInboxUrl ? (
+        <a
+          href={kippsInboxUrl}
+          target="_blank"
+          rel="noreferrer"
+          className={`${buttonClass("default", "sm")} mt-3`}
+          aria-label="Open this learner's chat in the Kipps inbox"
+        >
+          <Icon name="chat" size={14} />
+          Open chat in Kipps
+        </a>
+      ) : (
+        <p role={inboxError ? "alert" : undefined} className={`mt-3 text-xs ${inboxError ? "text-danger" : "text-mute"}`}>
+          {inboxError || "Loading Kipps inbox…"}
+        </p>
+      )}
       <dl className="my-4 grid grid-cols-2 gap-3 rounded-lg bg-col p-3 text-xs">
         <div><dt className="text-mute">Kipps contact</dt><dd>{row.contactName ? `${row.contactName} · ` : ""}{row.conversationPhone}</dd></div>
         <div><dt className="text-mute">Purchase phone</dt><dd>{row.phone}</dd></div>

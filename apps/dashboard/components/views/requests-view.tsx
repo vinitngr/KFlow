@@ -1,142 +1,242 @@
 "use client";
 
-import { useState } from "react";
-import { Button, Chip, Kpi, Lozenge, Pill } from "@/components/ui/primitives";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { Button, Chip, Lozenge } from "@/components/ui/primitives";
+import { Icon } from "@/components/ui/icons";
+import {
+  listTeamRequests,
+  reopenTeamRequest,
+  resolveTeamRequest,
+  type TeamRequest,
+} from "@/lib/requests-api";
 import { ago } from "@/lib/utils";
 
-/**
- * Mock preview of the user-request queue: things the agent logged via
- * `request_team_help` that the team must handle manually. Real data comes
- * once the tool route + persistence exist; the Mock badge marks that.
- */
-
-type RequestStatus = "open" | "done";
-
-interface MockRequest {
-  id: string;
-  name: string;
-  phone: string;
-  category: string;
-  request: string;
-  status: RequestStatus;
-  ts: number;
-}
+type RequestTab = "open" | "resolved";
 
 const CATEGORY_LABELS: Record<string, string> = {
   email_change: "Email change",
   certificate: "Certificate",
-  payment_receipt: "Receipt",
+  payment_receipt: "Payment receipt",
   enrollment_change: "Enrollment",
-  account_issue: "Account",
+  account_issue: "Account issue",
   other: "Other",
 };
 
-const STATUS_TONE: Record<RequestStatus, "warn" | "success"> = {
-  open: "warn",
-  done: "success",
-};
-
-const MIN = 60_000;
-
-const MOCK_REQUESTS: MockRequest[] = [
-  { id: "REQ-001", name: "Rohan Kulkarni", phone: "+91 98•• ••4821", category: "certificate", request: "Completed Go for Backend but the certificate never appeared in the portal.", status: "open", ts: Date.now() - 18 * MIN },
-  { id: "REQ-002", name: "Ananya Sharma", phone: "+91 99•• ••9014", category: "email_change", request: "Wants her contact email changed to the new company address.", status: "open", ts: Date.now() - 95 * MIN },
-  { id: "REQ-003", name: "Marcus Vance", phone: "+91 97•• ••1008", category: "payment_receipt", request: "Needs a GST invoice for the 25-seat team plan.", status: "done", ts: Date.now() - 26 * 60 * MIN },
-  { id: "REQ-004", name: "Meera Nair", phone: "+91 96•• ••7732", category: "account_issue", request: "Cannot log in to the learner portal from her new phone.", status: "open", ts: Date.now() - 4 * 60 * MIN },
-  { id: "REQ-005", name: "Siddharth Rao", phone: "+91 93•• ••2290", category: "enrollment_change", request: "Wants to withdraw from Public Speaking before the cohort starts.", status: "done", ts: Date.now() - 50 * 60 * MIN },
-];
+function categoryLabel(category: string) {
+  return CATEGORY_LABELS[category] ?? category.replaceAll("_", " ");
+}
 
 export function RequestsView() {
-  const [requests, setRequests] = useState<MockRequest[]>(MOCK_REQUESTS);
-  const [filter, setFilter] = useState<"all" | RequestStatus>("all");
+  const [requests, setRequests] = useState<TeamRequest[]>([]);
+  const [tab, setTab] = useState<RequestTab>("open");
+  const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+  const [busyId, setBusyId] = useState<string | null>(null);
+  const [error, setError] = useState("");
 
-  const counts = {
-    all: requests.length,
-    open: requests.filter((r) => r.status === "open").length,
-    done: requests.filter((r) => r.status === "done").length,
-  };
-  const rows = requests.filter((r) => filter === "all" || r.status === filter);
+  const refresh = useCallback(async (background = false) => {
+    if (background) setRefreshing(true);
+    else setLoading(true);
+    try {
+      setRequests(await listTeamRequests());
+      setError("");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not load requests.");
+    } finally {
+      setLoading(false);
+      setRefreshing(false);
+    }
+  }, []);
 
-  // Mock action — resets on refresh until the real API lands.
-  const setStatus = (id: string, status: RequestStatus) =>
-    setRequests((prev) => prev.map((r) => (r.id === id ? { ...r, status } : r)));
+  useEffect(() => {
+    let active = true;
+    void listTeamRequests()
+      .then((result) => {
+        if (active) {
+          setRequests(result);
+          setError("");
+        }
+      })
+      .catch((err: unknown) => {
+        if (active) {
+          setError(err instanceof Error ? err.message : "Could not load requests.");
+        }
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    const timer = window.setInterval(() => {
+      if (!document.hidden) void refresh(true);
+    }, 15000);
+    const onFocus = () => void refresh(true);
+    window.addEventListener("focus", onFocus);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+      window.removeEventListener("focus", onFocus);
+    };
+  }, [refresh]);
+
+  const counts = useMemo(
+    () => ({
+      open: requests.filter((request) => request.status === "open").length,
+      resolved: requests.filter((request) => request.status === "resolved").length,
+    }),
+    [requests],
+  );
+  const rows = requests.filter((request) => request.status === tab);
+
+  async function updateStatus(row: TeamRequest) {
+    setBusyId(row.id);
+    setError("");
+    try {
+      const updated =
+        row.status === "open"
+          ? await resolveTeamRequest(row.id)
+          : await reopenTeamRequest(row.id);
+      setRequests((current) =>
+        current.map((request) => (request.id === updated.id ? updated : request)),
+      );
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not update this request.");
+    } finally {
+      setBusyId(null);
+    }
+  }
 
   return (
-    <>
-      <header className="px-8 pt-[22px]">
-        <div className="flex items-center gap-2.5">
-          <div className="text-xs text-mute">Workspace / Requests</div>
-          <Pill tone="warn">Mock</Pill>
+    <main className="px-5 py-6 md:px-8">
+      <header className="mb-6 flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <div className="text-xs text-mute">Workspace / Support</div>
+          <h1 className="mt-1 text-2xl font-semibold tracking-[-0.02em]">Requests</h1>
+          <p className="mt-1 max-w-2xl text-sm text-mute">
+            Learner requests logged by Kipps are collected here for the team to resolve.
+          </p>
         </div>
-        <h1 className="mt-0.5 mb-1 text-2xl font-semibold tracking-[-0.02em]">Requests</h1>
-        <div className="text-[13px] text-mute">
-          Logged by the agent for things it cannot do itself. Mark done once the team handled it and followed up.
-        </div>
+        <Button disabled={refreshing} onClick={() => void refresh(true)}>
+          <Icon name="refund" size={14} />
+          {refreshing ? "Refreshing…" : "Refresh"}
+        </Button>
       </header>
 
-      <div className="px-8 pt-5 pb-11">
-        <div className="grid grid-cols-2 gap-3 lg:grid-cols-3">
-          <Kpi label="Open" value={String(counts.open)} detail="waiting on the team" />
-          <Kpi label="Done" value={String(counts.done)} detail="handled and follow-up sent" />
-          <Kpi label="Total" value={String(counts.all)} detail="all logged requests" />
+      <section className="mb-5 grid gap-3 sm:grid-cols-2" aria-label="Request summary">
+        <div className="rounded-xl border border-line bg-card px-4 py-3">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-medium text-mute">Open requests</span>
+            <Lozenge tone="warn">Needs attention</Lozenge>
+          </div>
+          <b className="mt-1 block text-2xl font-semibold">{counts.open}</b>
         </div>
-
-        <div className="mt-4 flex flex-wrap gap-1.5">
-          {(
-            [
-              ["all", `All · ${counts.all}`],
-              ["open", `Open · ${counts.open}`],
-              ["done", `Done · ${counts.done}`],
-            ] as const
-          ).map(([key, label]) => (
-            <Chip key={key} active={filter === key} onClick={() => setFilter(key)}>
-              {label}
-            </Chip>
-          ))}
+        <div className="rounded-xl border border-line bg-card px-4 py-3">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-medium text-mute">Resolved requests</span>
+            <Lozenge tone="success">Completed</Lozenge>
+          </div>
+          <b className="mt-1 block text-2xl font-semibold">{counts.resolved}</b>
         </div>
+      </section>
 
-        <table className="mt-4 w-full border-collapse overflow-hidden rounded-lg border border-line">
-          <thead>
-            <tr>
-              {["Request", "Category", "Status", "Age", ""].map((h, i) => (
-                <th key={i} className="bg-col px-3.5 py-2.5 text-left text-[11px] font-semibold tracking-[0.06em] text-mute uppercase">
-                  {h}
-                </th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map((r) => (
-              <tr key={r.id} className="border-t border-line">
-                <td className="px-3.5 py-2.5 align-top">
-                  <b className="block text-[13px] font-semibold">{r.name}</b>
-                  <span className="font-mono text-[11.5px] text-mute">{r.phone} · {r.id}</span>
-                  <span className="mt-0.5 block max-w-[520px] text-[12.5px] leading-snug text-ink-2">{r.request}</span>
-                </td>
-                <td className="px-3.5 py-2.5 align-top text-[13px]">
-                  <Lozenge tone="neutral">{CATEGORY_LABELS[r.category] ?? r.category}</Lozenge>
-                </td>
-                <td className="px-3.5 py-2.5 align-top">
-                  <Lozenge tone={STATUS_TONE[r.status]}>{r.status === "open" ? "Open" : "Done"}</Lozenge>
-                </td>
-                <td className="px-3.5 py-2.5 align-top font-mono text-xs whitespace-nowrap text-mute">{ago(r.ts)} ago</td>
-                <td className="px-3.5 py-2.5 text-right align-top">
-                  {r.status === "open" ? (
-                    <Button size="sm" variant="pri" onClick={() => setStatus(r.id, "done")}>Mark done</Button>
-                  ) : (
-                    <Button size="sm" variant="ghost" onClick={() => setStatus(r.id, "open")}>Reopen</Button>
-                  )}
-                </td>
-              </tr>
-            ))}
-            {rows.length === 0 ? (
-              <tr>
-                <td colSpan={5} className="px-3.5 py-8 text-center text-[13px] text-mute">Nothing here.</td>
-              </tr>
-            ) : null}
-          </tbody>
-        </table>
+      <div className="mb-4 flex flex-wrap items-center gap-2">
+        <Chip active={tab === "open"} onClick={() => setTab("open")}>
+          Open <span className="ml-1 opacity-70">{counts.open}</span>
+        </Chip>
+        <Chip active={tab === "resolved"} onClick={() => setTab("resolved")}>
+          Resolved <span className="ml-1 opacity-70">{counts.resolved}</span>
+        </Chip>
       </div>
-    </>
+
+      {error && (
+        <div role="alert" className="mb-4 rounded-lg border border-danger bg-danger-bg px-3 py-2 text-sm text-danger">
+          {error}
+        </div>
+      )}
+
+      <div className="overflow-hidden rounded-xl border border-line bg-card">
+        {loading ? (
+          <p className="px-4 py-12 text-center text-sm text-mute">Loading requests…</p>
+        ) : rows.length ? (
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[720px] border-collapse text-left">
+              <thead>
+                <tr className="bg-col text-[11px] font-semibold uppercase tracking-wide text-mute">
+                  <th className="px-4 py-3">Learner request</th>
+                  <th className="px-4 py-3">Category</th>
+                  <th className="px-4 py-3">Received</th>
+                  {tab === "resolved" && <th className="px-4 py-3">Resolved by</th>}
+                  <th className="px-4 py-3 text-right">Action</th>
+                </tr>
+              </thead>
+              <tbody>
+                {rows.map((row) => (
+                  <tr key={row.id} className="border-t border-line align-top hover:bg-hover">
+                    <td className="max-w-[620px] px-4 py-3.5">
+                      <div className="font-semibold text-ink">
+                        {row.learnerName || "Learner"}
+                      </div>
+                      <div className="mt-0.5 font-mono text-[11px] text-mute">
+                        {row.phone}
+                        {row.email ? ` · ${row.email}` : ""}
+                        {` · ${row.id}`}
+                        {row.conversationId ? ` · ${row.conversationId}` : ""}
+                      </div>
+                      <p className="mt-2 whitespace-pre-wrap text-[13px] leading-relaxed text-ink-2">
+                        {row.request}
+                      </p>
+                    </td>
+                    <td className="px-4 py-3.5">
+                      <Lozenge>{categoryLabel(row.category)}</Lozenge>
+                    </td>
+                    <td className="whitespace-nowrap px-4 py-3.5 text-xs text-mute">
+                      {ago(Date.parse(row.createdAt))} ago
+                    </td>
+                    {tab === "resolved" && (
+                      <td className="px-4 py-3.5 text-xs font-medium text-ink-2">
+                        {row.resolvedBy?.name ?? "—"}
+                      </td>
+                    )}
+                    <td className="px-4 py-3.5 text-right">
+                      <Button
+                        size="sm"
+                        variant={row.status === "open" ? "pri" : "default"}
+                        disabled={busyId === row.id}
+                        aria-label={row.status === "open" ? "Resolve request" : "Reopen request"}
+                        title={row.status === "open" ? "Resolve request" : "Reopen request"}
+                        onClick={() => void updateStatus(row)}
+                      >
+                        <Icon
+                          name={row.status === "open" ? "check" : "refund"}
+                          size={13}
+                          strokeWidth={2}
+                        />
+                        {busyId === row.id
+                          ? "Saving…"
+                          : row.status === "open"
+                            ? "Resolve"
+                            : "Reopen"}
+                      </Button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        ) : (
+          <div className="px-5 py-14 text-center">
+            <div className="mx-auto grid h-10 w-10 place-items-center rounded-full bg-col text-mute">
+              <Icon name={tab === "open" ? "check" : "chat"} size={18} />
+            </div>
+            <h2 className="mt-3 text-sm font-semibold">
+              {tab === "open" ? "All caught up" : "No resolved requests yet"}
+            </h2>
+            <p className="mt-1 text-xs text-mute">
+              {tab === "open"
+                ? "New requests from Kipps will show up here."
+                : "Resolved requests are kept here for reference."}
+            </p>
+          </div>
+        )}
+      </div>
+    </main>
   );
 }

@@ -8,6 +8,7 @@ from kflow_api.routes.tools.payments import router as payments_router
 from kflow_api.routes.tools.ping import router as ping_router
 from kflow_api.routes.tools.create_refund_request import router as refund_create_router
 from kflow_api.routes.tools.get_refund_status import router as refund_status_router
+from kflow_api.routes.tools.team_requests import router as team_requests_router
 
 router = APIRouter()
 router.include_router(ping_router)
@@ -16,3 +17,4 @@ router.include_router(payments_router)
 router.include_router(demand_router)
 router.include_router(refund_create_router)
 router.include_router(refund_status_router)
+router.include_router(team_requests_router)

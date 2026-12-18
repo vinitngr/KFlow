@@ -17,6 +17,7 @@ from .refunds import RefundCommand, RefundRequest
 from .organization import DEFAULT_ORG_ID, DEFAULT_ORG_NAME, Organization
 from .session import create_engine_from_url, create_session_factory
 from .tags import ContactTag, Tag
+from .team_requests import TeamRequest
 from .workspace import ApiKey, BootstrapState, TeamProfile, WorkspaceSettings
 
 __all__ = [
@@ -46,6 +47,7 @@ __all__ = [
     "PaymentEvent",
     "Tag",
     "TeamProfile",
+    "TeamRequest",
     "User",
     "WorkspaceSettings",
     "create_engine_from_url",

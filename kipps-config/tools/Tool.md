@@ -37,7 +37,7 @@ API Function headers and does not auto-fill tool arguments.
 | `enroll_learner` | Write | `POST` | `/api/tools/enroll_learner` | `name`, `phone`, `email`, `courseId` | `batchId` | Exists |
 | `get_learner_status` | Read | `POST` | `/api/tools/learner_status` | `phone` | `courseId`, `section` (`summary`, `payment`, `schedule`, `access`, `all`) | Route to add |
 | `report_internal_issue` | Write | `POST` | `/api/tools/report_issue` | `issue`, `category` | `severity`, `courseId`, `batchId`, `phone` | Route to add |
-| `request_team_help` | Write | `POST` | `/api/tools/team_help` | `phone`, `request` | `email`, `category` (`email_change`, `certificate`, `payment_receipt`, `enrollment_change`, `account_issue`, `other`) | Route to add |
+| `request_team_help` | Write | `POST` | `/api/tools/team_help` | `phone`, `request` | `email`, `category` (`email_change`, `certificate`, `payment_receipt`, `enrollment_change`, `account_issue`, `other`), `idempotencyKey` | Exists |
 
 ## Planned tools
 

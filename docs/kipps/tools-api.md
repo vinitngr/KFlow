@@ -2,9 +2,9 @@
 
 This is **our** API. Kipps calls it when the AI needs a business action.
 
-> Status: **contract planned, not implemented yet.** Treat the shapes below as
-> the agreed design to implement and test. Update this file before changing a
-> tool.
+> Status: the contract is implemented incrementally. Each tool section identifies
+> its current route and any remaining blockers. Update this file before changing
+> a tool.
 >
 > Only **our inbound contract** is specified here. Tools that need to call
 > Kipps on the way out (`send_whatsapp_message`) cannot be implemented until
@@ -141,6 +141,7 @@ hand. Do not include secrets or internal policy constants in descriptions.
 | `lookup_order` | Find order + course progress + refund state | no |
 | `get_refund_status` | Read a refund claim and its timeline | no |
 | `create_refund_request` | Evaluate policy and create a claim | yes |
+| `request_team_help` | Record a learner request for the team inbox | yes |
 | `search_courses` | Find courses by topic/category/mode | no |
 | `join_waitlist` | Add a learner to a waitlist and record demand | yes |
 | `escalate_conversation` | Route a conversation to the best teammate | yes |
@@ -178,6 +179,49 @@ Diagnostic + discovery. Reports:
   "receivedAt": "2026-12-16T…"
 }
 ```
+
+---
+
+## `request_team_help`
+
+Records a learner request that needs a teammate to handle. It appears in the
+Requests inbox until a signed-in teammate resolves it. Repeated calls with the
+same idempotency key and payload return the original request.
+
+**Live as:** `POST /api/tools/team_help` (KFlow tool key required).
+
+**Input**
+
+```json
+{
+  "phone": "+919876543210",
+  "request": "I completed the course but cannot access my certificate.",
+  "email": "learner@example.com",
+  "category": "certificate",
+  "idempotencyKey": "request:CH-2101:certificate"
+}
+```
+
+`phone` and `request` are required and match the registered Kipps tool schema.
+`email`, `category`, and `idempotencyKey` are optional. If a conversation phone
+header is also present, KFlow rejects a mismatch. A matching KFlow contact
+supplies the learner display name; otherwise the request appears without one.
+`category` may be `email_change`, `certificate`, `payment_receipt`,
+`enrollment_change`, `account_issue`, or `other`. `request` is retained as
+provided, up to 600 characters. Reusing an idempotency key with changed request
+data returns a conflict.
+
+**Output**
+
+```json
+{
+  "ok": true,
+  "result": "Request REQ-... is logged for team follow-up. No outcome or timeline is promised."
+}
+```
+
+This tool only records a request; it does not claim that the request has been
+completed or send a WhatsApp message.
 
 ---
 

@@ -291,6 +291,7 @@ def _migrate_sqlite(engine) -> None:
                 "link_regeneration_count": "INTEGER NOT NULL DEFAULT 0",
             },
         )
+        _ensure_columns(conn, "team_requests", {"email": "VARCHAR(320)"})
         # Single-org rows predate organizations; point them at the default org.
         for table in (
             "users",
