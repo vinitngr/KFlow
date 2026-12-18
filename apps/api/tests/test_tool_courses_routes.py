@@ -145,6 +145,7 @@ def test_get_course_sections_are_compact_and_hide_meet_urls(admin_client: TestCl
     ).json()["result"]
     assert "Next batch: 2026-12-15" in batches
     assert "Evening Cohort (enrolling)" in batches
+    assert f"Batch ID: {batch_id}" in batches
     assert "2026-12-15 to 2027-01-26" in batches
     assert "Mon, Wed, Fri at 19:30" in batches
     assert "28/30 seats left" in batches

@@ -346,8 +346,10 @@ Only Live courses are available; draft/internal courses return `NOT_FOUND`.
 }
 ```
 
-Compact plain text for the requested section only. Files, learner data,
-internal fields, and Meet URLs are never returned.
+Compact plain text for the requested section only. The `batches` section
+includes each batch ID so the agent can pass the selected `batchId` to
+`enroll_learner`. Files, learner data, other internal fields, and Meet URLs
+are never returned.
 
 ---
 

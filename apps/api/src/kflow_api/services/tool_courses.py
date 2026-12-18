@@ -216,7 +216,10 @@ def _batch_lines(course: Course, counts: dict[str, int], open_batches: list[Cour
             f"{_days_label(batch.days)} at {batch.start_time or 'TBD'}"
             f" ({batch.duration_minutes} min, {batch.timezone or 'timezone TBD'})"
         )
-        lines.append(f"- {batch.name} ({batch.status}) | {dates} | {timing} | {seats}")
+        lines.append(
+            f"- {batch.name} ({batch.status}) | Batch ID: {batch.id} | "
+            f"{dates} | {timing} | {seats}"
+        )
     return lines
 
 

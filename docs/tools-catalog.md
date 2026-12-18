@@ -52,7 +52,7 @@ tool is ready to implement.
 
 ### `get_course` — course detail
 - **Input:** `{ courseId, section? }` where `section` is `overview` (default), `batches`, `syllabus`, `demo`, or `all`.
-- **Returns:** compact plain text for the requested section only. Omits files, internal fields, and Meet URLs.
+- **Returns:** compact plain text for the requested section only. The batches section includes batch IDs for `enroll_learner`; omits files, learner data, and Meet URLs.
 - **Live as:** `POST /api/tools/courses/get`.
 
 ### `enroll_learner` — enroll + payment link

@@ -1,0 +1,100 @@
+#1 search: no args (all courses)
+POST /api/tools/courses/search body={}
+HTTP 200
+{"ok":true,"result":"CRS-11 — Python Automation for QA Engineers\nMode: Remote live | Level: Intermediate | Price: ₹3299 | Duration: 6 weeks | Seats: 2/3 seats left | Next batch: 2027-01-20\nAutomate repetitive testing work with Python. Build reliable scripts for API checks, test data, browser flows and CI-friendly reports.\n\nCRS-09 — AWS Cloud Practitioner Bootcamp\nMode: Remote live | Level: Beginner | Price: ₹2499 | Duration: 5 weeks | Seats: no open capped batch | Next batch: not scheduled\nGet cloud-ready with hands-on AWS fundamentals. Covers core services, IAM, networking, pricing and exam-style practice for the Cloud Practitioner certification.\n\nCRS-06 — Full-Stack Web Development with React & Node.js\nMode: Remote live | Level: Intermediate | Price: ₹3999 | Duration: 10 weeks | Seats: no open capped batch | Next batch: not scheduled\nBuild and ship a complete web application from database to UI. Covers modern JavaScript, React, REST APIs with Node.js, authentication, testing and deployment.\n\nCRS-05 — Excel & Power BI for Finance Teams\nMode: Online | Level: Intermediate | Price: ₹2999 | Duration: 5 weeks | Seats: 55/55 seats left | Next batch: 2026-12-17\nTurn finance workbooks into decision-ready dashboards. Learn clean data modelling in Excel, Power Query, DAX fundamentals and interactive Power BI reports for budgeting and variance analysis.\n\nCRS-03 — Kubernetes for Backend Developers\nMode: Remote live | Level: Advanced | Price: ₹4999 | Duration: 8 weeks | Seats: no open capped batch | Next batch: not scheduled\nDeploy, scale and troubleshoot real backend services on Kubernetes. Covers pods, deployments, services, ingress, configuration, persistent storage and production observability with hands-on labs."}
+
+#2 search: query=python
+POST /api/tools/courses/search body={"query": "python"}
+HTTP 200
+{"ok":true,"result":"CRS-11 — Python Automation for QA Engineers\nMode: Remote live | Level: Intermediate | Price: ₹3299 | Duration: 6 weeks | Seats: 2/3 seats left | Next batch: 2027-01-20\nAutomate repetitive testing work with Python. Build reliable scripts for API checks, test data, browser flows and CI-friendly reports."}
+
+#3 search: mode=online
+POST /api/tools/courses/search body={"mode": "online"}
+HTTP 200
+{"ok":true,"result":"CRS-05 — Excel & Power BI for Finance Teams\nMode: Online | Level: Intermediate | Price: ₹2999 | Duration: 5 weeks | Seats: 55/55 seats left | Next batch: 2026-12-17\nTurn finance workbooks into decision-ready dashboards. Learn clean data modelling in Excel, Power Query, DAX fundamentals and interactive Power BI reports for budgeting and variance analysis."}
+
+#4 search: mode=offline
+POST /api/tools/courses/search body={"mode": "offline"}
+HTTP 200
+{"ok":true,"result":"No live courses are available right now. Offer to add the request to the waitlist."}
+
+#5 search: level=beginner
+POST /api/tools/courses/search body={"level": "beginner"}
+HTTP 200
+{"ok":true,"result":"CRS-09 — AWS Cloud Practitioner Bootcamp\nMode: Remote live | Level: Beginner | Price: ₹2499 | Duration: 5 weeks | Seats: no open capped batch | Next batch: not scheduled\nGet cloud-ready with hands-on AWS fundamentals. Covers core services, IAM, networking, pricing and exam-style practice for the Cloud Practitioner certification.\n\nCRS-11 — Python Automation for QA Engineers\nMode: Remote live | Level: Intermediate | Price: ₹3299 | Duration: 6 weeks | Seats: 2/3 seats left | Next batch: 2027-01-20\nAutomate repetitive testing work with Python. Build reliable scripts for API checks, test data, browser flows and CI-friendly reports.\n\nCRS-06 — Full-Stack Web Development with React & Node.js\nMode: Remote live | Level: Intermediate | Price: ₹3999 | Duration: 10 weeks | Seats: no open capped batch | Next batch: not scheduled\nBuild and ship a complete web application from database to UI. Covers modern JavaScript, React, REST APIs with Node.js, authentication, testing and deployment.\n\nCRS-05 — Excel & Power BI for Finance Teams\nMode: Online | Level: Intermediate | Price: ₹2999 | Duration: 5 weeks | Seats: 55/55 seats left | Next batch: 2026-12-17\nTurn finance workbooks into decision-ready dashboards. Learn clean data modelling in Excel, Power Query, DAX fundamentals and interactive Power BI reports for budgeting and variance analysis.\n\nCRS-03 — Kubernetes for Backend Developers\nMode: Remote live | Level: Advanced | Price: ₹4999 | Duration: 8 weeks | Seats: no open capped batch | Next batch: not scheduled\nDeploy, scale and troubleshoot real backend services on Kubernetes. Covers pods, deployments, services, ingress, configuration, persistent storage and production observability with hands-on labs."}
+
+#6 search: level=advanced
+POST /api/tools/courses/search body={"level": "advanced"}
+HTTP 200
+{"ok":true,"result":"CRS-03 — Kubernetes for Backend Developers\nMode: Remote live | Level: Advanced | Price: ₹4999 | Duration: 8 weeks | Seats: no open capped batch | Next batch: not scheduled\nDeploy, scale and troubleshoot real backend services on Kubernetes. Covers pods, deployments, services, ingress, configuration, persistent storage and production observability with hands-on labs.\n\nCRS-11 — Python Automation for QA Engineers\nMode: Remote live | Level: Intermediate | Price: ₹3299 | Duration: 6 weeks | Seats: 2/3 seats left | Next batch: 2027-01-20\nAutomate repetitive testing work with Python. Build reliable scripts for API checks, test data, browser flows and CI-friendly reports.\n\nCRS-09 — AWS Cloud Practitioner Bootcamp\nMode: Remote live | Level: Beginner | Price: ₹2499 | Duration: 5 weeks | Seats: no open capped batch | Next batch: not scheduled\nGet cloud-ready with hands-on AWS fundamentals. Covers core services, IAM, networking, pricing and exam-style practice for the Cloud Practitioner certification.\n\nCRS-06 — Full-Stack Web Development with React & Node.js\nMode: Remote live | Level: Intermediate | Price: ₹3999 | Duration: 10 weeks | Seats: no open capped batch | Next batch: not scheduled\nBuild and ship a complete web application from database to UI. Covers modern JavaScript, React, REST APIs with Node.js, authentication, testing and deployment.\n\nCRS-05 — Excel & Power BI for Finance Teams\nMode: Online | Level: Intermediate | Price: ₹2999 | Duration: 5 weeks | Seats: 55/55 seats left | Next batch: 2026-12-17\nTurn finance workbooks into decision-ready dashboards. Learn clean data modelling in Excel, Power Query, DAX fundamentals and interactive Power BI reports for budgeting and variance analysis."}
+
+#7 search: category=programming
+POST /api/tools/courses/search body={"category": "programming"}
+HTTP 200
+{"ok":true,"result":"CRS-11 — Python Automation for QA Engineers\nMode: Remote live | Level: Intermediate | Price: ₹3299 | Duration: 6 weeks | Seats: 2/3 seats left | Next batch: 2027-01-20\nAutomate repetitive testing work with Python. Build reliable scripts for API checks, test data, browser flows and CI-friendly reports.\n\nCRS-09 — AWS Cloud Practitioner Bootcamp\nMode: Remote live | Level: Beginner | Price: ₹2499 | Duration: 5 weeks | Seats: no open capped batch | Next batch: not scheduled\nGet cloud-ready with hands-on AWS fundamentals. Covers core services, IAM, networking, pricing and exam-style practice for the Cloud Practitioner certification.\n\nCRS-06 — Full-Stack Web Development with React & Node.js\nMode: Remote live | Level: Intermediate | Price: ₹3999 | Duration: 10 weeks | Seats: no open capped batch | Next batch: not scheduled\nBuild and ship a complete web application from database to UI. Covers modern JavaScript, React, REST APIs with Node.js, authentication, testing and deployment.\n\nCRS-05 — Excel & Power BI for Finance Teams\nMode: Online | Level: Intermediate | Price: ₹2999 | Duration: 5 weeks | Seats: 55/55 seats left | Next batch: 2026-12-17\nTurn finance workbooks into decision-ready dashboards. Learn clean data modelling in Excel, Power Query, DAX fundamentals and interactive Power BI reports for budgeting and variance analysis.\n\nCRS-03 — Kubernetes for Backend Developers\nMode: Remote live | Level: Advanced | Price: ₹4999 | Duration: 8 weeks | Seats: no open capped batch | Next batch: not scheduled\nDeploy, scale and troubleshoot real backend services on Kubernetes. Covers pods, deployments, services, ingress, configuration, persistent storage and production observability with hands-on labs."}
+
+#8 search: all filters combined
+POST /api/tools/courses/search body={"query": "data", "mode": "online", "level": "beginner", "category": "programming"}
+HTTP 200
+{"ok":true,"result":"CRS-05 — Excel & Power BI for Finance Teams\nMode: Online | Level: Intermediate | Price: ₹2999 | Duration: 5 weeks | Seats: 55/55 seats left | Next batch: 2026-12-17\nTurn finance workbooks into decision-ready dashboards. Learn clean data modelling in Excel, Power Query, DAX fundamentals and interactive Power BI reports for budgeting and variance analysis."}
+
+#9 search: nonsense query (graceful empty)
+POST /api/tools/courses/search body={"query": "zzzxxyy"}
+HTTP 200
+{"ok":true,"result":"No live courses match \"zzzxxyy\". Offer to add the request to the waitlist."}
+
+#10 get: no section
+POST /api/tools/courses/get body={"courseId": "CRS-05"}
+HTTP 200
+{"ok":true,"result":"CRS-05 — Excel & Power BI for Finance Teams\nMode: Online | Level: Intermediate | Price: ₹2999 | Duration: 5 weeks\nSeats: 55/55 seats left | Next batch: 2026-12-17\nTurn finance workbooks into decision-ready dashboards. Learn clean data modelling in Excel, Power Query, DAX fundamentals and interactive Power BI reports for budgeting and variance analysis."}
+
+#11 get: section=overview
+POST /api/tools/courses/get body={"courseId": "CRS-05", "section": "overview"}
+HTTP 200
+{"ok":true,"result":"CRS-05 — Excel & Power BI for Finance Teams\nMode: Online | Level: Intermediate | Price: ₹2999 | Duration: 5 weeks\nSeats: 55/55 seats left | Next batch: 2026-12-17\nTurn finance workbooks into decision-ready dashboards. Learn clean data modelling in Excel, Power Query, DAX fundamentals and interactive Power BI reports for budgeting and variance analysis."}
+
+#12 get: section=batches
+POST /api/tools/courses/get body={"courseId": "CRS-05", "section": "batches"}
+HTTP 200
+{"ok":true,"result":"Next batch: 2026-12-17\n- B@2 (enrolling) | Batch ID: CRS-05-B2 | 2026-12-17 to 2027-02-04 | Mon, Wed, Fri at 15:30 (75 min, Asia/Kolkata) | 25/25 seats left\n- Weekday Cohort (enrolling) | Batch ID: CRS-05-B1 | 2027-01-05 to 2027-02-04 | Tue, Thu at 19:00 (90 min, Asia/Kolkata) | 30/30 seats left"}
+
+#13 get: section=syllabus
+POST /api/tools/courses/get body={"courseId": "CRS-05", "section": "syllabus"}
+HTTP 200
+{"ok":true,"result":"1. Excel data modelling — Clean tables, lookups and pivots.\n2. DAX foundations — Measures for totals, variance and trends.\n3. Finance dashboards — Report design and sharing."}
+
+#14 get: section=demo
+POST /api/tools/courses/get body={"courseId": "CRS-05", "section": "demo"}
+HTTP 200
+{"ok":true,"result":"No demo class is available for this course."}
+
+#15 get: section=all
+POST /api/tools/courses/get body={"courseId": "CRS-05", "section": "all"}
+HTTP 200
+{"ok":true,"result":"Overview:\nCRS-05 — Excel & Power BI for Finance Teams\nMode: Online | Level: Intermediate | Price: ₹2999 | Duration: 5 weeks\nSeats: 55/55 seats left | Next batch: 2026-12-17\nTurn finance workbooks into decision-ready dashboards. Learn clean data modelling in Excel, Power Query, DAX fundamentals and interactive Power BI reports for budgeting and variance analysis.\n\nBatches:\nNext batch: 2026-12-17\n- B@2 (enrolling) | Batch ID: CRS-05-B2 | 2026-12-17 to 2027-02-04 | Mon, Wed, Fri at 15:30 (75 min, Asia/Kolkata) | 25/25 seats left\n- Weekday Cohort (enrolling) | Batch ID: CRS-05-B1 | 2027-01-05 to 2027-02-04 | Tue, Thu at 19:00 (90 min, Asia/Kolkata) | 30/30 seats left\n\nSyllabus:\n1. Excel data modelling — Clean tables, lookups and pivots.\n2. DAX foundations — Measures for totals, variance and trends.\n3. Finance dashboards — Report design and sharing.\n\nDemo class:\nNo demo class is available for this course."}
+
+#16 get: invalid courseId
+POST /api/tools/courses/get body={"courseId": "CRS-999"}
+HTTP 404
+{"ok":false,"error":{"code":"NOT_FOUND","message":"No live course with id CRS-999","requestId":"req_7f3d1d3f2de54ded"}}
+
+#17 get: missing courseId
+POST /api/tools/courses/get body={}
+HTTP 422
+{"ok":false,"error":{"code":"VALIDATION_ERROR","message":"Request input did not match the schema","requestId":"req_98d3ccffea984e10","details":[{"path":"courseId","message":"Field required"}]}}
+
+#18 get: invalid section
+POST /api/tools/courses/get body={"courseId": "CRS-05", "section": "bogus"}
+HTTP 422
+{"ok":false,"error":{"code":"VALIDATION_ERROR","message":"Request input did not match the schema","requestId":"req_891f49063afa4f91","details":[{"path":"section","message":"Input should be 'overview', 'batches', 'syllabus', 'demo' or 'all'"}]}}
+
+#19 auth: missing header
+POST /api/tools/courses/search body={}
+HTTP 401
+{"ok":false,"error":{"code":"UNAUTHORIZED","message":"A valid KFlow API key is required","requestId":"req_022e90c4df10449f"}}
+
+#20 auth: wrong key
+POST /api/tools/courses/search body={}
+HTTP 401
+{"ok":false,"error":{"code":"UNAUTHORIZED","message":"A valid KFlow API key is required","requestId":"req_b4556f0079374f2a"}}
+
