@@ -11,6 +11,7 @@ from kflow_core import (
     MATCH_THRESHOLD,
     candidate_score,
     merge_entry_fields,
+    merge_interest_level,
     normalize_phone,
     normalize_topic,
     topic_match_score,
@@ -120,8 +121,12 @@ def _merge_budget(topic: DemandTopic, min_value: int | None, max_value: int | No
 
 
 def _entry_counts(db: Session, topic_id: str) -> tuple[int, int]:
+    """Total asks sums each learner's repeat count; waitlist is unique
+    contacts so a learner asking three times counts once as a person."""
     asks = db.scalar(
-        select(func.count()).select_from(DemandEntry).where(DemandEntry.topic_id == topic_id)
+        select(func.coalesce(func.sum(DemandEntry.ask_count), 0)).where(
+            DemandEntry.topic_id == topic_id
+        )
     ) or 0
     waitlist = db.scalar(
         select(func.count())
@@ -142,7 +147,10 @@ def record_demand(
     """Capture an unmet-course ask from Kipps. If a matching live course
     exists the agent is told about it and no demand row is written."""
     topic_text = " ".join(payload.topic.split())
-    raw_phone = (payload.phone or conversation_phone or "").strip()
+    # Conversation identity (middleware header) wins; the agent's `phone`
+    # argument is the prompt-injected fallback. No phone still saves an
+    # anonymous demand.
+    raw_phone = (conversation_phone or payload.phone or "").strip()
     phone = normalize_phone(raw_phone) if raw_phone else None
 
     course = _matching_course(db, topic_text)
@@ -150,6 +158,7 @@ def record_demand(
         return ToolDemandResponse(
             action="matched_course",
             topic=topic_text,
+            askCount=0,
             matchedCourse=_matched_course_out(course),
             summary=f"A live course already matches: {course.title}. Offer it instead of a waitlist.",
         )
@@ -206,22 +215,28 @@ def record_demand(
     )
     if existing is not None:
         existing_fields = {key: getattr(existing, key) for key in incoming}
-        merged, changed = merge_entry_fields(existing_fields, incoming)
+        merged, _ = merge_entry_fields(existing_fields, incoming)
         for key, value in merged.items():
             setattr(existing, key, value)
+        # Every call is a fresh ask, even for the same learner+topic from a
+        # new session: keep one row per user and bump its frequency instead.
+        existing.ask_count = (existing.ask_count or 1) + 1
+        existing.interest_level = merge_interest_level(
+            existing.interest_level, payload.interestLevel
+        )
         if contact is not None and existing.contact_id is None:
             existing.contact_id = contact.id
-            changed = True
-        if changed:
-            existing.updated_at = now
+        existing.updated_at = now
         entry = existing
         added = False
-        updated = changed
+        updated = True
     else:
         entry = DemandEntry(
             topic_id=topic.id,
             contact_id=contact.id if contact else None,
             phone=phone,
+            ask_count=1,
+            interest_level=merge_interest_level(None, payload.interestLevel),
             created_at=now,
             updated_at=now,
             **incoming,
@@ -249,22 +264,24 @@ def record_demand(
         action = "updated"
     else:
         action = "existing"
-    if added or updated:
-        summary = (
-            f"Recorded demand for {topic.topic} ({asks} asks, {waitlist_count} on waitlist)."
-        )
+    if entry.ask_count > 1:
+        summary = f'Noted — saved "{topic.topic}" again (asked {entry.ask_count} times).'
+    elif contact is not None:
+        summary = f'Noted — added to the waitlist for "{topic.topic}".'
     else:
-        summary = f"Demand for {topic.topic} already exists; no duplicate added."
+        summary = f'Noted — recorded demand for "{topic.topic}".'
     if course is not None:
-        summary += f" A draft course exists: {course.title}."
+        summary += f' A draft course exists: "{course.title}".'
     return ToolDemandResponse(
         action=action,
         demandId=topic.id,
         topic=topic.topic,
         status=topic.status,
         asks=asks,
+        askCount=entry.ask_count,
+        interestLevel=entry.interest_level,
         waitlistCount=waitlist_count,
-        addedToWaitlist=bool(contact) and (added or updated),
+        addedToWaitlist=contact is not None,
         matchedCourse=_matched_course_out(course) if course is not None else None,
         summary=summary,
     )

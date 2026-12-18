@@ -70,5 +70,7 @@ class DemandEntry(Base):
     notes: Mapped[str | None] = mapped_column(Text, nullable=True)
     source: Mapped[str] = mapped_column(String(40), nullable=False, default="kipps")
     conversation_id: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    ask_count: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
+    interest_level: Mapped[str] = mapped_column(String(20), nullable=False, default="casual")
     created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=utcnow, onupdate=utcnow)

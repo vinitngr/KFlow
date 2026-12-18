@@ -7,6 +7,7 @@ from kflow_core import (
     should_merge_topic,
     topic_match_score,
     merge_entry_fields,
+    merge_interest_level,
 )
 
 POSITIVE_PAIRS = [
@@ -62,6 +63,14 @@ def test_preference_fields_only_tie_break_matched_topics() -> None:
     )
     assert boosted > base
     assert candidate_score(0.3, existing_format="Online", incoming_format="Online") < MATCH_THRESHOLD
+
+
+def test_interest_level_only_moves_up() -> None:
+    assert merge_interest_level(None, None) == "casual"
+    assert merge_interest_level(None, "warm") == "warm"
+    assert merge_interest_level("casual", "high") == "high"
+    assert merge_interest_level("high", "casual") == "high"
+    assert merge_interest_level("warm", None) == "warm"
 
 
 def test_entry_merge_overwrites_only_provided_fields() -> None:

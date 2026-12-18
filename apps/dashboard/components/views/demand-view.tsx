@@ -49,7 +49,7 @@ export function DemandView() {
         <table className="w-full border-collapse overflow-hidden rounded-lg border border-line">
           <thead>
             <tr>
-              {["Topic", "Format", "Asks", "Verified", "Anonymous", "7-day trend", "Potential", "Status"].map((h) => (
+              {["Topic", "Format", "Asks", "Verified", "7-day trend", "Potential", "Status"].map((h) => (
                 <th key={h} className="bg-col px-3.5 py-2.5 text-left text-[11px] font-semibold tracking-[0.06em] text-mute uppercase">{h}</th>
               ))}
             </tr>
@@ -73,7 +73,6 @@ export function DemandView() {
                   <span className="font-medium text-ink">{d.waitlistCount}</span>
                   {d.waitlistCount > 0 ? <Lozenge tone="success" className="ml-1.5">verified</Lozenge> : null}
                 </td>
-                <td className="px-3.5 py-2.5 align-top text-[13px] text-mute">{d.asks - d.waitlistCount}</td>
                 <td className="px-3.5 py-2.5 align-top text-[13px]">
                   <span className="inline-flex items-center gap-1.5">
                     {d.spark.length > 1 ? (
@@ -89,7 +88,7 @@ export function DemandView() {
               </tr>
             ))}
             {rows.length === 0 ? (
-              <tr><td colSpan={8} className="py-[22px] text-center text-[12.5px] text-mute">Nothing here yet — demand recorded by the AI will appear here.</td></tr>
+              <tr><td colSpan={7} className="py-[22px] text-center text-[12.5px] text-mute">Nothing here yet — demand recorded by the AI will appear here.</td></tr>
             ) : null}
           </tbody>
         </table>

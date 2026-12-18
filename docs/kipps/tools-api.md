@@ -386,41 +386,50 @@ exists. Do not create demand here; use `join_waitlist`.
 
 ## `join_waitlist`
 
-Adds a learner to a waitlist and records/increments a demand signal. Idempotent
-per phone + topic.
+Records/increments demand for a missing topic. Keeps one entry per learner
+(phone) + matched topic; repeated asks from the same learner (including new
+sessions) increment `askCount` instead of creating duplicates or rejecting.
+Uses the conversation phone automatically — never asks the learner for it.
 
 **Input**
 
 ```json
 {
-  "learnerName": "Kabir Mehta",
   "phone": "+9195...",
-  "email": "kabir@finledger.in",
   "topic": "Kubernetes for developers",
   "preferredMode": "Online",
-  "source": "AI conversation CH-2105",
+  "interestLevel": "high",
   "conversationId": "CH-2105"
 }
 ```
+
+`phone` is the prompt's `phone_number`; optional follow-ups
+(`preferredMode`, `level`, `budgetMin`, `budgetMax`, `notes`) and
+`interestLevel` (`casual` | `warm` | `high`) are only passed when the learner
+actually stated/signalled them.
 
 **Output**
 
 ```json
 {
-  "summary": "Kabir Mehta added to the Kubernetes waitlist (24 asks).",
-  "data": {
-    "demandId": "DM-01",
-    "topic": "Kubernetes for developers",
-    "asks": 24,
-    "waitlistCount": 24,
-    "created": false,
-    "group": { "id": "GR-01", "name": "Kubernetes waitlist" }
-  }
+  "summary": "Noted — saved \"Kubernetes for developers\" again (asked 2 times).",
+  "action": "updated",
+  "demandId": "DM-01",
+  "topic": "Kubernetes for developers",
+  "status": "detected",
+  "asks": 24,
+  "askCount": 2,
+  "interestLevel": "high",
+  "waitlistCount": 18,
+  "addedToWaitlist": true,
+  "matchedCourse": null
 }
 ```
 
-`created: false` means the learner was already on the waitlist; no duplicate is
-added.
+`asks` is total asks across all learners for the topic; `askCount` is this
+learner's frequency. `action` is `created`, `merged`, `updated`, or
+`matched_course`. When a live course matches, no demand is written and
+`matchedCourse` identifies it.
 
 ---
 
@@ -541,7 +550,7 @@ both are sent and disagree, the request is rejected.
 ### Idempotency
 
 - `create_refund_request`: idempotent per order + active claim.
-- `join_waitlist`: idempotent per phone + topic.
+- `join_waitlist`: one entry per learner + matched topic; repeat asks increment `askCount`.
 - `send_whatsapp_message`: use `idempotencyKey`. We will pass it to Kipps;
   whether Kipps honors it is **TBD**.
 - `escalate_conversation`: repeated calls may re-email; pass `excludeMembers`.

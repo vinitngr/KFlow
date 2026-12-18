@@ -5,7 +5,7 @@ import { useKFlow } from "@/hooks/use-kflow";
 import { useConfirm } from "@/hooks/use-confirm";
 import { DSTATE, DSTEPS } from "@/lib/mock-data";
 import { Spark } from "@/components/charts";
-import { Button, Lozenge, Pill } from "@/components/ui/primitives";
+import { Button, Lozenge, Pill, type Tone } from "@/components/ui/primitives";
 import { inr } from "@/lib/utils";
 import { ModalBody, ModalFooter, ModalHead } from "./modal-parts";
 import type { DemandEntry } from "@/lib/types";
@@ -33,6 +33,12 @@ function entryDetail(entry: DemandEntry): string {
   return parts.join(" · ");
 }
 
+const INTEREST_TONE: Record<string, Tone> = {
+  high: "success",
+  warm: "warn",
+  casual: "neutral",
+};
+
 function EntryRow({ entry }: { entry: DemandEntry }) {
   const verified = Boolean(entry.contactId);
   const name = entry.learnerName && entry.learnerName !== entry.phone ? entry.learnerName : null;
@@ -47,11 +53,10 @@ function EntryRow({ entry }: { entry: DemandEntry }) {
               <Lozenge tone="success">verified</Lozenge>
             </>
           ) : (
-            <>
-              <b className="font-semibold text-mute">Anonymous ask</b>
-              <Lozenge tone="neutral">no number</Lozenge>
-            </>
+            <b className="truncate font-semibold text-mute">{entry.phone || "Learner"}</b>
           )}
+          {entry.askCount > 1 ? <Lozenge tone="brand">{entry.askCount}× asked</Lozenge> : null}
+          <Lozenge tone={INTEREST_TONE[entry.interestLevel] ?? "neutral"}>{entry.interestLevel} interest</Lozenge>
         </span>
         <span className="shrink-0 text-[11px] text-mute">{when(entry.createdAt)}</span>
       </div>
@@ -83,8 +88,6 @@ export function DemandModal({ id }: { id: string }) {
   const step = DSTATE[d.status][2];
   const course = d.course ? cById(d.course) : undefined;
   const firstAsk = d.entries.length ? d.entries[d.entries.length - 1].createdAt : d.createdAt;
-  const verifiedEntries = d.entries.filter((entry) => Boolean(entry.contactId));
-  const anonymousEntries = d.entries.filter((entry) => !entry.contactId);
 
   return (
     <>
@@ -117,7 +120,7 @@ export function DemandModal({ id }: { id: string }) {
         <dl className="my-[18px] grid grid-cols-2 gap-x-5 gap-y-3 rounded-lg bg-col px-4 py-3.5">
           <div>
             <dt className="text-[11px] font-medium text-mute">Waitlist</dt>
-            <dd className="text-[13px] font-medium">{d.waitlistCount} verified · {d.asks - d.waitlistCount} anonymous</dd>
+            <dd className="text-[13px] font-medium">{d.waitlistCount} verified learners</dd>
           </div>
           <div>
             <dt className="text-[11px] font-medium text-mute">7-day graph</dt>
@@ -135,21 +138,12 @@ export function DemandModal({ id }: { id: string }) {
         </dl>
 
         <div className="mb-2 flex justify-between text-[11px] font-semibold tracking-[0.07em] text-mute uppercase">
-          <span>Verified demand · {verifiedEntries.length}</span>
+          <span>Demand entries · {d.entries.length}</span>
           <span className="font-normal normal-case tracking-normal">name resolves from contacts by phone</span>
         </div>
-        {verifiedEntries.map((entry) => <EntryRow key={entry.id} entry={entry} />)}
-        {verifiedEntries.length === 0 ? (
-          <div className="mb-[7px] rounded-md border border-dashed border-line-2 px-3 py-2.5 text-xs text-mute">No phone numbers given yet.</div>
-        ) : null}
-
-        <div className="mt-4 mb-2 flex justify-between text-[11px] font-semibold tracking-[0.07em] text-mute uppercase">
-          <span>Anonymous asks · {anonymousEntries.length}</span>
-          <span className="font-normal normal-case tracking-normal">topic only, no learner linked</span>
-        </div>
-        {anonymousEntries.map((entry) => <EntryRow key={entry.id} entry={entry} />)}
-        {anonymousEntries.length === 0 ? (
-          <div className="rounded-md border border-dashed border-line-2 px-3 py-2.5 text-xs text-mute">No anonymous asks.</div>
+        {d.entries.map((entry) => <EntryRow key={entry.id} entry={entry} />)}
+        {d.entries.length === 0 ? (
+          <div className="rounded-md border border-dashed border-line-2 px-3 py-2.5 text-xs text-mute">No entries yet.</div>
         ) : null}
         <div className="h-3.5" />
 

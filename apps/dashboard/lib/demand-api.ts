@@ -25,6 +25,8 @@ interface ApiEntry {
   askedTopic: string | null;
   source: string | null;
   conversationId: string | null;
+  askCount: number;
+  interestLevel: "casual" | "warm" | "high";
   createdAt: string;
   updatedAt: string;
 }

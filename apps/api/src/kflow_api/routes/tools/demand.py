@@ -25,9 +25,10 @@ router = APIRouter(tags=["tools"])
     operation_id="tool_join_waitlist",
     summary="Record unmet-course demand / join a waitlist",
     description=(
-        "Call only after course lookup finds no matching live course. Merges "
-        "into an existing demand topic when the keyword matches, upserts the "
-        "learner by phone, and never duplicates the same user for the same topic."
+        "Call only after course lookup finds no matching live course. Uses the "
+        "conversation phone automatically (never ask the learner for it), merges "
+        "into a matching demand topic, and increments the learner's ask count on "
+        "repeat asks while keeping one unique entry per learner and topic."
     ),
 )
 def join_waitlist(

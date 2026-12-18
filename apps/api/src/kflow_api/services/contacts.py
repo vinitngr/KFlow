@@ -13,7 +13,7 @@ from dataclasses import dataclass
 from sqlalchemy import delete, func, or_, select, update
 from sqlalchemy.orm import Session
 
-from kflow_core import normalize_phone
+from kflow_core import merge_interest_level, normalize_phone
 from kflow_db import (
     Contact,
     ContactTag,
@@ -294,6 +294,10 @@ def _merge_contact(db: Session, primary: Contact, duplicate: Contact) -> None:
         if clash is not None:
             if clash.contact_id is None:
                 clash.contact_id = primary.id
+            clash.ask_count = (clash.ask_count or 1) + (entry.ask_count or 1)
+            clash.interest_level = merge_interest_level(
+                clash.interest_level, entry.interest_level
+            )
             # The duplicate entry is dropped; its wishlist tag row would
             # otherwise linger with no source record behind it.
             db.execute(

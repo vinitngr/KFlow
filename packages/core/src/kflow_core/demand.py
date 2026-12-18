@@ -10,6 +10,9 @@ from __future__ import annotations
 import re
 
 DEMAND_STATUSES = ("detected", "considering", "building", "live")
+DEMAND_INTEREST_LEVELS = ("casual", "warm", "high")
+
+_INTEREST_RANK = {level: rank for rank, level in enumerate(DEMAND_INTEREST_LEVELS)}
 
 MATCH_THRESHOLD = 0.6
 
@@ -168,6 +171,16 @@ _ENTRY_MERGE_FIELDS = (
     "source",
     "conversation_id",
 )
+
+
+def merge_interest_level(existing: str | None, incoming: str | None) -> str:
+    """Repeated asks only move interest up: a later casual ask must not
+    downgrade an earlier explicit high-interest signal."""
+    current = existing if existing in _INTEREST_RANK else "casual"
+    candidate = incoming if incoming in _INTEREST_RANK else None
+    if candidate is None:
+        return current
+    return candidate if _INTEREST_RANK[candidate] > _INTEREST_RANK[current] else current
 
 
 def merge_entry_fields(existing: dict, incoming: dict) -> tuple[dict, bool]:

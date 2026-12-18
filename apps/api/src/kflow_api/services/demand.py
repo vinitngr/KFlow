@@ -79,15 +79,19 @@ def _unit_price(db: Session, topic: DemandTopic) -> int:
     return topic.budget_max or topic.budget_min or 0
 
 
+def _ask_weight(entry: DemandEntry) -> int:
+    return max(int(entry.ask_count or 1), 1)
+
+
 def _day_window(entries: list[DemandEntry], days: int) -> tuple[list[int], int | None]:
-    """Count entries per UTC day for the last `days` days (oldest first)."""
+    """Count asks per UTC day for the last `days` days (oldest first)."""
     today = utcnow().date()
     start = today - timedelta(days=days - 1)
     buckets = {start + timedelta(days=offset): 0 for offset in range(days)}
     for entry in entries:
         day = entry.created_at.date()
         if day in buckets:
-            buckets[day] += 1
+            buckets[day] += _ask_weight(entry)
     return [buckets[start + timedelta(days=offset)] for offset in range(days)], None
 
 
@@ -99,10 +103,11 @@ def _trend_pct(entries: list[DemandEntry]) -> int:
     previous = 0
     for entry in entries:
         day = entry.created_at.date()
+        weight = _ask_weight(entry)
         if day >= recent_start:
-            recent += 1
+            recent += weight
         elif day >= previous_start:
-            previous += 1
+            previous += weight
     if previous == 0:
         return 100 if recent > 0 else 0
     return round((recent - previous) / previous * 100)
@@ -124,6 +129,8 @@ def _entry_out(db: Session, entry: DemandEntry) -> DemandEntryOut:
         askedTopic=entry.asked_topic,
         source=entry.source,
         conversationId=entry.conversation_id,
+        askCount=_ask_weight(entry),
+        interestLevel=entry.interest_level or "casual",
         createdAt=entry.created_at.isoformat(),
         updatedAt=entry.updated_at.isoformat(),
     )
@@ -133,6 +140,7 @@ def _signal_out(db: Session, topic: DemandTopic) -> DemandSignalOut:
     entries = _entries_for_topic(db, topic.id)
     rows = [_entry_out(db, entry) for entry in entries]
     waitlist_count = sum(1 for row in rows if row.contactId is not None)
+    total_asks = sum(_ask_weight(entry) for entry in entries)
     spark, _ = _day_window(entries, 7)
     price = _unit_price(db, topic)
     return DemandSignalOut(
@@ -148,7 +156,7 @@ def _signal_out(db: Session, topic: DemandTopic) -> DemandSignalOut:
         suggestedPrice=price,
         currency=topic.currency,
         status=topic.status,
-        asks=len(rows),
+        asks=total_asks,
         waitlistCount=waitlist_count,
         potentialRevenue=waitlist_count * price,
         trendPct=_trend_pct(entries),
@@ -169,7 +177,7 @@ def _daily_summary(db: Session) -> list[DemandDayOut]:
     for entry in db.scalars(select(DemandEntry)):
         day = entry.created_at.date()
         if day in buckets:
-            buckets[day]["asks"] += 1
+            buckets[day]["asks"] += _ask_weight(entry)
             if entry.contact_id is not None:
                 buckets[day]["waitlist"] += 1
     return [

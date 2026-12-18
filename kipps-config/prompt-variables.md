@@ -31,7 +31,7 @@ does not fill tool arguments on its own.
 
 | Variable | Renders as | Usually available? | How the agent uses it | If missing / unresolved |
 | --- | --- | --- | --- | --- |
-| `phone_number` | WhatsApp number of the conversation, e.g. `+9198…` | Yes | Pass as `phone` to every phone-locked tool (`enroll_learner`, `get_learner_status`, `get_refund_status`, `create_refund_request`, `request_demo`, `request_team_help`); optional for `join_waitlist`, `get_batch`, `report_internal_issue` | Ask once for the number used at enrollment. For a waitlist, do not ask. Never pass a literal placeholder to a tool. |
+| `phone_number` | WhatsApp number of the conversation, e.g. `+9198…` | Yes | Pass as `phone` to every phone-locked tool (`enroll_learner`, `get_learner_status`, `get_refund_status`, `create_refund_request`, `request_demo`, `request_team_help`); pass it automatically for `join_waitlist`; optional for `get_batch`, `report_internal_issue` | Ask once for the number used at enrollment. For a waitlist, do not ask. Never pass a literal placeholder to a tool. |
 | `first_name` | Contact first name | Often | Greet naturally; use it as the name for enrollment/demo when no full name is available | Ask for the name only when the action needs it. Do not ask just to browse courses. |
 | `last_name` | Contact last name | Sometimes | Combine with the first name; for enrollment, ask for the full name if only a first name is present | Treat `name` as incomplete; ask for the full name for enrollment/demo. |
 | `email` | Contact email | **Not guaranteed** | For enrollment/demo, confirm it is the email for Google Meet and the payment receipt or demo invite; for team help, include it only when relevant | Ask for the email. Enrollment and demo cannot proceed without one. Never invent one. |
@@ -70,7 +70,7 @@ parts separately when handling a missing last name.
 | `get_refund_status` | `phone` | Phone-locked. |
 | `create_refund_request` | `phone` | Phone-locked; collect the reason separately. |
 | `request_team_help` | `phone`, optional `email` | Use prompt values; ask only if missing. |
-| `join_waitlist` | optional `phone` | Pass the prompt number automatically; never ask just to join. |
+| `join_waitlist` | `phone` (pass prompt number automatically), optional `interestLevel` | Never ask for a phone just to join; optional follow-ups only if naturally given. |
 | `get_batch` | optional `phone` | Needed only for `section: "access"`. |
 | `report_internal_issue` | optional `phone` | Only if useful for follow-up. |
 

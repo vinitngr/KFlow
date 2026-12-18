@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from typing import Literal
+
 from pydantic import BaseModel, Field
 
 
@@ -16,6 +18,7 @@ class ToolDemandRequest(BaseModel):
     budgetMin: int | None = Field(default=None, ge=0)
     budgetMax: int | None = Field(default=None, ge=0)
     notes: str | None = Field(default=None, max_length=1000)
+    interestLevel: Literal["casual", "warm", "high"] | None = None
     source: str | None = Field(default=None, max_length=120)
     conversationId: str | None = Field(default=None, max_length=120)
 
@@ -35,6 +38,8 @@ class ToolDemandResponse(BaseModel):
     topic: str
     status: str | None = None
     asks: int = 0
+    askCount: int = 1
+    interestLevel: str | None = None
     waitlistCount: int = 0
     addedToWaitlist: bool = False
     matchedCourse: ToolDemandMatchedCourseOut | None = None
@@ -55,6 +60,8 @@ class DemandEntryOut(BaseModel):
     askedTopic: str | None = None
     source: str | None = None
     conversationId: str | None = None
+    askCount: int = 1
+    interestLevel: str = "casual"
     createdAt: str
     updatedAt: str
 

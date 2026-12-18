@@ -260,6 +260,15 @@ def _migrate_sqlite(engine) -> None:
         _ensure_columns(conn, "course_batches", {"paused_at": "DATETIME"})
         # Assets describe what they are for, not just a file name.
         _ensure_columns(conn, "course_assets", {"description": "TEXT"})
+        # Repeat asks keep one entry per learner+topic and bump frequency/heat.
+        _ensure_columns(
+            conn,
+            "demand_entries",
+            {
+                "ask_count": "INTEGER NOT NULL DEFAULT 1",
+                "interest_level": "VARCHAR(20) NOT NULL DEFAULT 'casual'",
+            },
+        )
         _ensure_columns(
             conn,
             "contacts",
@@ -329,9 +338,12 @@ def _seed_demand_samples(session_factory) -> None:
                 "budget_max": 12000,
                 "status": "detected",
                 "entries": [
-                    (dev_phone, 5, "Do you have a Kubernetes course? After Go for Backend.", "Online", None, 12000),
-                    ("+919820011223", 3, "Looking for k8s for backend devs", "Online", None, 10000),
-                    (None, 1, "k8s course?", None, None, None),
+                    (dev_phone, 6, "Do you have a Kubernetes course? After Go for Backend.", "Online", None, 12000, "warm"),
+                    (dev_phone, 1, "Please add me to the Kubernetes waitlist", "Online", None, 12000, "high"),
+                    ("+919820011223", 4, "Looking for k8s for backend devs", "Online", None, 10000, "warm"),
+                    ("+919812345678", 3, "Any Kubernetes course for devops?", "Online", None, 9000, "casual"),
+                    ("+919812345679", 2, "Need k8s training for work", "Online", None, 11000, "warm"),
+                    (None, 1, "k8s course?", None, None, None, "casual"),
                 ],
             },
             {
@@ -341,8 +353,11 @@ def _seed_demand_samples(session_factory) -> None:
                 "budget_max": 4000,
                 "status": "considering",
                 "entries": [
-                    (dev_phone, 4, "Can we get a live spoken English batch?", "Remote live", "Beginner", 3500),
-                    ("+919820011223", 2, "Need interview English practice", "Remote live", None, 4000),
+                    (dev_phone, 5, "Can we get a live spoken English batch?", "Remote live", "Beginner", 3500, "warm"),
+                    ("+919820011223", 4, "Need interview English practice", "Remote live", None, 4000, "warm"),
+                    ("+919820011223", 1, "Still looking for interview English practice", "Remote live", None, 4000, "warm"),
+                    ("+919812345677", 2, "Any spoken English class for interviews?", "Remote live", None, 4000, "high"),
+                    ("+919812345678", 1, "Looking for English speaking practice", "Remote live", None, 3500, "casual"),
                 ],
             },
             {
@@ -352,14 +367,23 @@ def _seed_demand_samples(session_factory) -> None:
                 "budget_max": 5000,
                 "status": "detected",
                 "entries": [
-                    ("+919812345678", 3, "Any Excel + Power BI course for accountants?", "Online", None, 5000),
-                    ("+919812345679", 0, "Need Power BI dashboards for work", "Online", None, 4500),
+                    ("+919812345678", 3, "Any Excel + Power BI course for accountants?", "Online", None, 5000, "casual"),
+                    ("+919812345679", 2, "Need Power BI dashboards for work", "Online", None, 4500, "warm"),
+                    ("+919812345676", 1, "Looking for Excel and Power BI for finance reporting", "Online", None, 5000, "high"),
                 ],
             },
         ]
         for sample in samples:
             topic = None
-            for index, (phone, days, asked, mode, level, budget_max) in enumerate(sample["entries"]):
+            for index, (
+                phone,
+                days,
+                asked,
+                mode,
+                level,
+                budget_max,
+                interest,
+            ) in enumerate(sample["entries"]):
                 stamp = now - timedelta(days=days, hours=index)
                 result = demand_service.record_demand(
                     db,
@@ -370,6 +394,7 @@ def _seed_demand_samples(session_factory) -> None:
                         level=level,
                         budgetMax=budget_max,
                         notes=asked,
+                        interestLevel=interest,
                         source="kipps",
                     ),
                     conversation_phone=None,

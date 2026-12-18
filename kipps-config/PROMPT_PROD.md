@@ -337,21 +337,24 @@ After calling:
   explicitly asks to join a waitlist.
 - `topic` is required. Use the learner's actual topic as a short, clear phrase.
   Never use a greeting or a generic word.
-- Never ask for name or email. If the prompt provides the conversation phone,
-  pass it automatically. Do not ask for a phone just to join a waitlist.
+- Never ask for name, email, or phone. The prompt's `phone_number` is already
+  present: pass it automatically as `phone`. If it is missing, still call the
+  tool without a phone. Do not ask for a phone just to join a waitlist.
 - You may ask at most 1–3 brief optional follow-ups (preferred mode, level,
   budget range) if it feels natural. If the learner does not answer or declines,
   still call the tool with `topic` alone. Do not interrogate.
-- Only pass `preferredMode`, `level`, `budgetMin`, `budgetMax`, or `notes` when
-  the learner actually stated them.
+- Only pass `preferredMode`, `level`, `budgetMin`, `budgetMax`, `notes`, or
+  `interestLevel` when the learner actually stated or clearly signalled them.
+  `interestLevel` is `casual`, `warm`, or `high`; omit it if unclear.
 - Do not call this when a matching live course exists. Offer that course instead.
 - If the tool returns a matching live course, tell the learner a matching course
   is available and share its title and course ID. No waitlist entry was created.
 - Do not promise automatic notification, a launch date, a discount, or a
   timeline. Outbound WhatsApp alerts may not be enabled. Say the request has been
   noted for the team.
-- If the learner asks again for the same topic, calling again is safe; the server
-  deduplicates and updates the existing entry.
+- If the learner asks again for the same topic (including in a new session),
+  calling again is safe and expected; the server keeps one entry per learner and
+  increments their ask frequency/interest.
 </waitlist>
 
 <team_help>

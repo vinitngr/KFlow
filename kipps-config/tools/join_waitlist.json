@@ -2,7 +2,7 @@
   "type": "function",
   "function": {
     "name": "join_waitlist",
-    "description": "Record that a learner wants a course/topic that is not currently available, or asked to join a waitlist. Call ONLY after `search_courses` found no suitable live course, or when the learner explicitly asks to be waitlisted for something.\n\nRules:\n- `topic` is required: the course/topic the learner asked for, as a short clear phrase (e.g. \"System Design for Senior Engineers\"). Use their actual intent, not a greeting.\n- Never ask for name or email. Phone is optional and resolved server-side to identify or create the contact. If the agent prompt provides the conversation phone, pass it automatically; do not block on phone or ask for it just to join a waitlist.\n- You may ask at most 1-3 brief optional follow-ups (preferred mode, level, budget range) if it feels natural, but MUST still call this tool with `topic` alone if the learner does not answer or declines. Do not interrogate.\n- Only pass `preferredMode`, `level`, `budgetMin`/`budgetMax`, or `notes` if the learner actually stated them.\n- Do NOT call if a matching live course exists — offer that course instead. If the tool returns a matched live course, tell the learner a matching course is available and share its title and course ID; no waitlist entry was created.\n- Do not promise automatic notification, a launch date, a discount, or a specific timeline — outbound WhatsApp alerts are not enabled yet. Say the request has been noted for the team.\n- If the same learner asks again for the same topic, calling again is safe; the server deduplicates and updates the existing entry.\n\nOutput: plain text confirmation. When a live course matches, the text names the matching course and its ID instead of confirming a waitlist entry.",
+    "description": "Record that a learner wants a course/topic that is not currently available, or asked to join a waitlist. Call ONLY after `search_courses` found no suitable live course, or when the learner explicitly asks to be waitlisted for something.\n\nRules:\n- `topic` is required: the course/topic the learner asked for, as a short clear phrase (e.g. \"System Design for Senior Engineers\"). Use their actual wording/intent, not a greeting. Every call stores what the learner actually asked.\n- Never ask for name, email, or phone. The conversation `phone_number` is already in the prompt: pass it as `phone` automatically. If the prompt has no phone, still call the tool without `phone`; do not block or ask for a number just to join a waitlist.\n- You may ask at most 1-3 brief optional follow-ups (preferred mode, level, budget range) if it feels natural, but MUST still call this tool with `topic` alone if the learner does not answer or declines. Do not interrogate.\n- Only pass `preferredMode`, `level`, `budgetMin`/`budgetMax`, `notes`, or `interestLevel` if the learner actually stated or clearly signalled them. Do not interrogate for interest level.\n- `interestLevel` is `casual`, `warm`, or `high`: infer from tone (casual = just exploring; warm = genuinely wants it; high = very eager). Omit if unclear.\n- Do NOT call if a matching live course exists — offer that course instead. If the tool returns a matched live course, tell the learner a matching course is available and share its title and course ID; no waitlist entry was created.\n- Do not promise automatic notification, a launch date, a discount, or a specific timeline — outbound WhatsApp alerts are not enabled yet. Say the request has been noted for the team.\n- If the same learner asks again for the same topic (even in a new session), call again. The server keeps one entry per learner+topic, increases their ask frequency, and raises interest; do not reject or ask them to use a different number.\n\nOutput: simple plain-text confirmation that the demand is saved (or the matching live course title/ID when matched). Keep it short and human.",
     "parameters": {
       "type": "object",
       "properties": {
@@ -15,7 +15,7 @@
         "phone": {
           "type": "string",
           "maxLength": 40,
-          "description": "Optional learner phone number. Use the agent prompt's conversation phone when available; do not ask for it just to join a waitlist. Never ask for name or email."
+          "description": "The conversation phone number from the agent prompt's `phone_number`. Pass it automatically; never ask the learner for their number just to join a waitlist. Never ask for name or email."
         },
         "preferredMode": {
           "type": "string",
@@ -41,6 +41,15 @@
           "type": "string",
           "maxLength": 1000,
           "description": "Optional short context the learner volunteered (e.g. goal or timeline). Do not include greetings or invented details."
+        },
+        "interestLevel": {
+          "type": "string",
+          "enum": [
+            "casual",
+            "warm",
+            "high"
+          ],
+          "description": "Optional interest/heat level from what the learner said or how they said it: casual (just exploring), warm (genuinely wants it), high (very eager). Omit if unclear; do not interrogate."
         }
       },
       "required": [
@@ -56,7 +65,7 @@
     "auth": "Authorization: Bearer <KFLOW_TOOL_API_KEY> (or X-API-Key)",
     "response": {
       "shape": "{ \"ok\": true, \"result\": \"...\" }",
-      "format": "Compact server-generated plain text confirmation with topic/waitlist summary. If a live course matches, the result names the matched course and ID and no waitlist entry is recorded."
+      "format": "Compact JSON with a short human-friendly `summary` confirmation (e.g. waitlist saved, repeat ask count, or matched course title/ID). Also includes `status`, `demandId`, `asks`, `askCount`, `interestLevel`, `waitlistCount`."
     }
   }
 }

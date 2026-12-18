@@ -1,5 +1,6 @@
 export type RefundStatus = "AI_TRIAGE" | "MANUAL_REVIEW" | "IN_PROCESS" | "COMPLETED";
 export type DemandStatus = "detected" | "considering" | "building" | "live";
+export type DemandInterest = "casual" | "warm" | "high";
 export type LogType = "email" | "whatsapp" | "broadcast";
 
 export type Sig = [text: string, warn?: number];
@@ -42,6 +43,8 @@ export interface DemandEntry {
   askedTopic: string | null;
   source: string | null;
   conversationId: string | null;
+  askCount: number;
+  interestLevel: DemandInterest;
   createdAt: string;
   updatedAt: string;
 }

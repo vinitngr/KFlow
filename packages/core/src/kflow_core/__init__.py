@@ -34,14 +34,16 @@ from .orders import (
     is_terminal,
 )
 from .demand import (
+    DEMAND_INTEREST_LEVELS,
     DEMAND_STATUSES,
     MATCH_THRESHOLD,
     candidate_score,
+    merge_entry_fields,
+    merge_interest_level,
     normalize_topic,
     should_merge_topic,
     topic_match_score,
     topic_tokens,
-    merge_entry_fields,
 )
 from .phone import normalize_phone
 from .progress import (
@@ -65,6 +67,7 @@ from .tags import (
 
 __all__ = [
     "ACTIVE_ENROLLMENT_STATUSES",
+    "DEMAND_INTEREST_LEVELS",
     "DEMAND_STATUSES",
     "STALLED_AFTER_DAYS",
     "ENROLLED_TAG_NAME",
@@ -109,4 +112,5 @@ __all__ = [
     "unpaid_tag_name",
     "unpaid_tag_slug",
     "merge_entry_fields",
+    "merge_interest_level",
 ]

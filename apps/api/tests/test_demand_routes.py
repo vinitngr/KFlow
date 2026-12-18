@@ -26,6 +26,8 @@ def test_anonymous_demand_creates_topic_without_waitlist(admin_client: TestClien
     body = response.json()
     assert body["action"] == "created"
     assert body["asks"] == 1
+    assert body["askCount"] == 1
+    assert body["interestLevel"] == "casual"
     assert body["waitlistCount"] == 0
     assert body["addedToWaitlist"] is False
 
@@ -34,9 +36,12 @@ def test_anonymous_demand_creates_topic_without_waitlist(admin_client: TestClien
     ).json()
     assert again["demandId"] == body["demandId"]
     assert again["asks"] == 2
+    assert again["waitlistCount"] == 0
 
 
-def test_identified_demand_dedupes_and_overwrites_details(admin_client: TestClient) -> None:
+def test_identified_demand_repeat_increments_ask_count_and_merges_details(
+    admin_client: TestClient,
+) -> None:
     headers = api_key_headers(admin_client)
     created_contact = admin_client.post(
         "/api/admin/contacts",
@@ -47,31 +52,89 @@ def test_identified_demand_dedupes_and_overwrites_details(admin_client: TestClie
         "topic": "Kubernetes for developers",
         "phone": "+919500000001",
         "preferredMode": "Online",
+        "interestLevel": "warm",
+        "conversationId": "conv-1",
     }
     first = admin_client.post("/api/tools/waitlist", json=payload, headers=headers).json()
     assert first["action"] == "created"
     assert first["asks"] == 1
+    assert first["askCount"] == 1
+    assert first["interestLevel"] == "warm"
     assert first["waitlistCount"] == 1
 
     second = admin_client.post(
         "/api/tools/waitlist",
-        json={**payload, "preferredMode": "Remote live", "budgetMax": 12000},
+        json={
+            **payload,
+            "topic": "I want to learn k8s from scratch",
+            "preferredMode": "Remote live",
+            "budgetMax": 12000,
+            "interestLevel": "high",
+            "conversationId": "conv-2",
+        },
         headers=headers,
     ).json()
     assert second["demandId"] == first["demandId"]
     assert second["action"] == "updated"
-    assert second["asks"] == 1
+    assert second["asks"] == 2
+    assert second["askCount"] == 2
+    assert second["interestLevel"] == "high"
     assert second["waitlistCount"] == 1
+
+    # A new session from the same phone bumps frequency again and never
+    # downgrades interest; the repeated wording is saved too.
+    third = admin_client.post(
+        "/api/tools/waitlist",
+        json={
+            "topic": "Any Kubernetes course?",
+            "phone": "+919500000001",
+            "interestLevel": "casual",
+            "conversationId": "conv-3",
+        },
+        headers=headers,
+    ).json()
+    assert third["demandId"] == first["demandId"]
+    assert third["asks"] == 3
+    assert third["askCount"] == 3
+    assert third["interestLevel"] == "high"
+    assert third["waitlistCount"] == 1
 
     listing = admin_client.get("/api/admin/demand").json()
     row = listing["demand"][0]
-    assert row["asks"] == 1
+    assert row["asks"] == 3
     assert row["format"] == "Remote live"
     assert row["budgetMax"] == 12000
     # Name/email come from the contacts table, not the tool payload.
     assert row["waitlist"][0]["learnerName"] == "Kabir Mehta"
     assert row["waitlist"][0]["email"] == "kabir@example.com"
+    assert row["waitlist"][0]["askCount"] == 3
+    assert row["waitlist"][0]["interestLevel"] == "high"
+    assert row["waitlist"][0]["askedTopic"] == "Any Kubernetes course?"
     assert len(row["waitlist"]) == 1
+
+
+def test_waitlist_uses_conversation_phone_automatically(admin_client: TestClient) -> None:
+    headers = {
+        **api_key_headers(admin_client),
+        "X-Phone-Number": "+919500000010",
+    }
+    payload = {"topic": "System design for senior engineers", "interestLevel": "high"}
+    first = admin_client.post("/api/tools/waitlist", json=payload, headers=headers).json()
+    assert first["waitlistCount"] == 1
+    assert first["askCount"] == 1
+    assert first["interestLevel"] == "high"
+
+    second = admin_client.post("/api/tools/waitlist", json=payload, headers=headers).json()
+    assert second["demandId"] == first["demandId"]
+    assert second["askCount"] == 2
+    assert second["asks"] == 2
+    assert second["waitlistCount"] == 1
+
+    listing = admin_client.get("/api/admin/demand").json()
+    entry = listing["demand"][0]["waitlist"][0]
+    assert entry["phone"] == "+919500000010"
+    assert entry["askCount"] == 2
+    assert entry["interestLevel"] == "high"
 
 
 def test_fuzzy_keyword_merges_into_existing_topic(admin_client: TestClient) -> None:
@@ -100,6 +163,7 @@ def test_live_course_match_returns_course_and_skips_demand(admin_client: TestCli
     assert response["action"] == "matched_course"
     assert response["matchedCourse"]["title"] == "Kubernetes for developers"
     assert response["demandId"] is None
+    assert response["askCount"] == 0
     assert admin_client.get("/api/admin/demand").json()["demand"] == []
 
 
