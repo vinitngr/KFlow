@@ -2,7 +2,7 @@
   "type": "function",
   "function": {
     "name": "request_demo",
-    "description": "Reserve a seat in a free demo class. Call it only after the learner clearly asks for a demo and you know the courseId from search_courses/get_course.\n\nBefore calling:\n- Collect the learner's full name, phone number (Kipps does not inject the WhatsApp number), and email. Email is REQUIRED because the mentor admits demo attendees to Google Meet by email \u2014 same rule as enrollment.\n- Pass batchId only when the learner picked a specific demo batch.\n\nWhat the tool does:\n- Creates the demo joiner as a pending request and assigns a seat when one is free.\n- If the workspace demo policy allows auto-approval and a seat is free, the joiner is approved immediately and the Meet link is returned. Otherwise the request stays pending for team approval and NO Meet link is returned yet.\n- If the demo is full, the learner goes on the demo waitlist \u2014 say so plainly.\n\nRules:\n- Never share a Meet link that this tool did not return.\n- Never call request_demo for a course whose demo is disabled; tell the learner there is no demo class for it.\n- If the learner already has an approved demo or reached the per-learner cap, say what the tool returns; do not promise extra sessions.",
+    "description": "Reserve a seat in a free demo class. Call it only after the learner clearly asks for a demo and you know the courseId from search_courses/get_course.\n\nBefore calling:\n- Collect or confirm the learner's full name, phone number from the agent prompt (ask only if it is missing), and email. Email is REQUIRED because the mentor admits demo attendees to Google Meet by email — same rule as enrollment. If the agent prompt already has an email, confirm it: \"I have [email] on file — is this the email you want to use for Google Meet and the demo invite?\" Otherwise ask for the correct email.\n- Pass batchId only when the learner picked a specific demo batch.\n\nWhat the tool does:\n- Creates the demo joiner as a pending request and assigns a seat when one is free.\n- If the workspace demo policy allows auto-approval and a seat is free, the joiner is approved immediately and the Meet link is returned. Otherwise the request stays pending for team approval and NO Meet link is returned yet.\n- If the demo is full, the learner goes on the demo waitlist \u2014 say so plainly.\n\nRules:\n- Never share a Meet link that this tool did not return.\n- Never call request_demo for a course whose demo is disabled; tell the learner there is no demo class for it.\n- If the learner already has an approved demo or reached the per-learner cap, say what the tool returns; do not promise extra sessions.",
     "parameters": {
       "type": "object",
       "properties": {
@@ -10,19 +10,19 @@
           "type": "string",
           "minLength": 1,
           "maxLength": 120,
-          "description": "Learner's full name."
+          "description": "Learner's full name. Use the name from the agent prompt when available; ask for the full name if only a first name is present."
         },
         "phone": {
           "type": "string",
           "minLength": 5,
           "maxLength": 40,
-          "description": "Learner's phone number collected in conversation. Required because Kipps does not inject the WhatsApp number."
+          "description": "Conversation phone number. Use the agent prompt's phone variable when available; ask the learner only if it is missing. Pass it explicitly — Kipps does not interpolate variables into tool arguments."
         },
         "email": {
           "type": "string",
           "format": "email",
           "maxLength": 320,
-          "description": "Learner's email, required so the mentor can admit them to the Google Meet demo class."
+          "description": "Learner's email, required so the mentor can admit them to the Google Meet demo class. Confirm the prompt email if present; otherwise ask. Never invent one."
         },
         "courseId": {
           "type": "string",

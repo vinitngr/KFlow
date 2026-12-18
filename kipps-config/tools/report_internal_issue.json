@@ -50,7 +50,7 @@
           "type": "string",
           "minLength": 5,
           "maxLength": 40,
-          "description": "Learner phone, only if already available and useful for follow-up."
+          "description": "Learner phone, only if useful for follow-up. Use the agent prompt's conversation phone; do not ask for it just to report an issue."
         }
       },
       "required": [

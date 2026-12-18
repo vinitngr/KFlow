@@ -2,7 +2,7 @@
   "type": "function",
   "function": {
     "name": "create_refund_request",
-    "description": "Open a refund claim for a learner. Call this ONLY after the learner clearly asks for a refund and has named the course or order. Do not call it speculatively or because the learner seems unhappy.\n\nBefore calling:\n- Collect the phone number used at enrollment (Kipps does not inject it).\n- Collect a short reason in the learner's words (e.g. \"gRPC module missing\", \"charged twice\", \"cannot attend the batch\").\n- Use the exact courseId/orderId from `get_learner_status`/`search_courses` when the learner mentions one.\n\nRules:\n- KFlow checks the refund policy (window, progress, amount, proof) and the team decides the outcome. NEVER promise approval, an amount, or a settlement date.\n- Idempotent: if an open claim already exists for the same order, the tool returns that claim instead of creating a duplicate \u2014 share it instead of re-raising.\n- If the tool says the claim was not created (outside window, needs proof, already settled), explain that reason to the learner; do not argue with the policy.",
+    "description": "Open a refund claim for a learner. Call this ONLY after the learner clearly asks for a refund and has named the course or order. Do not call it speculatively or because the learner seems unhappy.\n\nBefore calling:\n- Use the conversation phone from the agent prompt; ask only if it is missing. Never query a different number the learner mentions.\n- Collect a short reason in the learner's words (e.g. \"gRPC module missing\", \"charged twice\", \"cannot attend the batch\").\n- Use the exact courseId/orderId from `get_learner_status`/`search_courses` when the learner mentions one.\n\nRules:\n- KFlow checks the refund policy (window, progress, amount, proof) and the team decides the outcome. NEVER promise approval, an amount, or a settlement date.\n- Idempotent: if an open claim already exists for the same order, the tool returns that claim instead of creating a duplicate \u2014 share it instead of re-raising.\n- If the tool says the claim was not created (outside window, needs proof, already settled), explain that reason to the learner; do not argue with the policy.",
     "parameters": {
       "type": "object",
       "properties": {
@@ -10,7 +10,7 @@
           "type": "string",
           "minLength": 5,
           "maxLength": 40,
-          "description": "Phone number used at enrollment. Required because Kipps does not inject the WhatsApp number."
+          "description": "Conversation phone number from the agent prompt. Required; ask only if it is missing. Pass it explicitly — Kipps does not interpolate variables into tool arguments."
         },
         "reason": {
           "type": "string",

@@ -17,10 +17,13 @@ tool is ready to implement.
   phone number of the conversation in progress. The agent can never enumerate
   people, browse other learners, or query by email/name.
 - **The WhatsApp phone number is the identity.** No OTP in v1; the channel
-  already binds the number. It arrives as the `X-Phone-Number` header when
-  Kipps injects one, otherwise as the `phone` tool argument (verified via the
-  discovery ping: Kipps currently sends no header —
-  `kipps-config/ping-tool.md`). Write tools still validate server-side.
+  already binds the number. Kipps injects it into the **agent prompt**
+  (`phone_number`); the agent passes it as the `phone` tool argument. Kipps does
+  not interpolate API Function headers or auto-fill tool arguments. KFlow still
+  honours `X-Phone-Number` when present and rejects a header/argument mismatch.
+  Never ask for the number when the prompt already provides it. Write tools
+  still validate server-side. See
+  [`../kipps-config/prompt-variables.md`](../kipps-config/prompt-variables.md).
 - **Money is never confirmed by chat.** Payment tools report gateway-webhook
   truth or nothing ("not visible yet").
 - **Human-only actions stay human:** approving a refund, approving a demo
@@ -53,7 +56,7 @@ tool is ready to implement.
 - **Live as:** `GET /api/tools/courses/{courseId}`.
 
 ### `enroll_learner` — enroll + payment link
-- **Input:** `name`, `phone?` (production: `X-Phone-Number` header is the identity), `email?`, `courseId`, `batchId?`, `idempotencyKey?`.
+- **Input:** `name`, `phone?` (conversation phone from the agent prompt; `X-Phone-Number` still honoured when present), `email` (required for Google Meet), `courseId`, `batchId?`, `idempotencyKey?`.
 - **Behavior:** find-or-create the contact by phone, enforce the workspace enrollment policy, create (or reuse) the pending order + Razorpay payment link. Never duplicates on retries.
 - **Live as:** `POST /api/tools/enroll_learner`.
 
@@ -90,7 +93,7 @@ tool is ready to implement.
 - **Returns:** learner id, courseId, batchId, enrollment id.
 
 ### `get_learner_status`
-- **Input:** `phone` (the conversation's number).
+- **Input:** `phone` (conversation phone from the agent prompt).
 - **Returns:** every course the person is in, batch, learner status, progress %. Phone-locked read.
 
 ### `get_course_progress`

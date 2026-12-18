@@ -22,8 +22,10 @@ class ToolPingOrganization(BaseModel):
 class ToolPingIdentity(BaseModel):
     """The conversation identity the call arrived with, and where it came from.
 
-    `source` is `header` (the `X-Phone-Number` header, production path),
-    `query`/`body` (development-only conveniences) or `none`."""
+    `source` is `header` (the `X-Phone-Number` header), `query`/`body`
+    (development-only conveniences) or `none`. The agent-prompt path does not
+    reach `ping`; it is proven by the concrete tool arguments.
+    """
 
     phone: str | None = None
     source: str

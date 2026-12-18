@@ -2,7 +2,7 @@
   "type": "function",
   "function": {
     "name": "enroll_learner",
-    "description": "Enroll a learner in a live course and return a Razorpay payment link. Call only after `search_courses`/`get_course` and the learner has clearly chosen the course they want.\n\nRequired information to collect first:\n- Full name.\n- Phone number. Kipps does not inject the WhatsApp number, so ask for it. Enrollment and payment need this number.\n- Email. This is REQUIRED because the mentor admits learners to Google Meet using this email. If the learner refuses to share an email, do not enroll; explain that the mentor needs it for Google Meet access.\n- Use the exact `courseId` returned by `search_courses`. Pass `batchId` only if the learner selected a specific batch.\n\nAfter calling:\n- Share the returned payment link exactly as given.\n- Never say the payment is confirmed. Payment truth must come from `get_learner_status`.\n- If the tool returns an existing pending order/link, share that same link; do not create a duplicate enrollment.\n- If the course is not live, full, or not enrollable, do not force enrollment; offer another course or `join_waitlist`.",
+    "description": "Enroll a learner in a live course and return a Razorpay payment link. Call only after `search_courses`/`get_course` and the learner has clearly chosen the course they want.\n\nRequired information to collect or confirm first:\n- Full name. Use the name from the agent prompt when available; confirm it, and ask for the full name if only a first name is present.\n- Phone number. Use the conversation phone from the agent prompt when available; never ask for it if it is already there. Ask only if it is missing. Enrollment and payment need this number.\n- Email. This is REQUIRED because the mentor admits learners to Google Meet using this email. If the agent prompt already has an email, confirm it: \"I have [email] on file — is this the email you want to use for Google Meet and the payment receipt?\" If it is missing or wrong, ask for the correct one. Never invent an email. If the learner refuses to share one, do not enroll; explain that the mentor needs it for Google Meet access.\n- Use the exact `courseId` returned by `search_courses`. Pass `batchId` only if the learner selected a specific batch.\n\nAfter calling:\n- Share the returned payment link exactly as given.\n- Never say the payment is confirmed. Payment truth must come from `get_learner_status`.\n- If the tool returns an existing pending order/link, share that same link; do not create a duplicate enrollment.\n- If the course is not live, full, or not enrollable, do not force enrollment; offer another course or `join_waitlist`.",
     "parameters": {
       "type": "object",
       "properties": {
@@ -10,19 +10,19 @@
           "type": "string",
           "minLength": 1,
           "maxLength": 120,
-          "description": "Learner's full name."
+          "description": "Learner's full name. Use the name from the agent prompt when available; ask for the full name if only a first name is present."
         },
         "phone": {
           "type": "string",
           "minLength": 5,
           "maxLength": 40,
-          "description": "Learner's phone number collected in conversation. Required because Kipps does not inject the WhatsApp number."
+          "description": "Conversation phone number. Use the agent prompt's phone variable when available; ask the learner only if it is missing. Pass it explicitly — Kipps does not interpolate variables into tool arguments."
         },
         "email": {
           "type": "string",
           "format": "email",
           "maxLength": 320,
-          "description": "Learner's email, required for Google Meet admission and the payment link."
+          "description": "Learner's email, required for Google Meet admission and the payment receipt. Confirm the prompt email if present; otherwise ask. Never invent one."
         },
         "courseId": {
           "type": "string",

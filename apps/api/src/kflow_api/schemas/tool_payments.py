@@ -1,9 +1,10 @@
 """Agent-facing enrollment/payment tool shapes (Kipps → KFlow).
 
-Phone-locked by design: the WhatsApp number in `X-Phone-Number` is the
-conversation identity, so an agent can only ever touch its own learner's data.
-Responses carry the decision, not the internals: `summary` tells the agent what
-to say/do next, and the fields are only what a learner can act on.
+Phone-locked by design: the conversation phone arrives in the `phone` tool
+argument (Kipps injects it into the agent prompt) or `X-Phone-Number`, so an
+agent can only ever touch its own learner's data. Responses carry the decision,
+not the internals: `summary` tells the agent what to say/do next, and the fields
+are only what a learner can act on.
 """
 
 from __future__ import annotations
@@ -42,8 +43,9 @@ class ToolOrderStatusResponse(BaseModel):
 class ToolOrderRequest(BaseModel):
     """Create an order/payment link or look one up, addressed by phone.
 
-    `phone` is only needed when the `X-Phone-Number` header is missing (local
-    testing); in production the header is the conversation identity.
+    `phone` is the normal production path (the agent reads it from the Kipps
+    prompt). `X-Phone-Number` is still honoured when present; a mismatch is
+    rejected.
     """
 
     phone: str | None = Field(default=None, max_length=40)

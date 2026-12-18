@@ -1,10 +1,16 @@
 """Identity interception for Kipps tool calls.
 
 The WhatsApp phone number is the conversation identity for `/api/tools/*`.
-In production Kipps sends it as the `X-Phone-Number` header. This middleware
-resolves that identity once per request and stashes it in `request.state`, so
-every tool route reads the same value instead of re-declaring the header —
-and the diagnostic ping can show exactly what arrived.
+Kipps injects it into the agent prompt (`phone_number`); the agent passes it
+explicitly as the `phone` tool argument. Kipps does not interpolate API
+Function headers or tool arguments. KFlow still honours an `X-Phone-Number`
+header when present (future-proofing and local tooling) and rejects a
+header/argument mismatch.
+
+This middleware resolves the header/query identity once per request and stashes
+it in `request.state`, so every tool route reads the same value instead of
+re-declaring the header — and the diagnostic ping can show exactly what
+arrived. Tool services resolve the `phone` argument against that identity.
 
 Development convenience: outside Kipps (curl, scripts) the number can also be
 passed as a `?phone=` query parameter. Production ignores the query param so

@@ -29,12 +29,12 @@ from kflow_api.services import enrollments
 def tool_phone(header_phone: str | None, body_phone: str | None) -> str:
     """Resolve the conversation identity for a tool call.
 
-    Preference order: the `X-Phone-Number` header (Kipps may inject it one
-    day), then the `phone` tool argument. Verified via the discovery ping:
-    Kipps currently sends no header at all (kipps-config/ping-tool.md), so the
-    argument is the working identity — the API key already authenticates the
-    caller, the phone only says which conversation it serves. When both are
-    present they must agree — a mismatch means the agent sent the wrong number.
+    Preference order: the `X-Phone-Number` header (when present), then the
+    `phone` tool argument. Kipps injects the conversation phone into the agent
+    prompt, not into HTTP headers, so the argument is the production path; the
+    API key already authenticates the caller, and the phone only says which
+    conversation the call serves. When both are present they must agree — a
+    mismatch means the agent sent the wrong number.
     """
     header = (header_phone or "").strip()
     body = (body_phone or "").strip()

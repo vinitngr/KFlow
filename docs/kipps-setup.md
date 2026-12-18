@@ -15,10 +15,30 @@ The repo folder `kipps-config/` holds the artifacts we own and hand to Kipps.
 
 | Artifact | Purpose | Status |
 | --- | --- | --- |
-| System prompt | Kipps' conversational instructions for this workspace | TBD |
-| Tool definitions (`tools/`) | OpenAI-style function JSON with descriptions, input schemas, and the KFlow route reference for each tool | Draft: `search_courses.json`, `get_course.json`, `join_waitlist.json` |
+| System prompt | Kipps' conversational instructions for this workspace | `kipps-config/PROMPT_PROD.md` (production); prepend `kipps-config/PROMPT_DEV.md` for development |
+| Prompt variables | Documents the `<debug_variables>` block, what each value means, and the fallback rules | `kipps-config/prompt-variables.md` (verified 2026-12-18) |
+| Tool definitions (`tools/`) | OpenAI-style function JSON with descriptions, input schemas, and the KFlow route reference for each tool | Draft: `search_courses.json`, `get_course.json`, `join_waitlist.json`, and the rest of `kipps-config/tools/` |
 | Template texts | Approved WhatsApp templates and their variables | Draft in `templates/templates.json` |
-| KB docs | Knowledge base content Kipps can answer from | TBD |
+| KB docs | Knowledge base content Kipps can answer from | `kb/refund-policy.md`; expand as needed |
+
+Kipps injects these contact/conversation values into the **agent prompt only**:
+
+```text
+<debug_variables>
+phone_number: {{phone_number}}
+name: {{first_name}} {{last_name}}
+email: {{email}}
+source: {{source}}
+tags: {{tags}}
+</debug_variables>
+```
+
+The agent reads the rendered `phone_number` and passes it explicitly as the
+`phone` tool argument. This is **not** header interpolation: a header configured
+as `X-Phone-Number: {{phone_number}}` arrives literally, and Kipps does not
+auto-fill tool arguments. See
+[`../kipps-config/prompt-variables.md`](../kipps-config/prompt-variables.md) for
+availability/fallback rules and the tool mapping.
 
 The tool files in `kipps-config/tools/` are our agent-facing definitions; each
 one carries an `x-kflow` block with the backend `https://kflowb.orcn.dev`
@@ -41,7 +61,9 @@ wrong.
    `/api/kipps/events`). How Kipps stores this is **TBD**.
 4. **Load the tool manifest / function JSON** into Kipps. Format and import
    method **TBD**.
-5. **Load the system prompt** and KB docs. Format **TBD**.
+5. **Load the system prompt** (`kipps-config/PROMPT_PROD.md`, or prepend the
+   `kipps-config/PROMPT_DEV.md` overlay for a test workspace) and the KB docs.
+   Format **TBD**.
 6. **Submit templates** for approval. Whether approval happens in Kipps, Meta,
    or both is **TBD**.
 7. **Configure outbound** (`KIPPS_API_TOKEN`, base URL) once Kipps provides
@@ -65,12 +87,15 @@ The response includes the **organization the key belongs to** (DB lookup, not
 hardcoded), the **conversation identity** (phone + where it came from), and the
 **redacted headers + body** Kipps sent.
 
-When Kipps is configured to pass the learner's WhatsApp number (e.g. an
-`X-Phone-Number` header), the ping shows its exact header name and value —
-that is how the identity contract gets verified in
-[`kipps/discovery-log.md`](./kipps/discovery-log.md). In development the same
-endpoints accept a `?phone=` query parameter or a `phone` body field so tools
-can be exercised outside Kipps.
+Kipps injects the learner's WhatsApp number into the **agent prompt**
+(`phone_number`), not into API Function headers or tool arguments. The ping only
+shows what arrives on the HTTP request, so it cannot verify the prompt path. Use
+the Kipps WhatsApp logs
+(`https://app.kipps.ai/whatsapp-logs/?phone=<number>`, with the test number) to
+confirm the rendered prompt contains real values, not literal placeholders. In
+development the same endpoints still accept a `?phone=` query parameter or a
+`phone` body field so tools can be exercised outside Kipps; `X-Phone-Number` is
+still honoured when present.
 
 ## First-hour test (planned)
 
@@ -94,6 +119,8 @@ Do not fake a successful outbound send before Kipps' API is confirmed.
 - Public API base URL (TBD per environment).
 - Inbound credentials / signing scheme.
 - Tool manifest and descriptions.
+- System prompt (`kipps-config/PROMPT_PROD.md`) and prompt-variable rules
+  (`kipps-config/prompt-variables.md`).
 - Example tool requests/responses from our contract.
 - Event expectations (our internal model; Kipps' payload stays TBD).
 - Template names and variable lists, once written.
@@ -108,6 +135,8 @@ Linked from [`kipps/README.md`](./kipps/README.md#information-we-need-from-kipps
 - Template approval flow.
 - Outbound API auth, send endpoints, errors, and rate limits.
 - Event names, payloads, signature, and retries.
+- Confirmation of prompt-variable availability and formats (`email`, `source`,
+  `tags`) for every contact.
 
 Record every confirmed answer in
 [`kipps/discovery-log.md`](./kipps/discovery-log.md) with the date and source

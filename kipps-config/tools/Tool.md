@@ -10,6 +10,23 @@ Agent-facing responses should be compact text:
 { "ok": true, "result": "..." }
 ```
 
+## Learner identity and prompt variables
+
+Kipps injects `phone_number`, `first_name`, `last_name`, `email`, `source`, and
+`tags` into the **agent prompt only** (see
+[`../prompt-variables.md`](../prompt-variables.md)). Kipps does not interpolate
+API Function headers and does not auto-fill tool arguments.
+
+- The agent reads `phone_number` from the prompt and passes it as `phone` to the
+  phone-locked tools. Never ask for the number when it is already in the prompt;
+  ask only when it is missing or unresolved.
+- For `enroll_learner` and `request_demo`, the agent confirms the prompt name
+  and email. Email is required for Google Meet access; if the prompt has one,
+  confirm it, otherwise ask. Never invent an email.
+- `source` and `tags` are context only; they are never tool arguments.
+- Headers stay static. `X-Phone-Number: {{phone_number}}` arrives literally and
+  KFlow treats it as absent.
+
 ## Current tools
 
 | Tool | Type | Method | Endpoint | Required arguments | Optional arguments | Backend |
@@ -48,7 +65,8 @@ Agent-facing responses should be compact text:
 - Meet URL is never exposed by public course discovery. It is returned only
   when the learner is enrolled and access is allowed.
 - `enroll_learner` requires `email`: the mentor admits learners to Google Meet
-  using that email.
+  using that email. If Kipps provides an email in the prompt, confirm it before
+  enrolling; otherwise ask. Same rule for `request_demo`.
 - Demo info surfaces through `get_course(section="demo")` plus one "free demo available" line in search/get overview when a course has a demo enabled.
 - `request_demo` requires `name`, `phone`, `email` (email for the Meet invite, same rule as enrollment); it reserves a pending seat, auto-approves when the demo policy allows, and returns the Meet link only once approved.
 - Refund policy is NOT a tool. It lives in the Kipps KB (`kipps-config/kb/refund-policy.md`) so the agent can explain it; final eligibility is only ever checked by `create_refund_request` on the backend.

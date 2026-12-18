@@ -529,6 +529,15 @@ Errors: `CONFIG_ERROR` if required Kipps config is missing; `UPSTREAM_ERROR` /
 
 ## Cross-cutting behaviour
 
+### Learner identity
+
+Kipps injects the conversation phone into the **agent prompt** (`phone_number`;
+see [`../../kipps-config/prompt-variables.md`](../../kipps-config/prompt-variables.md)).
+The agent sends it as the `phone` tool argument on phone-locked tools. Kipps
+does not interpolate API Function headers or auto-fill tool arguments, so the
+value must be explicit. KFlow also accepts `X-Phone-Number` when present; if
+both are sent and disagree, the request is rejected.
+
 ### Idempotency
 
 - `create_refund_request`: idempotent per order + active claim.

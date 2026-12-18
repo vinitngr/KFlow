@@ -33,6 +33,7 @@ These are the only confirmed facts about the integration:
 | 4 | We expose our own endpoint; Kipps passes a credential in a header | user | 2026-12-14 |
 | 5 | We have a Kipps API token to call Kipps | user | 2026-12-14 |
 | 6 | Single organisation, no multi-tenancy | user | 2026-12-14 |
+| 7 | Kipps injects contact/conversation values into the **agent prompt** via `<debug_variables>`: `phone_number`, `first_name`, `last_name`, `email`, `source`, `tags`. This works in agent instructions only; it does not populate API Function headers or tool arguments | user + Kipps WhatsApp logs | 2026-12-18 |
 
 Everything below is **not** confirmed unless a row says `verified`.
 
@@ -44,7 +45,7 @@ Everything below is **not** confirmed unless a row says `verified`.
 | 2 | Versioning | Path/header/date versioning | TBD |
 | 3 | Auth | Token header, scopes, expiry, rotation | TBD |
 | 4 | Workspace | How workspace is identified | TBD |
-| 5 | Sender | How phone number id is identified — ping showed **no header at all**; likely tool argument mapped in Kipps config (see `kipps-config/ping-tool.md`) | TBD |
+| 5 | Sender | How phone number id is identified — learner identity is now available in the agent prompt (`phone_number`); sender/workspace id is still TBD (ping showed no header at all; see `kipps-config/ping-tool.md`) | TBD |
 | 6 | Send text | Method, path, body, response | TBD |
 | 7 | Send template | Name/language/variables/components | TBD |
 | 8 | Send media | Link vs upload, kinds, limits | TBD |
@@ -56,18 +57,20 @@ Everything below is **not** confirmed unless a row says `verified`.
 | 14 | Events | Names, payloads, signature, retries | TBD |
 | 15 | Templates | Who creates/approves | TBD |
 | 16 | Delivery status | Values and source | TBD |
-| 17 | Tool calls | What Kipps sends on tool calls — headers (incl. the learner-phone header name), body fields. Discoverable via `POST /api/tools/ping` | TBD |
+| 17 | Tool calls | What Kipps sends on tool calls — headers (incl. the learner-phone header name), body fields. Prompt variables now give the agent the learner phone, but HTTP headers/body are still unverified. Discoverable via `POST /api/tools/ping` | partially verified (prompt path 2026-12-18; HTTP path still TBD) |
 | 18 | Contacts | List/search contacts, look up by phone, create, update (tags full-array replace), source values, error envelope for contacts API | verified from user-provided API reference + live smoke (2026-12-16) |
 | 19 | Kipps UI functions | Does Kipps expose built-in Tag Contact / Assign to Human Agent / Notify Team / campaign tag triggers? Visible in UI, but API/webhook behaviour is unknown | partially verified from user-provided UI screenshots (2026-12-17) — see "Verified Kipps UI capabilities" |
 | 20 | Events | Does a Kipps Tag Contact call or campaign tag trigger emit a webhook/event to KFlow, or can a campaign call an API Function? | TBD |
 | 21 | Assignees | How do we map a KFlow team member to a Kipps assignee (`{id, name}`, no email)? Can assignment be set via API/flow? | TBD |
+| 22 | Prompt variables | Are `email`, `source`, and `tags` always present? What exact formats (tags list vs CSV, source enum) and when are they blank? | partially verified: names + injection point from user (2026-12-18); availability/format TBD |
 
 ## Verified endpoints
 
 | Date | Area | Method + path | What we learned | Source | Doc updated |
 | --- | --- | --- | --- | --- | --- |
-| 2026-12-16 | Tool calls (inbound) | `POST /api/tools/ping` | Kipps sends **no learner-phone header**; body is `{message, source}` only; remaining headers are tracing (sentry-trace, baggage, cf-*, x-forwarded-*). Learner identity must arrive as a tool argument or a Kipps-side header — see open question 5 | real Kipps tool call via ping | `kipps-config/ping-tool.md`, `tools-catalog.md` |
-| 2026-12-17 | Tool calls (inbound) | `POST /api/tools/ping` | API Function header values are static: `{{phone_number}}` arrives literally. Attributes are AI-extracted: a `Phone` attribute only arrived after the agent asked the user; session phone is not injected. `{{...}}` placeholders are ignored by KFlow identity resolution | live ping via Kipps with header `X-Phone-Number: {{phone_number}}` and `Phone` attribute | `kipps-config/ping-tool.md` |
+| 2026-12-16 | Tool calls (inbound) | `POST /api/tools/ping` | Kipps sends **no learner-phone header**; body is `{message, source}` only; remaining headers are tracing (sentry-trace, baggage, cf-*, x-forwarded-*). Learner identity must arrive as a tool argument or a Kipps-side header (resolved for agent calls via prompt variables on 2026-12-18 — see below) | real Kipps tool call via ping | `kipps-config/ping-tool.md`, `tools-catalog.md` |
+| 2026-12-17 | Tool calls (inbound) | `POST /api/tools/ping` | API Function header values are static: `{{phone_number}}` arrives literally. Attributes are AI-extracted: a `Phone` attribute only arrived after the agent asked the user; session phone is not injected into API Function headers or attributes automatically. `{{...}}` placeholders are ignored by KFlow identity resolution. (Prompt injection confirmed separately 2026-12-18.) | live ping via Kipps with header `X-Phone-Number: {{phone_number}}` and `Phone` attribute | `kipps-config/ping-tool.md` |
+| 2026-12-18 | Agent prompt | Kipps agent instructions | `<debug_variables>` renders `{{phone_number}}`, `{{first_name}}`, `{{last_name}}`, `{{email}}`, `{{source}}`, `{{tags}}` with contact/conversation values. This is agent-instructions only: Kipps does not interpolate API Function headers or auto-fill tool arguments. The agent reads the prompt value and passes `phone` explicitly. | user-confirmed Kipps prompt + [WhatsApp logs](https://app.kipps.ai/whatsapp-logs/) | `kipps-config/prompt-variables.md`, `kipps-config/PROMPT_PROD.md`, `docs/kipps-setup.md`, `kipps-config/tools/*.json` |
 | 2026-12-16 | Credentials | `GET /tenant/credential-test/` | Response `{ "message": "Credentials are valid." }`; auth header `Authorization: Api-Key <key>`; base URL `https://backend.kipps.ai` | user-provided Kipps API reference | `client-api.md` |
 | 2026-12-16 | Contacts | `GET /api/v1/contacts/contacts/` | Paginated list; query `page`, `page_size`, `search` (phone/name/email); response `count`, `next`, `previous`, `results[]` | user-provided Kipps API reference | `client-api.md` |
 | 2026-12-16 | Contacts | `GET /api/v1/contacts/view-details/{phone_number}/` | Single sparse contact object by phone; **unknown phones return HTTP 200** with `{"id": null, "email": null, "tags": [], "custom_fields": {}, "source": null}` rather than 404. `id` is nullable and must be checked before using the contact | user-provided API reference + live API call | `contacts-api.md`, `domain/tags.md` |
@@ -119,6 +122,7 @@ fact becomes verified or the assumption is dropped.
 | One workspace per deployment | `README.md` | confirmed by user (single org) |
 | Kipps can call our HTTP endpoint | `tools-api.md` | confirmed by user |
 | Kipps will send events | `events-api.md` | TBD |
+| `email`, `source`, and `tags` are present and correctly formatted for every contact in the prompt | `kipps-config/prompt-variables.md` | TBD — variable names and injection point verified; availability/format not guaranteed |
 
 ## Template for a new discovery
 
@@ -139,4 +143,7 @@ fact becomes verified or the assumption is dropped.
 - [ ] Ask for event/webhook docs and a sample delivery.
 - [ ] Ask for template management and approval flow.
 - [ ] Capture one real sandbox send response (redacted) and mark it verified.
+- [ ] Confirm whether `email`, `source`, and `tags` are always present and what
+  exact formats (`tags` list vs CSV, `source` enum) they use; capture a redacted
+  prompt log.
 - [ ] Update `client-api.md` only after the above.

@@ -27,6 +27,11 @@ with WhatsApp Cloud API shapes.
    still to be confirmed; our server verifies it).
 6. KFlow has a Kipps API token so it can call Kipps' API.
 7. One organisation, one workspace. No multi-tenancy.
+8. Kipps injects contact/conversation values (`phone_number`, `first_name`,
+   `last_name`, `email`, `source`, `tags`) into the **agent prompt** via
+   `<debug_variables>`. This is agent-instructions only; it does not populate
+   API Function headers or tool arguments. The agent passes the phone explicitly
+   as the `phone` tool argument.
 
 ## Two directions of traffic
 
