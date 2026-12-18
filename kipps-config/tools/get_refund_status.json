@@ -2,7 +2,7 @@
   "type": "function",
   "function": {
     "name": "get_refund_status",
-    "description": "Phone-locked read of a learner's refund claims. Use it when the learner asks: \"what happened to my refund?\", \"when will I get my money back?\", \"why was my refund declined?\", or quotes a refund ID.\n\nIdentity:\n- Use the conversation phone from the agent prompt. If it is missing, ask once for the number used at enrollment. Never look up another person's refund, and never query a different number the learner mentions; log `request_team_help` instead.\n- With no `requestId`, return their open and recent claims. With `requestId`, return that one claim in detail.\n\nRules:\n- Never expose other learners' claims, internal review notes, or policy internals.\n- Never promise money has arrived. Say what the claim status says (requested / needs review / processing / settled / declined) and, when present, the expected processing time.\n- If a claim was declined, read the given reason from the result; do not invent reasons. Offer `create_refund_request` only if the learner has a new or different claim.",
+    "description": "Phone-locked status check for refund claims. Use when the learner asks whether a refund is being reviewed, processed, settled, or declined. Pass the conversation phone from the agent prompt; ask for it only if missing. Never query a different number the learner mentions or reveal another learner's claims. This tool returns each matching claim's ID and status only. It does not return internal notes, decline reasons, amounts, processing estimates, or proof details, so do not invent or promise any of those. If no claim is found, offer to record a refund request only when the learner is making a new claim.",
     "parameters": {
       "type": "object",
       "properties": {
@@ -10,18 +10,16 @@
           "type": "string",
           "minLength": 5,
           "maxLength": 40,
-          "description": "Conversation phone number from the agent prompt. Required; ask only if it is missing. Pass it explicitly — Kipps does not interpolate variables into tool arguments."
+          "description": "Conversation phone number from the agent prompt. Required; ask only if it is missing."
         },
         "requestId": {
           "type": "string",
           "minLength": 1,
           "maxLength": 36,
-          "description": "Optional refund ID (e.g. RFD-1042) to fetch one claim in detail."
+          "description": "Optional refund claim ID to check a specific claim."
         }
       },
-      "required": [
-        "phone"
-      ],
+      "required": ["phone"],
       "additionalProperties": false
     }
   },
@@ -32,7 +30,7 @@
     "auth": "Authorization: Bearer <KFLOW_TOOL_API_KEY> (or X-API-Key)",
     "response": {
       "shape": "{ \"ok\": true, \"result\": \"...\" }",
-      "format": "Plain text: one line per claim (id, course/order, amount, status) or full detail with a short timeline when requestId is given. Include the expected processing time when the policy defines one."
+      "format": "Plain text: one line per matching claim with its ID and status only."
     }
   }
 }

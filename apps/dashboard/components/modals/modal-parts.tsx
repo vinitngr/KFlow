@@ -8,6 +8,7 @@ const statusTone: Record<string, string> = {
   MANUAL_REVIEW: "bg-warn-bg text-warn",
   IN_PROCESS: "bg-accent-bg text-accent",
   COMPLETED: "bg-success-bg text-success",
+  DECLINED: "bg-danger-bg text-danger",
 };
 
 export function ModalHead({ id, status, label }: { id: string; status: string; label: string }) {

@@ -80,6 +80,7 @@ class NotificationSettings(BaseModel):
     demoRejected: bool = True
     classStartingSoon: bool = True
     classStartingMinutes: int = Field(60, ge=5, le=1440)
+    refundReceived: bool = True
     refundStatusUpdated: bool = True
     coursePublished: bool = True
     waitlistJoined: bool = True
@@ -116,7 +117,7 @@ FIELD_SPECS: dict[str, list[dict[str, Any]]] = {
     "refundPolicy": [
         _spec("autoThreshold", "number", "Auto-check threshold", "Claims at or above this score are pre-verified and wait for one-click approval.", min=50, max=100, unit="%"),
         _spec("highValue", "number", "High-value gate", "Refunds above this amount, or with no proof, go to Needs review.", min=0, unit="₹"),
-        _spec("windowDays", "number", "Refund window", "Days from purchase inside which a refund can be raised.", min=1, max=90, unit="days"),
+        _spec("windowDays", "number", "Refund window", "Advisory days from payment; later claims need a documented policy exception.", min=1, max=90, unit="days"),
         _spec("progressLimit", "number", "Progress limit", "Learners past this course progress are not auto-approved.", min=0, max=100, unit="%"),
         _spec("processingDays", "number", "Processing time", "Expected number of days shown to learners until the refund settles.", min=1, max=60, unit="days"),
         _spec("allowPartialRefunds", "boolean", "Allow partial refunds", "Let admins refund part of the order instead of the full amount."),
@@ -164,7 +165,8 @@ FIELD_SPECS: dict[str, list[dict[str, Any]]] = {
         _spec("demoRejected", "boolean", "Demo rejected", "Tell the prospect their demo request was declined."),
         _spec("classStartingSoon", "boolean", "Class starting soon", "Send a reminder before a live session begins."),
         _spec("classStartingMinutes", "number", "Reminder lead time", "Minutes before the class the reminder is sent.", min=5, max=1440, unit="min"),
-        _spec("refundStatusUpdated", "boolean", "Refund status updated", "Tell the learner when their refund moves to a new stage."),
+        _spec("refundReceived", "boolean", "Refund received", "Queue acknowledgement intent when a refund is received; delivery integration is pending."),
+        _spec("refundStatusUpdated", "boolean", "Refund status updated", "Record notification intent for refund stage changes; delivery integration is pending."),
         _spec("coursePublished", "boolean", "Course published", "Notify interested learners when a course goes live."),
         _spec("waitlistJoined", "boolean", "Waitlist joined", "Confirm a learner joined a course waitlist."),
         _spec("quietHoursEnabled", "boolean", "Enable quiet hours", "Hold notifications until the quiet window ends."),

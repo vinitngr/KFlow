@@ -13,6 +13,7 @@ from kflow_api.routes.admin import (
     email,
     enrollments,
     health,
+    refunds,
     settings,
     tags,
     team,
@@ -34,3 +35,4 @@ router.include_router(tags.router)
 router.include_router(enrollments.router)
 router.include_router(demand.router)
 router.include_router(health.router)
+router.include_router(refunds.router)

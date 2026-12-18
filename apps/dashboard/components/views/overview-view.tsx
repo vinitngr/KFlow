@@ -1,19 +1,21 @@
 "use client";
 
 import { useKFlow } from "@/hooks/use-kflow";
+import { useRefunds } from "@/hooks/use-refunds";
 import { Spark } from "@/components/charts";
 import { Kpi, Lozenge, Panel, PanelTitle, Pill, Track } from "@/components/ui/primitives";
 import { inr, sum } from "@/lib/utils";
 
 export function OverviewView() {
   const { data, goAndOpen } = useKFlow();
+  const { refunds } = useRefunds();
 
-  const openRef = data.tickets.filter((t) => t.st !== "COMPLETED");
-  const refVal = sum(openRef.map((t) => t.amt));
+  const openRef = refunds.filter((r) => r.status !== "COMPLETED" && r.status !== "DECLINED");
+  const refVal = sum(openRef.map((r) => r.amount ?? 0));
   const lives = data.courses.filter((c) => c.status === "Live");
   const avgProg = lives.length ? Math.round(sum(lives.map((c) => c.prog)) / lives.length) : 0;
   const topD = [...data.demand].filter((d) => d.status !== "live").sort((a, b) => b.asks - a.asks).slice(0, 4);
-  const needReview = data.tickets.filter((t) => t.st === "MANUAL_REVIEW").length;
+  const needReview = refunds.filter((r) => r.status === "MANUAL_REVIEW").length;
 
   return (
     <>
@@ -30,7 +32,7 @@ export function OverviewView() {
       <div className="px-8 pt-5 pb-11">
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
           <Kpi label="Open refund value" value={inr(refVal)} detail={`${openRef.length} claims open`} />
-          <Kpi label="Needs review" value={String(needReview)} detail={`${data.tickets.length} claims total`} />
+          <Kpi label="Needs review" value={String(needReview)} detail={`${refunds.length} claims total`} />
           <Kpi label="Live courses" value={String(lives.length)} detail={`${data.courses.length} total`} />
           <Kpi label="Avg course progress" value={`${avgProg}%`} detail="across live courses" />
         </div>

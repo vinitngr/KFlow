@@ -2,7 +2,7 @@
   "type": "function",
   "function": {
     "name": "create_refund_request",
-    "description": "Open a refund claim for a learner. Call this ONLY after the learner clearly asks for a refund and has named the course or order. Do not call it speculatively or because the learner seems unhappy.\n\nBefore calling:\n- Use the conversation phone from the agent prompt; ask only if it is missing. Never query a different number the learner mentions.\n- Collect a short reason in the learner's words (e.g. \"gRPC module missing\", \"charged twice\", \"cannot attend the batch\").\n- Use the exact courseId/orderId from `get_learner_status`/`search_courses` when the learner mentions one.\n\nRules:\n- KFlow checks the refund policy (window, progress, amount, proof) and the team decides the outcome. NEVER promise approval, an amount, or a settlement date.\n- Idempotent: if an open claim already exists for the same order, the tool returns that claim instead of creating a duplicate \u2014 share it instead of re-raising.\n- If the tool says the claim was not created (outside window, needs proof, already settled), explain that reason to the learner; do not argue with the policy.",
+    "description": "Open a refund claim only after the learner clearly asks and names a course or order. Use the conversation phone from the prompt as phone. Ask for their reason in their own words and select a reason category. If they give a different purchase/refund phone, pass it as refundPhone; never present a matching contact as proof of ownership. Ask for payment or transaction proof if available, but do not request bank, card, UPI or OTP credentials. Use an exact orderId/courseId from tools when available; otherwise pass courseTitle. Pass one stable idempotencyKey for this request and reuse it on retries. KFlow records claims even when policy checks fail; humans verify identity and decide exceptions. Never promise approval, amount or settlement date. Acknowledgement templates are not yet sent.",
     "parameters": {
       "type": "object",
       "properties": {
@@ -18,6 +18,11 @@
           "maxLength": 500,
           "description": "Short learner-facing reason for the refund, in their words."
         },
+        "refundPhone": { "type": "string", "minLength": 5, "maxLength": 40, "description": "Purchase phone when different from the conversation phone; this is an unverified claim." },
+        "reasonCode": { "type": "string", "enum": ["not_as_described", "schedule_conflict", "access_issue", "duplicate_charge", "financial", "other"] },
+        "courseTitle": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "proof": { "type": "string", "maxLength": 2000, "description": "Learner-provided payment reference or proof description; unverified until staff checks it." },
+        "idempotencyKey": { "type": "string", "minLength": 8, "maxLength": 160, "description": "Stable identifier for this one refund request. Reuse on retries; use a different key for a new request." },
         "courseId": {
           "type": "string",
           "minLength": 1,
@@ -33,7 +38,8 @@
       },
       "required": [
         "phone",
-        "reason"
+        "reason",
+        "idempotencyKey"
       ],
       "additionalProperties": false
     }

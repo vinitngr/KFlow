@@ -33,7 +33,9 @@ Served by the FastAPI app in `apps/api`. Auth is defined in
 | `escalate_conversation` | Route a conversation to a person | [`tools-api.md`](./kipps/tools-api.md#escalate_conversation) | `packages/core` (routing) |
 | `send_whatsapp_message` | Send text/template via Kipps | [`tools-api.md`](./kipps/tools-api.md#send_whatsapp_message) | `packages/kipps-client` (**blocked on Kipps**) |
 
-Status: contracts designed, none implemented yet.
+Refund intake and phone-locked status tools are implemented in FastAPI. Other
+tools in this index remain contract designs unless their implementation is
+listed in the project state table.
 
 ## Adding a tool
 

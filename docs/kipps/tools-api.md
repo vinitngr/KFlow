@@ -230,109 +230,62 @@ Errors: `NOT_FOUND` if nothing matches; `VALIDATION_ERROR` if no identifier.
 
 ## `get_refund_status`
 
-**Input**
-
-```json
-{ "refundId": "RFD-1042" }
-```
-
-or
-
-```json
-{ "orderId": "#ORD-8821" }
-```
-
-**Output**
-
-```json
-{
-  "summary": "Refund RFD-1042 is in AI triage, confidence 91%.",
-  "data": {
-    "refund": {
-      "id": "RFD-1042",
-      "orderId": "#ORD-8821",
-      "status": "AI_TRIAGE",
-      "amount": 6499,
-      "currency": "INR",
-      "confidence": 91,
-      "createdAt": "2025-12-02T...",
-      "checklist": [
-        { "label": "Order and payment verified", "done": false }
-      ],
-      "timeline": [
-        { "at": "2025-12-02T...", "event": "created", "by": "AI" }
-      ]
-    }
-  }
-}
-```
-
-Status values: `AI_TRIAGE`, `MANUAL_REVIEW`, `IN_PROCESS`, `COMPLETED`.
-Rejected claims are returned with `status: "REJECTED"` and a reason.
+Phone-locked status lookup. The current tool accepts `phone` (required) and
+optional `requestId`. Its plain-text result contains matching claim IDs and
+statuses only. It does not expose amounts, decision notes, decline reasons,
+or processing estimates. The agent must not promise or invent those details.
 
 ---
 
 ## `create_refund_request`
 
-Evaluates policy and creates a refund claim. Idempotent per order: if an active
-claim already exists, return `CONFLICT` with the existing claim.
+Records a learner's refund request for team review. Requests with unmatched
+contacts or orders are retained for investigation; a claimed phone number is
+never treated as identity verification. The result does not promise approval
+or settlement. Repeated submissions are idempotent.
 
 **Input**
 
 ```json
 {
-  "orderId": "#ORD-8821",
-  "category": "Not as described",
-  "reason": "The gRPC module listed in the syllabus is missing.",
-  "requestedAmount": 6499,
-  "notes": "Learner completed 2 of 10 modules.",
-  "conversationId": "CH-2101",
-  "idempotencyKey": "refund:ORD-8821:v1"
+  "phone": "+919876543210",
+  "refundPhone": "+919876543210",
+  "courseTitle": "Network Engineering",
+  "orderId": "ORD-8821",
+  "reasonCode": "not_as_described",
+  "reason": "The listed course module is missing.",
+  "proof": "UPI reference supplied by learner",
+  "idempotencyKey": "refund:request:12345"
 }
 ```
 
 | Field | Type | Required | Notes |
 | --- | --- | --- | --- |
-| `orderId` | string | yes | |
-| `category` | enum | yes | `Not as described`, `Duplicate charge`, `Cohort change`, `Access issue` |
-| `reason` | string | yes | Learner-facing explanation |
-| `requestedAmount` | number | no | Defaults to the order amount |
-| `notes` | string | no | Internal context |
-| `conversationId` | string | no | Links the claim to the chat |
-| `idempotencyKey` | string | no | Strongly recommended |
+| `phone` | string | yes | Conversation phone; must match request context |
+| `refundPhone` | string | no | Purchase phone when different; requires review |
+| `courseTitle` | string | one of course/order | Learner-supplied course title |
+| `courseId` | string | one of course/order | Known KFlow course ID |
+| `orderId` | string | one of course/order | Order reference to match against the phone |
+| `reasonCode` | enum | no | `not_as_described`, `schedule_conflict`, `access_issue`, `duplicate_charge`, `financial`, `other` |
+| `reason` | string | yes | Learner's explanation |
+| `proof` | string | no | Transaction or proof details |
+| `idempotencyKey` | string | yes | Prevents duplicate requests on retry |
 
-**Policy (defaults, verify with the operator)**
-
-- Claim must be inside the refund window (7 days).
-- Progress at/below the limit (20%) can auto-triage.
-- Amount at/above the high-value gate (₹10,000) goes to `MANUAL_REVIEW`.
-- Progress above the limit goes to `MANUAL_REVIEW`.
-- Duplicate active claim → `CONFLICT`.
+Policy checks are advisory. The configured window, progress limit, high-value
+gate, payment match, identity verification, and proof requirements contribute
+to a score and review status. An admin may record a policy exception with a
+reason; identity verification and a matching paid order remain required to
+approve. Settlement is recorded only after the team verifies an external
+payment; KFlow does not issue a payment itself.
 
 **Output**
 
 ```json
 {
-  "summary": "Refund RFD-1042 created in AI triage for ₹6,499.",
-  "data": {
-    "refundId": "RFD-1042",
-    "status": "AI_TRIAGE",
-    "decision": {
-      "eligible": true,
-      "autoTriage": true,
-      "reasons": [
-        "Day 3 of the 7-day window",
-        "Progress 18% is within the 20% limit"
-      ],
-      "nextStep": "A refund owner will verify payment and approve."
-    }
-  }
+  "ok": true,
+  "result": "Refund RFD-...: MANUAL_REVIEW. Request received for human review. Do not promise approval, an amount, or a settlement date. Notifications have not been sent."
 }
 ```
-
-If policy says no, do **not** create a claim; return `ok: true` with
-`decision.eligible: false` and reasons, so the AI can explain the policy.
-Only use `CONFLICT` for an existing claim.
 
 ---
 

@@ -1,153 +1,106 @@
 "use client";
-
-import { useState } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useAuth } from "@/hooks/use-auth";
+import { useRefunds } from "@/hooks/use-refunds";
 import { useKFlow } from "@/hooks/use-kflow";
-import { RCOLS, RLOZ } from "@/lib/mock-data";
-import type { Refund } from "@/lib/types";
-import type { Tone } from "@/components/ui/primitives";
-import { Button, Chip, Lozenge, Panel, PanelTitle, SearchInput, Track } from "@/components/ui/primitives";
-import { Bang, Check, Icon } from "@/components/ui/icons";
-import { ago, inr, mAgo, sum } from "@/lib/utils";
+import { getRefundOptions, REASONS, STAGES, type RefundOptions, type RefundReason } from "@/lib/refunds-api";
+import { Button, Chip, SearchInput, Track } from "@/components/ui/primitives";
+import { inr } from "@/lib/utils";
 
-function RefundCard({ t }: { t: Refund }) {
-  const { rLock, openModal, fresh, data } = useKFlow();
-  const ls = rLock(t);
-  const low = t.conf < data.settings.auto;
+const label = (value: string) => value.replaceAll("_", " ").toLowerCase().replace(/^./, c => c.toUpperCase());
 
-  return (
-    <button
-      onClick={() => openModal("refund", t.id)}
-      className={`relative w-full rounded-lg bg-card px-3 py-3 text-left shadow-card transition hover:-translate-y-px hover:shadow-card-hover ${ls === "other" ? "bg-hold" : ""} ${t.id === fresh ? "animate-[flash_1.6s_ease-out]" : ""}`}
-    >
-      <div className="line-clamp-2 text-[13.5px] leading-snug font-medium">{t.title}</div>
-      <div className="mt-0.5 text-xs text-mute">{t.name}</div>
-      <div className="mt-1 line-clamp-2 text-xs leading-snug text-mute">{t.sig[0]?.[0] ?? t.order}</div>
-      <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
-        <Lozenge tone={(RLOZ[t.cat] ?? "neutral") as Tone}>{t.cat}</Lozenge>
-        <span className={`inline-flex items-center gap-[3px] font-mono text-[11px] font-medium ${low ? "text-warn" : "text-success"}`}>
-          {low ? <Bang /> : <Check />}{t.conf}%
-        </span>
-        <span className="ml-auto text-sm font-semibold tabular-nums">{inr(t.amt)}</span>
-      </div>
-      <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
-        <span className="font-mono text-[11px] font-medium text-mute">{t.id}</span>
-        <span className="text-[11px] text-mute">· {ago(t.ts)}</span>
-      </div>
-      {ls === "free" ? null : (
-        <div className={`mt-2.5 flex items-center gap-1.5 border-t border-dashed border-line pt-2.5 text-[11.5px] font-medium ${ls === "mine" ? "text-success" : "text-warn"}`}>
-          <Icon name="lock" size={12} />
-          {ls === "mine" ? "You're reviewing this" : `${t.lock?.by} is reviewing · ${mAgo(t.lock?.at ?? t.ts)}m`}
-        </div>
-      )}
-    </button>
-  );
+function NewRefund({ done, cancel }: { done: (id: string) => void; cancel: () => void }) {
+  const { create } = useRefunds();
+  const key = useRef(crypto.randomUUID());
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [phone, setPhone] = useState("");
+  const [purchasePhone, setPurchasePhone] = useState("");
+  const [options, setOptions] = useState<RefundOptions | null>(null);
+  const [lookupLoading, setLookupLoading] = useState(false);
+  const [lookupError, setLookupError] = useState("");
+  const [selectedChoice, setSelectedChoice] = useState("");
+  const lookupPhone = purchasePhone.trim() || phone.trim();
+  useEffect(() => {
+    setOptions(null); setSelectedChoice(""); setLookupError("");
+    if (lookupPhone.replace(/\D/g, "").length < 8) { setLookupLoading(false); return; }
+    let cancelled = false;
+    setLookupLoading(true);
+    const timer = setTimeout(() => {
+      void getRefundOptions(lookupPhone).then(result => { if (!cancelled) setOptions(result); })
+        .catch(err => { if (!cancelled) setLookupError(err instanceof Error ? err.message : "Could not find contact"); })
+        .finally(() => { if (!cancelled) setLookupLoading(false); });
+    }, 300);
+    return () => { cancelled = true; clearTimeout(timer); };
+  }, [lookupPhone]);
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault(); setBusy(true); setError("");
+    const form = new FormData(event.currentTarget);
+    const get = (name: string) => String(form.get(name) || "").trim();
+    try {
+      const selectedOrder = options?.orders.find(order => `order:${order.id}` === selectedChoice);
+      const selectedCourse = options?.courses.find(course => `course:${course.id}` === selectedChoice);
+      const row = await create({ phone: get("phone"), refundPhone: get("refundPhone") || undefined,
+        courseId: selectedOrder?.courseId || selectedCourse?.id,
+        courseTitle: selectedOrder?.courseTitle || selectedCourse?.title || get("courseTitle") || undefined,
+        orderId: selectedOrder?.id,
+        reasonCode: get("reasonCode") as RefundReason, reason: get("reason"), proof: get("proof"),
+        idempotencyKey: key.current });
+      done(row.id);
+    } catch (err) { setError(err instanceof Error ? err.message : "Unable to record request"); }
+    finally { setBusy(false); }
+  }
+  return <div className="fixed inset-0 z-50 flex items-center justify-center bg-scrim p-5" onClick={e => { if (e.target === e.currentTarget) cancel(); }}>
+    <form onSubmit={submit} role="dialog" aria-modal="true" aria-labelledby="new-refund-title" className="max-h-[92vh] w-full max-w-[600px] overflow-auto rounded-xl bg-card p-5 shadow-modal">
+    <h2 id="new-refund-title" className="font-semibold">Record a refund request</h2>
+    <p className="text-xs text-mute">A matching contact or order is evidence for review; it does not verify the claimant.</p>
+    <div className="grid gap-3 md:grid-cols-2">
+      <label className="grid gap-1 text-xs">Requester phone<input name="phone" value={phone} onChange={e => setPhone(e.target.value)} required maxLength={40} className="rounded border border-line bg-page p-2 text-sm" /></label>
+      <label className="grid gap-1 text-xs">Purchase phone, if different<input name="refundPhone" value={purchasePhone} onChange={e => setPurchasePhone(e.target.value)} maxLength={40} className="rounded border border-line bg-page p-2 text-sm" /></label>
+    </div>
+    {lookupPhone && <div className="rounded-md bg-col px-3 py-2 text-xs" aria-live="polite">
+      {lookupLoading ? <span className="text-mute">Looking up contact and paid orders…</span> : lookupError ? <span className="text-danger">{lookupError}</span> : options?.contactName ? <><b>{options.contactName}</b> · {options.phone}<span className="ml-1 text-mute">Saved contact found; confirm identity during review.</span></> : options ? <span className="text-mute">No saved contact found for this number.</span> : null}
+    </div>}
+    {(options?.orders.length || options?.courses.length) ? <label className="mt-3 grid gap-1 text-xs">Paid order or saved course<select value={selectedChoice} onChange={e => setSelectedChoice(e.target.value)} className="rounded border border-line bg-page p-2 text-sm"><option value="">Choose a matched order or course</option>{options.orders.length > 0 && <optgroup label="Paid orders">{options.orders.map(order => <option key={order.id} value={`order:${order.id}`}>{order.courseTitle} · {order.id} · {inr(order.amount)}{order.progress === null ? "" : ` · ${order.progress}% complete`}</option>)}</optgroup>}{options.courses.filter(course => !options.orders.some(order => order.courseId === course.id)).length > 0 && <optgroup label="Courses on this contact">{options.courses.filter(course => !options.orders.some(order => order.courseId === course.id)).map(course => <option key={course.id} value={`course:${course.id}`}>{course.title}{course.progress === null ? "" : ` · ${course.progress}% complete`}</option>)}</optgroup>}</select></label> : null}
+    {options && options.orders.length === 0 && <p className="text-xs text-mute">No paid order matched this number. You can still log the claim with a course name for manual verification.</p>}
+    {!selectedChoice && <label className="grid gap-1 text-xs">Course name, if no saved course is listed<input name="courseTitle" maxLength={200} className="rounded border border-line bg-page p-2 text-sm" /></label>}
+    <label className="grid gap-1 text-xs">Reason category<select name="reasonCode" className="rounded border border-line bg-page p-2 text-sm">{REASONS.map(code => <option key={code} value={code}>{label(code)}</option>)}</select></label>
+    <label className="grid gap-1 text-xs">Learner’s reason<textarea name="reason" required minLength={3} maxLength={2000} className="rounded border border-line bg-page p-2 text-sm" /></label>
+    <label className="grid gap-1 text-xs">Proof or transaction details<textarea name="proof" maxLength={2000} className="rounded border border-line bg-page p-2 text-sm" /></label>
+    {error && <p role="alert" className="text-sm text-danger">{error}</p>}
+    <div className="flex gap-2"><Button type="submit" disabled={busy}>{busy ? "Saving…" : "Record request"}</Button><Button type="button" onClick={cancel}>Cancel</Button></div>
+    </form>
+  </div>;
 }
 
 export function RefundsView() {
-  const { data, me, simRefund } = useKFlow();
+  const { refunds, loading, error, refresh } = useRefunds();
+  const { user } = useAuth();
+  const { openModal } = useKFlow();
+  const [tab, setTab] = useState<"board" | "insights">("board");
   const [query, setQuery] = useState("");
-  const [filter, setFilter] = useState<"all" | "free" | "mine" | "other">("all");
-
-  const open = data.tickets.filter((t) => t.st !== "COMPLETED");
-  const need = data.tickets.filter((t) => t.st === "MANUAL_REVIEW").length;
-  const cnt = {
-    all: data.tickets.length,
-    free: data.tickets.filter((t) => !t.lock && t.st !== "COMPLETED").length,
-    mine: data.tickets.filter((t) => t.lock?.by === me).length,
-    other: data.tickets.filter((t) => t.lock && t.lock.by !== me).length,
-  };
-  const q = query.trim().toLowerCase();
-  const ok = (t: Refund) => {
-    if (filter === "free" && (t.lock || t.st === "COMPLETED")) return false;
-    if (filter === "mine" && !(t.lock && t.lock.by === me)) return false;
-    if (filter === "other" && !(t.lock && t.lock.by !== me)) return false;
-    return !q || [t.id, t.order, t.name, t.title, t.cat].some((s) => s.toLowerCase().includes(q));
-  };
-
-  const filters: [typeof filter, string][] = [
-    ["all", "All"], ["free", "Unclaimed"], ["mine", "Mine"], ["other", "Locked by others"],
-  ];
-
-  return (
-    <>
-      <header className="px-8 pt-[22px]">
-        <div className="text-xs text-mute">Inbox / Refunds</div>
-        <h1 className="mt-0.5 mb-1 text-2xl font-semibold tracking-[-0.02em]">Refund board</h1>
-        <div className="text-[13px] text-mute">
-          <b className="font-semibold text-ink">{inr(sum(open.map((t) => t.amt)))}</b> open across {open.length} claims ·{" "}
-          <b className="font-semibold text-ink">{need}</b> need a person
-        </div>
-        <div className="mt-[18px] flex flex-wrap items-center gap-2.5">
-          <SearchInput placeholder="Search claims" value={query} onChange={(e) => setQuery(e.target.value)} />
-          <div className="flex flex-wrap gap-1.5">
-            {filters.map(([k, l]) => (
-              <Chip key={k} active={filter === k} onClick={() => setFilter(k)}>{l} · {cnt[k]}</Chip>
-            ))}
-          </div>
-          <span className="flex-1" />
-          <Button onClick={simRefund}>+ Add test claim</Button>
-        </div>
-      </header>
-
-      {/* Mock analytics until real refund history lands (upcoming feature). */}
-      <div className="grid gap-3.5 px-8 pt-[22px] lg:grid-cols-3">
-        <Panel>
-          <PanelTitle title="Refund requests" sub="Weekly volume · Mock" />
-          <div className="grid gap-1.5">
-            {[["Mon", 6, 92], ["Tue", 4, 74], ["Wed", 9, 96], ["Thu", 3, 62], ["Fri", 7, 88], ["Sat", 2, 48], ["Sun", 1, 30]].map(([day, n, pct]) => (
-              <div key={day} className="grid grid-cols-[36px_1fr_28px] items-center gap-2.5 text-[12.5px]">
-                <span className="text-mute">{day}</span>
-                <Track value={pct as number} tone="brand" />
-                <em className="text-right font-mono text-[11.5px] not-italic text-mute">{n}</em>
-              </div>
-            ))}
-          </div>
-        </Panel>
-        <Panel>
-          <PanelTitle title="Stage mix" sub="Where claims sit today · Mock" />
-          <div className="grid gap-2.5">
-            {[["Settled", 12, 44, "success"], ["Processing", 6, 22, "accent"], ["Needs review", 5, 19, "warn"], ["To triage", 4, 15, "brand"]].map(([label, n, pct, tone]) => (
-              <div key={label as string} className="grid grid-cols-[92px_1fr_28px] items-center gap-2.5 text-[12.5px]">
-                <span>{label}</span>
-                <Track value={pct as number} tone={tone as never} />
-                <em className="text-right font-mono text-[11.5px] not-italic text-mute">{n}</em>
-              </div>
-            ))}
-          </div>
-        </Panel>
-        <Panel>
-          <PanelTitle title="Why learners ask" sub="Top reasons · Mock" />
-          <div className="grid gap-2.5">
-            {[["Not as described", 34], ["Cohort change", 27], ["Access issue", 22], ["Duplicate charge", 17]].map(([label, pct]) => (
-              <div key={label as string} className="grid grid-cols-[120px_1fr_34px] items-center gap-2.5 text-[12.5px]">
-                <span className="truncate">{label}</span>
-                <Track value={pct as number} tone="brand" />
-                <em className="text-right font-mono text-[11.5px] not-italic text-mute">{pct}%</em>
-              </div>
-            ))}
-          </div>
-        </Panel>
-      </div>
-
-      <div className="grid grid-cols-2 items-start gap-3.5 px-8 pt-[22px] pb-10 lg:grid-cols-4">
-        {RCOLS.map((col) => {
-          const list = data.tickets.filter((t) => t.st === col.id && ok(t));
-          return (
-            <section key={col.id} className="min-h-[420px] rounded-[10px] bg-col px-2.5 pt-3 pb-2.5">
-              <div className="flex items-center gap-2 px-1.5 pb-3 text-[11.5px] font-semibold tracking-[0.05em] text-ink-2 uppercase">
-                {col.t}
-                <span className="font-medium text-mute">{list.length}</span>
-                <span className="ml-auto font-mono text-[11.5px] font-normal tracking-normal normal-case text-mute">
-                  {list.length ? inr(sum(list.map((t) => t.amt))) : ""}
-                </span>
-              </div>
-              <div className="grid gap-2">
-                {list.length ? list.map((t) => <RefundCard key={t.id} t={t} />) : <div className="py-[22px] text-center text-[12.5px] text-mute">No claims</div>}
-              </div>
-            </section>
-          );
-        })}
-      </div>
-    </>
-  );
+  const [filter, setFilter] = useState("all");
+  const [creating, setCreating] = useState(false);
+  const open = refunds.filter(r => !["COMPLETED", "DECLINED"].includes(r.status));
+  const visible = refunds.filter(r => {
+    if (filter === "mine" && r.owner?.id !== user?.id) return false;
+    if (filter === "free" && (r.owner || ["COMPLETED", "DECLINED"].includes(r.status))) return false;
+    if (filter === "other" && (!r.owner || r.owner.id === user?.id)) return false;
+    if (filter === "declined" && r.status !== "DECLINED") return false;
+    return [r.id, r.phone, r.courseTitle, r.reason, r.orderId || "", r.submittedOrder || ""].some(v => v.toLowerCase().includes(query.toLowerCase().trim()));
+  });
+  const inStage = (r: (typeof refunds)[number], stage: string) => stage === "COMPLETED"
+    ? r.status === "COMPLETED" || r.status === "DECLINED"
+    : r.status === stage;
+  return <div className="px-8 py-6">
+    <div className="text-xs text-mute">Inbox / Refunds</div><h1 className="my-1 text-2xl font-semibold">Refunds</h1>
+    <p className="text-sm text-mute">{open.length} open · {inr(open.reduce((n, r) => n + (r.amount || 0), 0))} matched value · {open.filter(r => r.amount === null).length} amounts unverified</p>
+    <div className="my-5 flex flex-wrap gap-2"><Chip active={tab === "board"} onClick={() => setTab("board")}>Board</Chip><Chip active={tab === "insights"} onClick={() => setTab("insights")}>Insights</Chip><span className="flex-1" /><Button onClick={() => void refresh()}>Refresh</Button><Button onClick={() => setCreating(true)}>New request</Button></div>
+    {creating && <NewRefund cancel={() => setCreating(false)} done={id => { setCreating(false); openModal("refund", id); }} />}
+    {error && <p role="alert" className="mb-4 text-danger">{error}. Displayed records may be old.</p>}
+    {loading ? <p>Loading refunds…</p> : tab === "insights" ? <section className="max-w-2xl rounded-xl border border-line bg-card p-5"><h2 className="mb-2 font-semibold">Current stage totals</h2><p className="mb-5 text-xs text-mute">Four workflow stages; declined claims are included in completed.</p>{STAGES.map(stage => { const count = refunds.filter(r => inStage(r, stage)).length; return <div key={stage} className="my-4 grid grid-cols-[115px_1fr_35px] items-center gap-4 text-sm"><span>{label(stage)}</span><Track value={refunds.length ? count / refunds.length * 100 : 0} tone="brand" /><span>{count}</span></div>; })}</section> : <>
+      <div className="mb-5 flex flex-wrap gap-2"><SearchInput value={query} onChange={e => setQuery(e.target.value)} placeholder="Search phone, order, course or claim" />{[["all", "All"], ["free", "Unclaimed"], ["mine", "Mine"], ["other", "Owned by others"], ["declined", `Declined · ${refunds.filter(r => r.status === "DECLINED").length}`]].map(([key, text]) => <Chip key={key} active={filter === key} onClick={() => setFilter(key)}>{text}</Chip>)}</div>
+      <div className="grid items-start gap-3 md:grid-cols-2 xl:grid-cols-4">{STAGES.map(stage => { const rows = visible.filter(r => inStage(r, stage)); return <section key={stage} className="min-h-52 rounded-xl bg-col p-3"><h2 className="mb-3 text-sm font-semibold">{label(stage)} <span className="text-mute">{rows.length}</span></h2><div className="grid gap-3">{rows.map(row => <button key={row.id} onClick={() => openModal("refund", row.id)} className="rounded-lg bg-card p-3 text-left shadow-card hover:shadow-card-hover"><div className="flex justify-between gap-2"><div className="text-sm font-semibold">{row.courseTitle}</div>{row.status === "DECLINED" && <span className="text-[10px] font-semibold text-danger">DECLINED</span>}</div><div className="mt-1 text-xs text-mute">{row.contactName ? `${row.contactName} · ` : ""}{row.phone}</div><p className="my-2 line-clamp-2 text-xs">{row.reason}</p><div className="flex justify-between text-xs"><span>{row.assessment.score}% checks</span><b>{row.amount === null ? "Amount unknown" : inr(row.amount)}</b></div><div className="mt-2 text-xs text-warn">{row.contactMatch === "matched" ? "Kipps contact found · verify ownership" : `Contact: ${row.contactMatch.replaceAll("_", " ")}`}</div><div className="mt-2 border-t border-line pt-2 text-xs text-mute">{row.owner ? `${row.owner.name} reviewing` : "Unclaimed"}</div><div className="mt-1 break-all font-mono text-[10px] text-mute">{row.id}</div></button>)}</div>{!rows.length && <p className="py-6 text-center text-xs text-mute">No claims</p>}</section>; })}</div>
+    </>}
+  </div>;
 }

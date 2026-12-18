@@ -1,0 +1,75 @@
+"""Persist refund intake, including unmatched claims for human investigation."""
+import hashlib
+import json
+
+from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
+from kflow_core.phone import normalize_phone
+from kflow_db import RefundCommand, RefundRequest
+
+from kflow_api.plugins.errors import ApiError
+from kflow_api.services.refund_evidence import assess, attach_order, match_contact, match_order
+from kflow_api.services.refund_effects import after_refund_commit, notification_intent, update_refund_tags
+
+
+def digest(value) -> str:
+    return hashlib.sha256(json.dumps(value, sort_keys=True, default=str).encode()).hexdigest()
+
+
+def create_refund(db, config, payload, *, actor=None, conversation_phone=None):
+    conversation = normalize_phone(conversation_phone or payload.phone)
+    if conversation_phone and conversation != payload.phone:
+        raise ApiError(403, "FORBIDDEN", "Phone does not match conversation context")
+    phone = payload.refundPhone or payload.phone
+    scope = actor.id if actor else f"tool:{conversation}"
+    key = digest([scope, payload.idempotencyKey])
+    request_hash = digest(payload.model_dump(exclude={"idempotencyKey"}))
+    previous = db.scalar(select(RefundRequest).where(RefundRequest.idempotency_key == key))
+    if previous:
+        if previous.request_hash != request_hash:
+            raise ApiError(409, "CONFLICT", "Idempotency key was already used for a different request")
+        return previous
+    if not (payload.orderId or payload.courseId or payload.courseTitle):
+        raise ApiError(422, "VALIDATION_ERROR", "Provide the course name, course ID, or order reference")
+    order = match_order(db, phone, payload.orderId, payload.courseId)
+    intake_key = digest([conversation, phone, payload.orderId, payload.courseId, (payload.courseTitle or "").casefold()])
+    previous = db.scalar(select(RefundRequest).where(RefundRequest.intake_key == intake_key))
+    if order:
+        previous = db.scalar(select(RefundRequest).where(RefundRequest.order_key == order.id)) or previous
+    if previous:
+        return previous
+    # Settings may seed and commit on first access; do it before contact lookup
+    # so a newly linked contact and its refund remain one transaction.
+    from kflow_api.services.settings import get_workspace_settings
+    get_workspace_settings(db, config)
+    local, remote_id, match = match_contact(db, config, phone)
+    row = RefundRequest(
+        phone=phone, conversation_phone=conversation, contact_id=local.id if local else None,
+        kipps_contact_id=remote_id, contact_match=match, submitted_order=payload.orderId,
+        course_id=payload.courseId, course_title=payload.courseTitle or "Unverified course",
+        reason_code=payload.reasonCode, reason=payload.reason, proof=payload.proof,
+        idempotency_key=key, request_hash=request_hash, intake_key=intake_key,
+        created_by=actor.id if actor else None, identity_verified=False, proof_verified=False,
+    )
+    try:
+        db.add(row)
+        db.flush()
+        if order:
+            attach_order(db, row, order)
+        assess(db, config, row)
+        notification_intent(db, config, row, received=True)
+        update_refund_tags(db, row)
+        db.add(RefundCommand(refund_id=row.id, idempotency_key=key, request_hash=request_hash,
+                             actor_id=actor.id if actor else None, actor_name=actor.name if actor else "Kipps intake",
+                             action="created", note="Claim received; identity and payment proof require review."))
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        existing = db.scalar(select(RefundRequest).where(RefundRequest.intake_key == intake_key))
+        if existing is None and order:
+            existing = db.scalar(select(RefundRequest).where(RefundRequest.order_key == order.id))
+        if existing is not None:
+            return existing
+        raise ApiError(409, "CONFLICT", "Concurrent refund request; refresh and retry") from None
+    after_refund_commit(db, config, row)
+    return row

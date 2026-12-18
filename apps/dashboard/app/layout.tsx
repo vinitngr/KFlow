@@ -2,7 +2,6 @@ import type { Metadata } from "next";
 import "./globals.css";
 import { KFlowProvider } from "@/hooks/use-kflow";
 import { AuthProvider } from "@/hooks/use-auth";
-import { ModalHost } from "@/components/modals/modal-host";
 
 export const metadata: Metadata = {
   title: "KFlow",
@@ -24,7 +23,6 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <AuthProvider>
           <KFlowProvider>
             {children}
-            <ModalHost />
           </KFlowProvider>
         </AuthProvider>
       </body>

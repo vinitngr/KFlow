@@ -1,195 +1,85 @@
 "use client";
-
+import { useState } from "react";
+import { useAuth } from "@/hooks/use-auth";
+import { useRefunds } from "@/hooks/use-refunds";
 import { useKFlow } from "@/hooks/use-kflow";
-import { useConfirm } from "@/hooks/use-confirm";
-import { RCOLS, RLOZ } from "@/lib/mock-data";
-import type { Refund } from "@/lib/types";
-import type { Tone } from "@/components/ui/primitives";
-import { Button, Lozenge } from "@/components/ui/primitives";
-import { Icon } from "@/components/ui/icons";
-import { first, inr, mAgo } from "@/lib/utils";
-import { Banner, ModalBody, ModalFooter, ModalHead, SignatureList } from "./modal-parts";
+import { type RefundCommand } from "@/lib/refunds-api";
+import { Button } from "@/components/ui/primitives";
+import { inr } from "@/lib/utils";
+import { ModalBody, ModalFooter, ModalHead } from "./modal-parts";
 
 export function RefundModal({ id }: { id: string }) {
-  const {
-    tk, rLock, rclaim, rrelease, rtick, rmove, rreopen, rreject,
-    confirm, setConfirm, data,
-  } = useKFlow();
-  const { confirm: confirmAction, dialog } = useConfirm();
-
-  const t = tk(id);
-  if (!t) return null;
-
-  async function handleReject() {
-    if (!t) return;
-    const ok = await confirmAction({
-      title: `Decline refund ${t.id}?`,
-      message: `${first(t.name)}'s claim of ${inr(t.amt)} is closed and they are notified that it was not approved. This can't be undone.`,
-      confirmLabel: "Decline refund",
-      danger: true,
-    });
-    if (!ok) return;
-    rreject(t.id);
+  const { refunds, act } = useRefunds();
+  const { user } = useAuth();
+  const { closeModal } = useKFlow();
+  const [note, setNote] = useState("");
+  const [orderId, setOrderId] = useState("");
+  const [identityVerified, setIdentityVerified] = useState<boolean | null>(null);
+  const [proofVerified, setProofVerified] = useState<boolean | null>(null);
+  const [amount, setAmount] = useState("");
+  const [settlementReference, setSettlementReference] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const row = refunds.find(r => r.id === id);
+  if (!row) return null;
+  const mine = row.owner?.id === user?.id;
+  const admin = user?.role === "Owner" || user?.role === "Admin";
+  async function run(action: RefundCommand["action"]) {
+    if (!row) return;
+    setError(""); setBusy(true);
+    try {
+      await act(row.id, { action, version: row.version, idempotencyKey: crypto.randomUUID(),
+        note: note.trim(), orderId: orderId.trim() || undefined,
+        identityVerified: identityVerified ?? row.identityVerified,
+        proofVerified: proofVerified ?? row.proofVerified,
+        amount: amount.trim() ? Number(amount) : undefined,
+        settlementReference: settlementReference.trim() || undefined });
+      setNote(""); setOrderId(""); setSettlementReference("");
+    } catch (err) { setError(err instanceof Error ? err.message : "Refund action failed"); }
+    finally { setBusy(false); }
   }
-
-  async function handleReopen() {
-    if (!t) return;
-    const ok = await confirmAction({
-      title: `Reopen ${t.id}?`,
-      message: "The settled refund goes back to manual review and locks to you.",
-      confirmLabel: "Reopen refund",
-    });
-    if (!ok) return;
-    rreopen(t.id);
-  }
-
-  async function handleMove(
-    to: Refund["st"],
-    options: { title: string; message: string; confirmLabel: string; danger?: boolean },
-  ) {
-    if (!t) return;
-    const ok = await confirmAction(options);
-    if (!ok) return;
-    rmove(t.id, to);
-  }
-
-  const ls = rLock(t);
-  const mine = ls === "mine";
-  const stage = RCOLS.find((c) => c.id === t.st)?.t ?? t.st;
-  const high = t.conf >= data.settings.auto;
-  const done = t.chk.filter((c) => c.done).length;
-
-  let banner;
-  if (ls === "free") {
-    banner = (
-      <Banner tone="free" icon={<Icon name="lock" size={12} />} action={<Button size="sm" onClick={() => rclaim(t.id)}>Start review</Button>}>
-        <b className="font-semibold">Unclaimed.</b> Start a review to lock it so nobody else acts on it.
-      </Banner>
-    );
-  } else if (mine) {
-    banner = (
-      <Banner tone="mine" icon={<Icon name="lock" size={12} />} action={<Button size="sm" onClick={() => rrelease(t.id)}>Release</Button>}>
-        <b className="font-semibold">You’re reviewing this.</b> Others see it as locked.
-      </Banner>
-    );
-  } else if (confirm) {
-    banner = (
-      <Banner
-        tone="confirm"
-        icon={<Icon name="lock" size={12} />}
-        action={
-          <>
-            <Button size="sm" onClick={() => setConfirm(false)}>Cancel</Button>
-            <Button size="sm" className="ml-0 bg-danger text-page shadow-none hover:bg-danger-strong" onClick={() => rclaim(t.id)}>Confirm</Button>
-          </>
-        }
-      >
-        <b className="font-semibold">Take over from {t.lock?.by}?</b> They’ll lose their lock.
-      </Banner>
-    );
-  } else {
-    banner = (
-      <Banner tone="other" icon={<Icon name="lock" size={12} />} action={<Button size="sm" onClick={() => rclaim(t.id)}>Take over</Button>}>
-        <b className="font-semibold">{t.lock?.by}</b> has been reviewing this for {mAgo(t.lock?.at ?? t.ts)} min. Read-only for you.
-      </Banner>
-    );
-  }
-
-  const next = t.st === "IN_PROCESS" ? (["COMPLETED", "Mark as settled", "grn"] as const) : (["IN_PROCESS", "Verify and start processing", "pri"] as const);
-
-  return (
-    <>
-      <ModalHead id={t.id} status={t.st} label={stage} />
-      {banner}
-      <ModalBody>
-        <div className="flex items-start justify-between gap-4">
-          <h2 className="text-lg leading-snug font-semibold tracking-[-0.01em]">{t.title}</h2>
-          <span className="text-2xl font-bold tracking-[-0.02em] whitespace-nowrap">{inr(t.amt)}</span>
-        </div>
-
-        <dl className="my-[18px] grid grid-cols-2 gap-x-5 gap-y-3 rounded-lg bg-col px-4 py-3.5">
-          <div><dt className="text-[11px] font-medium text-mute">Customer</dt><dd className="text-[13px] font-medium">{t.name}<small className="block font-mono text-[11.5px] font-normal text-mute">{t.email}</small></dd></div>
-          <div><dt className="text-[11px] font-medium text-mute">Order</dt><dd className="text-[13px] font-medium">{t.order}<small className="block font-mono text-[11.5px] font-normal text-mute">{t.date}, 2026</small></dd></div>
-          <div><dt className="text-[11px] font-medium text-mute">Paid with</dt><dd className="text-[13px] font-medium">{t.pay}</dd></div>
-          <div><dt className="text-[11px] font-medium text-mute">Reason</dt><dd><Lozenge tone={(RLOZ[t.cat] ?? "neutral") as Tone}>{t.cat}</Lozenge></dd></div>
-          <div><dt className="text-[11px] font-medium text-mute">Course progress</dt><dd className="text-[13px] font-medium">{t.prog}%<small className="block font-mono text-[11.5px] font-normal text-mute">{t.prog < 20 ? "Under the 20% limit" : "Over the 20% limit"}</small></dd></div>
-        </dl>
-
-        <div className="mb-2 flex justify-between text-[11px] font-semibold tracking-[0.07em] text-mute uppercase">
-          <span>Automated check</span>
-          <span className="font-mono tracking-normal">{t.conf}%</span>
-        </div>
-        <div className="mb-1.5 h-[5px] overflow-hidden rounded bg-line">
-          <div className={`h-full rounded ${high ? "bg-success" : "bg-warn"}`} style={{ width: `${t.conf}%` }} />
-        </div>
-        <p className="mb-5 text-xs text-mute">{high ? `Above the ${data.settings.auto}% line` : `Below the ${data.settings.auto}% line, needs a person`}</p>
-
-        <SignatureList items={t.sig} />
-
-        <div className="mt-[18px] mb-2 flex justify-between text-[11px] font-semibold tracking-[0.07em] text-mute uppercase">
-          <span>Reviewer checklist</span>
-          <span className="font-mono tracking-normal">{done}/{t.chk.length}</span>
-        </div>
-        <div className="mb-[18px] grid">
-          {t.chk.map((c, i) => (
-            <label key={i} className={`flex cursor-pointer items-center gap-2.5 rounded-md px-1.5 py-2 text-[13px] hover:bg-col ${mine ? "" : "cursor-not-allowed opacity-55"}`}>
-              <input type="checkbox" checked={c.done} disabled={!mine} onChange={() => rtick(t.id, i)} className="h-[15px] w-[15px] accent-brand" />
-              <span className={c.done ? "text-mute line-through" : ""}>{c.t}</span>
-            </label>
-          ))}
-        </div>
-
-      </ModalBody>
-
-      <ModalFooter>
-        {t.st === "COMPLETED" ? (
-          <>
-            <span className="mr-auto font-medium text-success">Settled, customer notified</span>
-            <Button disabled={ls === "other"} onClick={() => void handleReopen()}>Reopen</Button>
-          </>
-        ) : (
-          <>
-            <Button variant="ghost" disabled={!mine} onClick={() => void handleReject()}>Decline</Button>
-            {mine ? (
-              <span className="mr-auto" />
-            ) : (
-              <span className="mr-auto text-xs text-mute">{ls === "free" ? "Start a review to take action" : `Locked by ${t.lock?.by}`}</span>
-            )}
-            {t.st !== "MANUAL_REVIEW" ? (
-              <Button
-                disabled={!mine}
-                onClick={() =>
-                  void handleMove("MANUAL_REVIEW", {
-                    title: `Send ${t.id} back to review?`,
-                    message: "The refund leaves its current stage and goes back to manual review.",
-                    confirmLabel: "Send to review",
-                  })
-                }
-              >
-                {t.st === "IN_PROCESS" ? "Back to review" : "Send to review"}
-              </Button>
-            ) : null}
-            <Button
-              variant={next[2]}
-              disabled={!mine}
-              onClick={() =>
-                void handleMove(next[0], {
-                  title: next[0] === "COMPLETED" ? `Mark ${t.id} as settled?` : `Start processing ${t.id}?`,
-                  message:
-                    next[0] === "COMPLETED"
-                      ? `The refund of ${inr(t.amt)} is marked complete and ${first(t.name)} is notified.`
-                      : `The checklist is completed, the refund of ${inr(t.amt)} starts processing, and ${first(t.name)} is notified.`,
-                  confirmLabel: next[0] === "COMPLETED" ? "Mark as settled" : "Verify and process",
-                  danger: next[0] === "COMPLETED",
-                })
-              }
-            >
-              {next[1]}
-            </Button>
-          </>
-        )}
-      </ModalFooter>
-      {dialog}
-    </>
-  );
+  return <>
+    <ModalHead id={row.id} status={row.status} label={row.status.replaceAll("_", " ")} />
+    <ModalBody>
+      <div className="flex justify-between gap-3"><h2 className="text-lg font-semibold">{row.courseTitle}</h2><b>{row.amount === null ? "Amount unknown" : inr(row.amount)}</b></div>
+      <p className="mt-2 text-sm">{row.reason}</p><p className="text-xs text-mute">{row.reasonCode.replaceAll("_", " ")}</p>
+      <dl className="my-4 grid grid-cols-2 gap-3 rounded-lg bg-col p-3 text-xs">
+        <div><dt className="text-mute">Kipps contact</dt><dd>{row.contactName ? `${row.contactName} · ` : ""}{row.conversationPhone}</dd></div>
+        <div><dt className="text-mute">Purchase phone</dt><dd>{row.phone}</dd></div>
+        <div><dt className="text-mute">Order</dt><dd className="break-all">{row.orderId || row.submittedOrder || "Not matched"}</dd></div>
+        <div><dt className="text-mute">Course progress</dt><dd>{row.progress === null ? "Unknown" : `${row.progress}%`}</dd></div>
+        <div><dt className="text-mute">Kipps contact</dt><dd>{row.contactMatch === "matched" ? "Found; ownership unverified" : row.contactMatch.replaceAll("_", " ")}</dd></div>
+        <div><dt className="text-mute">Current owner</dt><dd>{row.owner?.name || "Unclaimed"}</dd></div>
+        <div><dt className="text-mute">Reviewed by</dt><dd>{row.reviewedBy?.name || "—"}</dd></div>
+        <div><dt className="text-mute">Approved by</dt><dd>{row.approvedBy?.name || "—"}</dd></div>
+        <div><dt className="text-mute">Settlement recorded by</dt><dd>{row.paidBy?.name || "—"}</dd></div>
+        <div><dt className="text-mute">External settlement ref</dt><dd>{row.settlementReference || "—"}</dd></div>
+      </dl>
+      {row.proof && <p className="mb-3 text-xs"><b>Submitted proof:</b> {row.proof}</p>}
+      <div className="mb-2 text-xs font-semibold">Policy check · {row.assessment.score}% / {row.assessment.threshold}% threshold</div>
+      <div className="grid gap-1">{row.assessment.checks.map(c => <div key={c.code} className={`rounded px-2 py-1 text-xs ${c.passed ? "bg-success-bg text-success" : "bg-warn-bg text-warn"}`}>{c.passed ? "✓" : "!"} {c.code}: {c.detail}</div>)}</div>
+      <p className="mt-3 text-xs text-mute">Policy exceptions can be approved by an admin with a recorded reason. Claimant ownership must still be verified.</p>
+      {mine && !["COMPLETED", "DECLINED"].includes(row.status) && <div className="mt-4 grid gap-3 border-t border-line pt-4">
+        <label className="grid gap-1 text-xs">Matched order ID, if found after intake<input value={orderId} onChange={e => setOrderId(e.target.value)} className="rounded border border-line bg-page p-2" /></label>
+        <label className="flex gap-2 text-xs"><input type="checkbox" checked={identityVerified ?? row.identityVerified} onChange={e => setIdentityVerified(e.target.checked)} />I verified the claimant owns the purchase</label>
+        <label className="flex gap-2 text-xs"><input type="checkbox" checked={proofVerified ?? row.proofVerified} onChange={e => setProofVerified(e.target.checked)} />I checked the payment proof</label>
+        <label className="grid gap-1 text-xs">Refund amount (blank = full order amount)<input type="number" min="1" value={amount} onChange={e => setAmount(e.target.value)} className="rounded border border-line bg-page p-2" /></label>
+        {row.status === "IN_PROCESS" && <label className="grid gap-1 text-xs">External settlement reference<input value={settlementReference} onChange={e => setSettlementReference(e.target.value)} className="rounded border border-line bg-page p-2" /></label>}
+        <label className="grid gap-1 text-xs">Review note / decision reason<textarea value={note} onChange={e => setNote(e.target.value)} maxLength={2000} className="rounded border border-line bg-page p-2" /></label>
+      </div>}
+      {row.decisionNote && <p className="mt-3 text-xs"><b>Decision:</b> {row.decisionNote}</p>}
+      <p className="mt-3 text-xs text-mute">Learner notification: {row.notification.detail}</p>
+      <div className="mt-5 border-t border-line pt-3"><h3 className="text-xs font-semibold">Team history</h3>{row.history.map((item, index) => <p key={index} className="mt-2 text-xs"><b>{item.actorName}</b> · {item.action} · {new Date(item.createdAt).toLocaleString()}{item.note && ` · ${item.note}`}</p>)}</div>
+      {error && <p role="alert" className="mt-3 text-sm text-danger">{error}</p>}
+    </ModalBody>
+    <ModalFooter>
+      <Button onClick={closeModal}>Close</Button>
+      {!row.owner && row.status !== "COMPLETED" && <Button disabled={busy} onClick={() => void run("claim")}>Claim review</Button>}
+      {mine && row.status !== "COMPLETED" && <Button disabled={busy} onClick={() => void run("release")}>Release</Button>}
+      {mine && ["AI_TRIAGE", "MANUAL_REVIEW"].includes(row.status) && <Button disabled={busy || !note.trim()} onClick={() => void run("verify")}>Record verification</Button>}
+      {mine && admin && ["AI_TRIAGE", "MANUAL_REVIEW"].includes(row.status) && <><Button disabled={busy || !row.identityVerified} onClick={() => void run("approve")}>Approve for processing</Button><Button disabled={busy || !note.trim()} onClick={() => void run("reject")}>Decline</Button></>}
+      {mine && admin && row.status === "IN_PROCESS" && <><Button disabled={busy || !note.trim()} onClick={() => void run("review")}>Return to review</Button><Button disabled={busy || !note.trim() || !settlementReference.trim()} onClick={() => void run("settle")}>Record settlement</Button></>}
+      {mine && admin && row.status === "DECLINED" && <Button disabled={busy || !note.trim()} onClick={() => void run("review")}>Reopen for review</Button>}
+    </ModalFooter>
+  </>;
 }

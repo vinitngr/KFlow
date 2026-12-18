@@ -5,6 +5,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useKFlow } from "@/hooks/use-kflow";
 import { useAuth } from "@/hooks/use-auth";
+import { useRefunds } from "@/hooks/use-refunds";
 import { NAV } from "@/lib/nav";
 import { cn } from "@/lib/cn";
 import { ini } from "@/lib/utils";
@@ -15,11 +16,12 @@ export function Sidebar() {
   const pathname = usePathname();
   const { data, me } = useKFlow();
   const { user, workspace } = useAuth();
+  const { refunds } = useRefunds();
   const [logoFailed, setLogoFailed] = useState(false);
   const [collapsed, setCollapsed] = useState(false);
 
   const counts = {
-    refunds: data.tickets.filter((t) => t.st !== "COMPLETED").length,
+    refunds: refunds.filter((r) => r.status !== "COMPLETED" && r.status !== "DECLINED").length,
     demand: data.demand.filter((d) => d.status === "detected").length,
   };
 
