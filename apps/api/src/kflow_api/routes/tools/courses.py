@@ -13,42 +13,48 @@ from sqlalchemy.orm import Session
 
 from kflow_api.plugins.dependencies import get_db, require_tool_key
 from kflow_api.schemas.tool_courses import (
-    ToolCourseDetailResponse,
-    ToolCourseListResponse,
+    ToolGetCourseRequest,
+    ToolGetCourseResponse,
+    ToolSearchCoursesRequest,
+    ToolSearchCoursesResponse,
 )
 from kflow_api.services import tool_courses as tool_service
 
 router = APIRouter()
 
 
-@router.get(
-    "/courses",
-    response_model=ToolCourseListResponse,
-    operation_id="tool_list_courses",
-    summary="List live courses",
-    description="Published courses only. Draft courses are never offered to a learner.",
+@router.post(
+    "/courses/search",
+    response_model=ToolSearchCoursesResponse,
+    operation_id="tool_search_courses",
+    summary="Search live courses",
+    description=(
+        "Rank up to 5 live courses by topic/query. `mode` is a hard filter; "
+        "`level` and `category` are soft ranking hints. Returns compact text."
+    ),
 )
-def list_courses(
+def search_courses(
+    payload: ToolSearchCoursesRequest,
     key: ApiKey = Depends(require_tool_key),
     db: Session = Depends(get_db),
-) -> ToolCourseListResponse:
-    return tool_service.tool_course_list_out(db)
+) -> ToolSearchCoursesResponse:
+    return tool_service.search_courses(db, payload)
 
 
-@router.get(
-    "/courses/{course_id}",
-    response_model=ToolCourseDetailResponse,
+@router.post(
+    "/courses/get",
+    response_model=ToolGetCourseResponse,
     operation_id="tool_get_course",
-    summary="Get one live course",
+    summary="Get one live course section",
     description=(
-        "Full agent view: batches with seats left, demo policy and Meet link, "
-        "syllabus modules, and file metadata."
+        "Fetch one compact section (overview, batches, syllabus, demo, or all) "
+        "for a live course. Never returns files, learner data, or Meet URLs."
     ),
 )
 def get_course(
-    course_id: str,
+    payload: ToolGetCourseRequest,
     key: ApiKey = Depends(require_tool_key),
     db: Session = Depends(get_db),
-) -> ToolCourseDetailResponse:
-    course = tool_service.live_course_or_404(db, course_id)
-    return tool_service.tool_course_detail_out(db, course)
+) -> ToolGetCourseResponse:
+    course = tool_service.live_course_or_404(db, payload.courseId)
+    return tool_service.get_course_result(db, course, payload.section)

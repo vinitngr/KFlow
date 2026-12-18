@@ -31,8 +31,8 @@ API Function headers and does not auto-fill tool arguments.
 
 | Tool | Type | Method | Endpoint | Required arguments | Optional arguments | Backend |
 | --- | --- | --- | --- | --- | --- | --- |
-| `search_courses` | Read | `POST` | `/api/tools/courses/search` | — | `query`, `mode`, `level`, `category` | Route to add |
-| `get_course` | Read | `POST` | `/api/tools/courses/get` | `courseId` | `section` (`overview`, `batches`, `syllabus`, `demo`, `all`) | POST route to add |
+| `search_courses` | Read | `POST` | `/api/tools/courses/search` | — | `query`, `mode`, `level`, `category` | Exists |
+| `get_course` | Read | `POST` | `/api/tools/courses/get` | `courseId` | `section` (`overview`, `batches`, `syllabus`, `demo`, `all`) | Exists |
 | `join_waitlist` | Write | `POST` | `/api/tools/waitlist` | `topic` | `phone`, `preferredMode`, `level`, `budgetMin`, `budgetMax`, `notes` | Exists |
 | `enroll_learner` | Write | `POST` | `/api/tools/enroll_learner` | `name`, `phone`, `email`, `courseId` | `batchId` | Exists |
 | `get_learner_status` | Read | `POST` | `/api/tools/learner_status` | `phone` | `courseId`, `section` (`summary`, `payment`, `schedule`, `access`, `all`) | Route to add |

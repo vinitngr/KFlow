@@ -345,42 +345,56 @@ Only use `CONFLICT` for an existing claim.
   "query": "kubernetes",
   "category": "Tech",
   "mode": "Online",
-  "status": "Live",
-  "limit": 5
+  "level": "Intermediate"
 }
 ```
 
-All fields optional. `query` matches title, description, and tags. `limit`
-defaults to 5, max 20.
+All fields optional. `query` matches title, description, tags, category, and
+level. `mode` is a hard filter when passed; `level` and `category` are soft
+ranking hints. Only Live courses are returned, up to 5.
 
 **Output**
 
 ```json
 {
-  "summary": "No Kubernetes course. Closest: Go for Backend.",
-  "data": {
-    "matches": [
-      {
-        "id": "CRS-02",
-        "title": "Go for Backend",
-        "category": "Tech",
-        "mode": "Remote live",
-        "price": 6499,
-        "status": "Live",
-        "url": "https://app.kipps.ai/inbox"
-      }
-    ],
-    "demand": {
-      "id": "DM-01",
-      "topic": "Kubernetes for developers",
-      "status": "detected"
-    }
-  }
+  "ok": true,
+  "result": "CRS-02 — Go for Backend\nMode: Online | Level: Intermediate | Price: ₹6499 | Duration: 8 weeks | Seats: 28/30 seats left | Next batch: 2026-12-15\nHands-on backend cohort."
 }
 ```
 
-If nothing matches, return an empty list plus a matching demand signal when one
-exists. Do not create demand here; use `join_waitlist`.
+Compact plain text; each match starts with the course ID and includes title,
+mode, level, price, duration, seats left/total, next batch start, and a short
+description (plus a free-demo line when enabled). If nothing matches, the text
+says so and suggests the waitlist; no demand is created here — use
+`join_waitlist`.
+
+---
+
+## `get_course`
+
+**Input**
+
+```json
+{
+  "courseId": "CRS-02",
+  "section": "overview"
+}
+```
+
+`section` is `overview` (default), `batches`, `syllabus`, `demo`, or `all`.
+Only Live courses are available; draft/internal courses return `NOT_FOUND`.
+
+**Output**
+
+```json
+{
+  "ok": true,
+  "result": "CRS-02 — Go for Backend\nMode: Online | Level: Intermediate | Price: ₹6499 | Duration: 8 weeks\nSeats: 28/30 seats left | Next batch: 2026-12-15\nHands-on backend cohort."
+}
+```
+
+Compact plain text for the requested section only. Files, learner data,
+internal fields, and Meet URLs are never returned.
 
 ---
 

@@ -45,15 +45,15 @@ tool is ready to implement.
 - **Live as:** `POST /api/tools/ping`.
 - **Discovery note:** use this to learn what Kipps actually includes on tool calls (custom headers, the learner-phone header name and value). Every finding gets verified in [`kipps/discovery-log.md`](./kipps/discovery-log.md) before it is modelled anywhere.
 
-### `list_courses` — course discovery
-- **Input:** optional `category`, `mode`, `search` (topic/title keywords).
-- **Returns:** live courses with title, price, mode, level, computed `seatsLeft`. No learner PII.
-- **Live as:** `GET /api/tools/courses`.
+### `search_courses` — course discovery
+- **Input:** optional `{ query, mode, level, category }`. `mode` is a hard filter; `level` and `category` are soft ranking hints.
+- **Returns:** compact plain text for up to 5 live courses: course ID, title, mode, level, price, duration, seats left/total, next batch start, and short description (plus a free-demo line when enabled).
+- **Live as:** `POST /api/tools/courses/search`.
 
 ### `get_course` — course detail
-- **Input:** `{ courseId }`.
-- **Returns:** description, syllabus module titles, batches (schedule, Meet timing), demo policy (enabled, capacity, seats left).
-- **Live as:** `GET /api/tools/courses/{courseId}`.
+- **Input:** `{ courseId, section? }` where `section` is `overview` (default), `batches`, `syllabus`, `demo`, or `all`.
+- **Returns:** compact plain text for the requested section only. Omits files, internal fields, and Meet URLs.
+- **Live as:** `POST /api/tools/courses/get`.
 
 ### `enroll_learner` — enroll + payment link
 - **Input:** `name`, `phone?` (conversation phone from the agent prompt; `X-Phone-Number` still honoured when present), `email` (required for Google Meet), `courseId`, `batchId?`, `idempotencyKey?`.
@@ -77,7 +77,6 @@ tool is ready to implement.
 
 | Tool | Input | Purpose |
 | --- | --- | --- |
-| `search_courses` | topic/level filters | Semantic course search (superset of `list_courses`) |
 | `join_waitlist` | topic, phone? | Record unmet-course demand |
 | `lookup_order` | phone or orderId | Find an order |
 | `get_refund_status` | phone + courseId/orderId | Check refund claim |
