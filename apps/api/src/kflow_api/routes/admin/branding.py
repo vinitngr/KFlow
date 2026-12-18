@@ -8,6 +8,7 @@ from kflow_api.plugins.dependencies import get_db, require_admin
 from kflow_api.plugins.errors import ApiError
 from kflow_api.schemas.admin import LogoUploadResponse
 from kflow_api.schemas.auth import OkResponse
+from kflow_api.services.activity import actor_from_user
 from kflow_api.services.auth import AuthenticatedUser
 from kflow_api.services.branding import LOGO_URL, clear_logo, save_logo
 from kflow_api.services.settings import get_workspace_settings
@@ -41,7 +42,7 @@ async def upload_logo(
         raise ApiError(400, "VALIDATION_ERROR", "Send the image with an explicit content-type")
 
     ws = get_workspace_settings(db, request.app.state.settings)
-    await run_in_threadpool(save_logo, db, ws, content=body, mime=mime)
+    await run_in_threadpool(save_logo, db, ws, content=body, mime=mime, actor=actor_from_user(user))
     return LogoUploadResponse(logoUrl=LOGO_URL, updatedAt=ws.logo_updated_at)  # type: ignore[arg-type]
 
 
@@ -52,5 +53,5 @@ def delete_logo(
     db: Session = Depends(get_db),
 ) -> OkResponse:
     ws = get_workspace_settings(db, request.app.state.settings)
-    clear_logo(db, ws)
+    clear_logo(db, ws, actor=actor_from_user(user))
     return OkResponse()

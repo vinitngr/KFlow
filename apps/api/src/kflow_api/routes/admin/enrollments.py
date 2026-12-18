@@ -25,6 +25,7 @@ from kflow_api.schemas.payments import (
     PaymentLinkResponse,
 )
 from kflow_api.services import enrollment_rows, enrollments
+from kflow_api.services.activity import actor_from_user
 from kflow_api.services.auth import AuthenticatedUser
 from kflow_api.services.courses import course_or_404
 from kflow_api.services.settings import get_workspace_settings, payment_policy_of
@@ -77,6 +78,7 @@ def create_enrollment(
         gateway,
         payload,
         idempotency_key=idempotency_key,
+        actor=actor_from_user(actor),
     )
     return _order_response(db, config, order)
 
@@ -128,5 +130,5 @@ def drop_enrollment(
     enrollment, order = enrollments.row_target(db, row_id)
     if enrollment is None and order is None:
         raise ApiError(404, "NOT_FOUND", f"No enrollment or order with id {row_id}")
-    enrollments.drop_row(db, enrollment, order, config=config)
+    enrollments.drop_row(db, enrollment, order, config=config, actor=actor_from_user(actor))
     return DropResponse(removedId=row_id)

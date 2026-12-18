@@ -20,6 +20,7 @@ from kflow_api.schemas.course_inputs import (
 from kflow_api.schemas.course_outputs import LearnerResponse
 from kflow_api.services import course_learners as learner_service
 from kflow_api.services import courses as course_service
+from kflow_api.services.activity import actor_from_user
 from kflow_api.services.auth import AuthenticatedUser
 from kflow_api.services.settings import enrollment_policy_of, get_workspace_settings
 from kflow_api.services.course_serializers import course_out, learner_detail
@@ -42,7 +43,7 @@ def enroll_learner(
     """Enroll a learner. The contact is reused when the phone already exists."""
     course = course_service.course_or_404(db, course_id)
     policy = enrollment_policy_of(get_workspace_settings(db, config))
-    enrollment = learner_service.enroll_learner(db, course, payload, policy=policy, config=config)
+    enrollment = learner_service.enroll_learner(db, course, payload, policy=policy, config=config, actor=actor_from_user(actor))
     return LearnerResponse(learner=learner_detail(db, enrollment))
 
 
@@ -59,7 +60,7 @@ def assign_batch(
     course = course_service.course_or_404(db, course_id)
     enrollment = learner_service.learner_or_404(db, course_id, learner_id)
     enrollment = learner_service.assign_batch(
-        db, course, enrollment, payload.batchId, config=config
+        db, course, enrollment, payload.batchId, config=config, actor=actor_from_user(actor)
     )
     return LearnerResponse(learner=learner_detail(db, enrollment))
 

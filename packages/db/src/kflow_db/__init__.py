@@ -1,3 +1,4 @@
+from .activity import ActivityEvent
 from .auth import AuthSession, PasswordToken, User
 from .base import Base, utcnow
 from .courses import (
@@ -19,6 +20,9 @@ from .tags import ContactTag, Tag
 from .workspace import ApiKey, BootstrapState, TeamProfile, WorkspaceSettings
 
 __all__ = [
+    "RefundCommand",
+    "RefundRequest",
+    "ActivityEvent",
     "ApiKey",
     "Attendance",
     "AuthSession",

@@ -20,6 +20,7 @@ from kflow_api.schemas.course_outputs import (
     CourseListResponse,
 )
 from kflow_api.services import courses as course_service
+from kflow_api.services.activity import actor_from_user
 from kflow_api.services.auth import AuthenticatedUser
 from kflow_api.services.course_serializers import course_detail_out, course_out
 
@@ -49,7 +50,9 @@ def create_course(
     db: Session = Depends(get_db),
 ) -> CourseDetailResponse:
     """Create the course aggregate: batches, syllabus, demo policy, assets."""
-    return course_detail_out(db, course_service.create_course(db, payload))
+    return course_detail_out(
+        db, course_service.create_course(db, payload, actor=actor_from_user(actor))
+    )
 
 
 @router.get("/courses/{course_id}", response_model=CourseDetailResponse)
@@ -71,7 +74,10 @@ def patch_course(
 ) -> CourseDetailResponse:
     """Update course metadata (title, pricing, tags, description, …)."""
     course = course_service.patch_course(
-        db, course_service.course_or_404(db, course_id), payload
+        db,
+        course_service.course_or_404(db, course_id),
+        payload,
+        actor=actor_from_user(actor),
     )
     return course_detail_out(db, course)
 
@@ -83,7 +89,9 @@ def publish_course(
     db: Session = Depends(get_db),
 ) -> CourseDetailResponse:
     """Draft → Live. Publishing an already-live course is a no-op."""
-    course = course_service.publish_course(db, course_service.course_or_404(db, course_id))
+    course = course_service.publish_course(
+        db, course_service.course_or_404(db, course_id), actor=actor_from_user(actor)
+    )
     return course_detail_out(db, course)
 
 
@@ -107,7 +115,9 @@ def upload_course_banner(
     if not data:
         raise ApiError(400, "VALIDATION_ERROR", "The uploaded file is empty")
     course = course_service.course_or_404(db, course_id)
-    course = course_service.set_banner(db, course, data, content_type)
+    course = course_service.set_banner(
+        db, course, data, content_type, actor=actor_from_user(actor)
+    )
     return course_detail_out(db, course)
 
 
@@ -118,7 +128,9 @@ def delete_course_banner(
     db: Session = Depends(get_db),
 ) -> CourseDetailResponse:
     """Remove the course banner and clear its public URL."""
-    course = course_service.clear_banner(db, course_service.course_or_404(db, course_id))
+    course = course_service.clear_banner(
+        db, course_service.course_or_404(db, course_id), actor=actor_from_user(actor)
+    )
     return course_detail_out(db, course)
 
 
@@ -135,5 +147,7 @@ def delete_course(
     """
     course = course_service.course_or_404(db, course_id)
     return CourseDeletedResponse(
-        removedId=course_service.delete_course(db, course, config=config)
+        removedId=course_service.delete_course(
+            db, course, config=config, actor=actor_from_user(actor)
+        )
     )

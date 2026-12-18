@@ -35,6 +35,8 @@ from kflow_api.plugins.errors import ApiError
 from kflow_api.schemas.course_inputs import AttendanceUpsertRequest, EnrollmentCreateRequest
 from kflow_api.services import contacts as contact_service
 from kflow_api.services import tags
+from kflow_api.services.activity import ActorRef, record_activity
+from kflow_api.services.activity_commerce import enrollment_created
 from kflow_api.services.batch_calendar import held_session_dates
 from kflow_api.services.courses import batch_or_404
 
@@ -90,6 +92,7 @@ def enroll_learner(
     *,
     policy: dict | None = None,
     config: Settings | None = None,
+    actor: ActorRef | None = None,
 ) -> Enrollment:
     """Enroll a contact, reusing the contact row when the phone already exists."""
     policy = policy or {}
@@ -164,6 +167,7 @@ def enroll_learner(
     )
     db.add(enrollment)
     db.flush()
+    enrollment_created(db, enrollment, actor)
     tags.on_enrollment_changed(db, enrollment)
     db.commit()
     db.refresh(enrollment)
@@ -180,6 +184,7 @@ def assign_batch(
     batch_id: str | None,
     *,
     config: Settings | None = None,
+    actor: ActorRef | None = None,
 ) -> Enrollment:
     """Assign, move, or clear (batchId=null) a learner's cohort."""
     if batch_id is not None:
@@ -191,6 +196,11 @@ def assign_batch(
             decision = check_batch_enrollable(batch.status, batch.capacity, enrolled)
             if not decision.allowed:
                 raise ApiError(409, "CONFLICT", decision.message or "Batch is full")
+    if enrollment.batch_id != batch_id:
+        record_activity(db, type="enrollment.batch_assigned", summary="Learner batch changed",
+                        actor=actor, subject_type="enrollment", subject_id=enrollment.id,
+                        meta={"courseId": course.id, "contactId": enrollment.contact_id,
+                              "from": enrollment.batch_id, "to": batch_id})
     enrollment.batch_id = batch_id
     tags.on_enrollment_changed(db, enrollment)
     db.commit()

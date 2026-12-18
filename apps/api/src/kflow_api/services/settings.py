@@ -227,6 +227,10 @@ def apply_patch(
 ) -> None:
     """Apply a validated partial patch. Only keys the client actually sent are
     written, so a narrow PATCH never clobbers unrelated sections."""
+    from kflow_api.services.activity import actor_from_id, record_activity
+    from kflow_api.services.activity_settings import settings_snapshot
+
+    before = settings_snapshot(ws)
     provided = patch.model_fields_set
 
     if patch.workspaceName is not None:
@@ -295,6 +299,12 @@ def apply_patch(
                 key: section.model_dump(),
             }
 
+    after = settings_snapshot(ws)
+    changed = [key for key in before if before[key] != after[key]]
+    if changed:
+        record_activity(db, type="settings.updated", summary="Workspace settings updated",
+                        actor=actor_from_id(db, actor_id), subject_type="settings", subject_id="workspace",
+                        meta={"changedFields": changed})
     ws.updated_by = actor_id
     ws.updated_at = utcnow()
     db.commit()

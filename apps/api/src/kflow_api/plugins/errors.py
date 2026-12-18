@@ -8,6 +8,8 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
+from kflow_api.plugins.activity_errors import record_tool_failure
+
 logger = logging.getLogger("kflow")
 
 
@@ -70,6 +72,7 @@ def error_json_response(
 def register_error_handlers(app: FastAPI) -> None:
     @app.exception_handler(ApiError)
     async def handle_api_error(request: Request, exc: ApiError) -> JSONResponse:
+        await record_tool_failure(request, exc.code)
         if exc.status_code >= 500:
             logger.error(
                 "api error",
@@ -100,6 +103,7 @@ def register_error_handlers(app: FastAPI) -> None:
 
     @app.exception_handler(StarletteHTTPException)
     async def handle_http_error(request: Request, exc: StarletteHTTPException) -> JSONResponse:
+        await record_tool_failure(request, f"HTTP_{exc.status_code}")
         code = {
             400: "BAD_REQUEST",
             401: "UNAUTHORIZED",
@@ -113,6 +117,7 @@ def register_error_handlers(app: FastAPI) -> None:
 
     @app.exception_handler(Exception)
     async def handle_unexpected_error(request: Request, exc: Exception) -> JSONResponse:
+        await record_tool_failure(request, "INTERNAL_ERROR")
         # The request middleware already logged the traceback server-side.
         return error_json_response(
             request,

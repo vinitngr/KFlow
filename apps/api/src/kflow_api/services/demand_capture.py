@@ -179,6 +179,12 @@ def record_demand(
         )
         db.add(topic)
         db.flush()
+        from kflow_api.services.activity import KIPPS_ACTOR, record_activity
+
+        record_activity(db, type="demand.created", summary=f'New course demand: {topic.topic}',
+                        actor=KIPPS_ACTOR, subject_type="demand", subject_id=topic.id,
+                        subject_label=topic.topic)
+
     else:
         merged_keywords = set(topic.keywords or []) | topic_tokens(topic_text)
         if merged_keywords != set(topic.keywords or []):

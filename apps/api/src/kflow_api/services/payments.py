@@ -235,7 +235,7 @@ def sweep_orders(db: Session, ws: WorkspaceSettings, config=None) -> int:
         )
         expired = now > order_expires_at(order.created_at, expire_after_days)
         if expired or (auto_drop and overdue):
-            if cancel_unpaid_order(db, order):
+            if cancel_unpaid_order(db, order, event_type="order.swept"):
                 touched_contacts.add(order.contact_id)
                 changed += 1
     if changed:
@@ -248,7 +248,8 @@ def sweep_orders(db: Session, ws: WorkspaceSettings, config=None) -> int:
     return changed
 
 
-def cancel_unpaid_order(db: Session, order: Order) -> bool:
+def cancel_unpaid_order(db: Session, order: Order, *, actor=None,
+                         event_type: str = "order.cancelled") -> bool:
     """Close an unpaid order and release the seat it held, if any."""
     if order.status == "paid":
         return False
@@ -256,6 +257,9 @@ def cancel_unpaid_order(db: Session, order: Order) -> bool:
     if not result.allowed or not result.changed:
         return False
     order.status = "cancelled"
+    from kflow_api.services.activity_commerce import order_activity
+
+    order_activity(db, order, event_type, actor)
     from kflow_api.services import tags
 
     tags.on_order_changed(db, order)
@@ -414,4 +418,7 @@ def _apply_outcome(db: Session, ws: WorkspaceSettings, event: WebhookEvent, orde
 
     tags.on_order_changed(db, order)
     ensure_paid_enrollment(db, order)
+    from kflow_api.services.activity_commerce import order_activity
+
+    order_activity(db, order, "payment.paid")
     return True

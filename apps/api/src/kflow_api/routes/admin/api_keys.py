@@ -18,6 +18,7 @@ from kflow_api.services.api_keys import (
     list_api_keys,
     revoke_api_key,
 )
+from kflow_api.services.activity import actor_from_user
 from kflow_api.services.auth import AuthenticatedUser
 
 router = APIRouter()
@@ -59,4 +60,4 @@ def revoke_key(
     key = get_api_key(db, key_id)
     if key is None:
         raise ApiError(404, "NOT_FOUND", "Unknown API key")
-    return ApiKeyRevokeResponse(key=_key_out(revoke_api_key(db, key)))
+    return ApiKeyRevokeResponse(key=_key_out(revoke_api_key(db, key, actor=actor_from_user(user))))

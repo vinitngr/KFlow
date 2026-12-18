@@ -44,6 +44,7 @@ def require_admin(
 
 
 def require_tool_key(
+    request: Request,
     bearer: HTTPAuthorizationCredentials | None = Depends(_bearer_scheme),
     header_key: str | None = Depends(_api_key_header),
     db: Session = Depends(get_db),
@@ -53,6 +54,7 @@ def require_tool_key(
     key = resolve_api_key(db, raw)
     if key is None:
         raise ApiError(401, "UNAUTHORIZED", "A valid KFlow API key is required")
+    request.state.tool_authenticated = True
     return key
 
 

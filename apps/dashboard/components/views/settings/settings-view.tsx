@@ -36,11 +36,11 @@ const TABS: TabDef[] = [
   { id: "email", label: "Email delivery", icon: "mail" },
   { id: "kipps-voice", label: "Kipps Voice", icon: "call", soon: true },
   { id: "refund-policy", label: "Refund policy", icon: "refund" },
-  { id: "enrollment", label: "Enrollment", icon: "user" },
+  { id: "enrollment", label: "Enrollment", icon: "enroll" },
   { id: "payments", label: "Payments", icon: "refund" },
-  { id: "demo-classes", label: "Demo classes", icon: "call" },
+  { id: "demo-classes", label: "Demo classes", icon: "video" },
   { id: "notifications", label: "Notifications", icon: "mail" },
-  { id: "integrations", label: "Integrations", icon: "broadcast" },
+  { id: "integrations", label: "Integrations", icon: "plug" },
   { id: "account", label: "Account", icon: "user" },
 ];
 

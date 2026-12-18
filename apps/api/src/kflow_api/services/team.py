@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from kflow_api.services.activity import actor_from_user, record_activity
+
 import hashlib
 import secrets
 
@@ -159,6 +161,9 @@ def invite_member(
         invited_at=utcnow(),
     )
     db.add(profile)
+    record_activity(db, type="team.invited", summary="Team member invited",
+                    actor=actor_from_user(actor), subject_type="team", subject_id=user.id,
+                    subject_label=user.name, meta={"role": user.role})
     db.commit()
     db.refresh(profile)
 
@@ -181,6 +186,9 @@ def patch_member(
     if not can_manage(actor):
         raise ApiError(403, "FORBIDDEN", "Only an admin can manage team members")
 
+    profile = get_or_create_profile(db, target)
+    before = {"name": target.name, "role": target.role, "status": profile.status,
+              "tags": list(profile.assigned_tags or [])}
     if payload.name is not None:
         name = payload.name.strip()
         if not name:
@@ -198,7 +206,6 @@ def patch_member(
             raise ApiError(400, "VALIDATION_ERROR", f"Role must be one of: {', '.join(ASSIGNABLE_ROLES)}")
         target.role = new_role
 
-    profile = get_or_create_profile(db, target)
     if payload.status is not None:
         if payload.status == "disabled" and actor.id == target.id:
             raise ApiError(400, "VALIDATION_ERROR", "You cannot disable your own account")
@@ -217,6 +224,14 @@ def patch_member(
     if payload.tags is not None:
         profile.assigned_tags = _clean_tags(payload.tags, known_tags)
 
+    after = {"name": target.name, "role": target.role, "status": profile.status,
+             "tags": list(profile.assigned_tags or [])}
+    changed = [key for key in before if before[key] != after[key]]
+    if changed:
+        record_activity(db, type="team.member_updated", summary="Team member updated",
+                        actor=actor_from_user(actor), subject_type="team", subject_id=target.id,
+                        subject_label=target.name, meta={"changedFields": changed,
+                        "changes": {key: {"from": before[key], "to": after[key]} for key in changed}})
     target.updated_at = utcnow()
     profile.updated_at = utcnow()
     db.commit()
@@ -233,6 +248,9 @@ def remove_member(db: Session, target: User, *, actor: AuthenticatedUser) -> str
     if actor.id == target.id:
         raise ApiError(400, "VALIDATION_ERROR", "You cannot remove your own account")
     email = target.email
+    record_activity(db, type="team.member_removed", summary="Team member removed",
+                    actor=actor_from_user(actor), subject_type="team", subject_id=target.id,
+                    subject_label=target.name)
     db.delete(target)
     db.commit()
     return email

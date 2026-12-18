@@ -3,7 +3,7 @@ import type { SVGProps } from "react";
 type IconName =
   | "grid" | "chat" | "refund" | "demand" | "course" | "team" | "routing" | "activity" | "settings" | "tag"
   | "check" | "bang" | "lock" | "mail" | "bot" | "broadcast" | "call" | "mic" | "user" | "enroll"
-  | "edit" | "trash" | "power";
+  | "edit" | "trash" | "power" | "plug" | "video";
 
 export function Icon({ name, size = 16, strokeWidth = 1.5, ...props }: SVGProps<SVGSVGElement> & { name: IconName; size?: number; strokeWidth?: number }) {
   const common = {
@@ -38,7 +38,12 @@ export function Icon({ name, size = 16, strokeWidth = 1.5, ...props }: SVGProps<
     case "activity":
       return <svg {...common}><path d="M2 8h3l2-5 2 10 2-5h3" /></svg>;
     case "settings":
-      return <svg {...common}><circle cx="8" cy="8" r="2" /><path d="M8 1.5v2M8 12.5v2M1.5 8h2M12.5 8h2M3.4 3.4l1.4 1.4M11.2 11.2l1.4 1.4M3.4 12.6l1.4-1.4M11.2 4.8l1.4-1.4" /></svg>;
+      return (
+        <svg {...common} viewBox="0 0 24 24">
+          <path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z" />
+          <circle cx="12" cy="12" r="3" />
+        </svg>
+      );
     case "tag":
       return <svg {...common}><path d="M2.5 2.5h5.2l5.8 5.8-5.2 5.2-5.8-5.8z" /><circle cx="5.5" cy="5.5" r="1" /></svg>;
     case "check":
@@ -65,6 +70,10 @@ export function Icon({ name, size = 16, strokeWidth = 1.5, ...props }: SVGProps<
       return <svg {...common}><path d="M3 4.5h10M6.5 4.5V3h3v1.5M4.5 4.5l.6 8.5h5.8l.6-8.5" /></svg>;
     case "power":
       return <svg {...common}><path d="M8 2v5" /><path d="M4.5 4.2a5 5 0 107 0" /></svg>;
+    case "plug":
+      return <svg {...common}><path d="M6 2v4M10 2v4" /><path d="M4 6h8v2a4 4 0 01-4 4 4 4 0 01-4-4z" /><path d="M8 12v2" /></svg>;
+    case "video":
+      return <svg {...common}><rect x="2" y="4" width="8.5" height="8" rx="1.5" /><path d="M10.5 7l3.5-2v6l-3.5-2z" /></svg>;
   }
 }
 

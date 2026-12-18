@@ -7,6 +7,8 @@ is never confirmed by chat — status tools report gateway-webhook truth only.
 
 from __future__ import annotations
 
+from kflow_api.services.activity import KIPPS_ACTOR
+
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -118,6 +120,7 @@ def enroll_learner(
         gateway,
         payload,
         idempotency_key=payload.idempotencyKey,
+        actor=KIPPS_ACTOR,
     )
     course = order.course
     return ToolEnrollResponse(
@@ -162,6 +165,7 @@ def create_order(
         gateway,
         request,
         idempotency_key=payload.idempotencyKey,
+        actor=KIPPS_ACTOR,
     )
     return ToolEnrollResponse(
         tool="create_order",

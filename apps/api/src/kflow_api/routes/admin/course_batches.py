@@ -19,6 +19,7 @@ from kflow_api.schemas.course_inputs import (
 )
 from kflow_api.schemas.course_outputs import BatchResponse
 from kflow_api.services import courses as course_service
+from kflow_api.services.activity import actor_from_user
 from kflow_api.services.auth import AuthenticatedUser
 from kflow_api.services.course_serializers import batch_out
 
@@ -38,7 +39,7 @@ def add_batch(
 ) -> BatchResponse:
     """Add a new cohort/time-slot to an existing course."""
     course_service.course_or_404(db, course_id)
-    return BatchResponse(batch=batch_out(course_service.add_batch(db, course_id, payload)))
+    return BatchResponse(batch=batch_out(course_service.add_batch(db, course_id, payload, actor=actor_from_user(actor))))
 
 
 @router.patch("/courses/{course_id}/batches/{batch_id}", response_model=BatchResponse)
@@ -51,7 +52,7 @@ def patch_batch(
 ) -> BatchResponse:
     """Update name, capacity, mentor, status, or the whole schedule."""
     batch = course_service.batch_or_404(db, course_id, batch_id)
-    return BatchResponse(batch=batch_out(course_service.patch_batch(db, batch, payload)))
+    return BatchResponse(batch=batch_out(course_service.patch_batch(db, batch, payload, actor=actor_from_user(actor))))
 
 
 @router.post(
@@ -68,7 +69,7 @@ def add_holiday(
 ) -> BatchResponse:
     """Add an explicit leave date on top of the weekly off days."""
     batch = course_service.batch_or_404(db, course_id, batch_id)
-    return BatchResponse(batch=batch_out(course_service.add_holiday(db, batch, payload)))
+    return BatchResponse(batch=batch_out(course_service.add_holiday(db, batch, payload, actor=actor_from_user(actor))))
 
 
 @router.delete("/courses/{course_id}/batches/{batch_id}/holidays/{day}", response_model=BatchResponse)
@@ -81,4 +82,4 @@ def remove_holiday(
 ) -> BatchResponse:
     """Remove one leave date; the path date is `YYYY-MM-DD`."""
     batch = course_service.batch_or_404(db, course_id, batch_id)
-    return BatchResponse(batch=batch_out(course_service.remove_holiday(db, batch, day.isoformat())))
+    return BatchResponse(batch=batch_out(course_service.remove_holiday(db, batch, day.isoformat(), actor=actor_from_user(actor))))

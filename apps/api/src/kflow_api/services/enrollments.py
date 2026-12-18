@@ -130,6 +130,10 @@ def eligibility_error(course: Course, batch: CourseBatch | None, policy: dict, c
     return ApiError(409, "CONFLICT", decision.message or "Enrollment is not allowed")
 
 
+from kflow_api.services.activity import ActorRef, actor_from_id, record_activity
+from kflow_api.services.activity_commerce import enrollment_created, order_activity
+
+
 def enroll_with_payment(
     db: Session,
     config: Settings,
@@ -137,6 +141,7 @@ def enroll_with_payment(
     payload: EnrollmentOrderRequest,
     *,
     idempotency_key: str | None = None,
+    actor: ActorRef | None = None,
 ) -> tuple[Order, Enrollment | None]:
     """Enroll a contact and create the payment order + link (or reuse them).
 
@@ -208,6 +213,9 @@ def enroll_with_payment(
     )
     db.add(order)
     tags.on_order_changed(db, order)
+    order_activity(db, order, "order.created", actor)
+    if enrollment is not None:
+        enrollment_created(db, enrollment, actor)
     db.commit()
     db.refresh(order)
     if enrollment is not None:
@@ -289,7 +297,7 @@ def _guard_reenrollment(db: Session, contact_id: str, course_id: str, policy: di
         raise ApiError(409, "CONFLICT", "Re-enrollment after dropping is disabled for this workspace")
 
 
-def ensure_paid_enrollment(db: Session, order: Order) -> Enrollment:
+def ensure_paid_enrollment(db: Session, order: Order, actor: ActorRef | None = None) -> Enrollment:
     """Make sure a paid order has an enrollment behind it.
 
     Orders created with `allowUnpaidSeatHold=false` have no enrollment until
@@ -317,6 +325,7 @@ def ensure_paid_enrollment(db: Session, order: Order) -> Enrollment:
     db.flush()
     tags.on_enrollment_changed(db, enrollment)
     order.enrollment_id = enrollment.id
+    enrollment_created(db, enrollment, actor)
     return enrollment
 
 
@@ -342,7 +351,9 @@ def mark_order_paid(db: Session, config: Settings, order: Order, actor_id: str) 
     order.provider_payment_id = f"manual-{actor_id}"
     order.paid_at = utcnow()
     tags.on_order_changed(db, order)
-    ensure_paid_enrollment(db, order)
+    actor = actor_from_id(db, actor_id)
+    ensure_paid_enrollment(db, order, actor)
+    order_activity(db, order, "payment.paid", actor)
     db.commit()
     db.refresh(order)
     from kflow_api.services.tag_sync import push_contact_tags
@@ -357,11 +368,16 @@ def drop_row(
     order: Order | None,
     *,
     config: Settings | None = None,
+    actor: ActorRef | None = None,
 ) -> None:
     """Human-only drop: releases the seat and closes a pending order."""
     if enrollment is not None and order is None:
         order = order_for_row(db, enrollment, None)
     if enrollment is not None and enrollment.status in ACTIVE_ENROLLMENT_STATUSES:
+        record_activity(db, type="enrollment.dropped", summary="Learner enrollment dropped",
+                        actor=actor, subject_type="enrollment", subject_id=enrollment.id,
+                        meta={"contactId": enrollment.contact_id, "courseId": enrollment.course_id,
+                              "batchId": enrollment.batch_id})
         enrollment.status = "dropped"
     if enrollment is not None:
         tags.on_enrollment_changed(db, enrollment)
@@ -375,7 +391,7 @@ def drop_row(
     if order is not None and order.status in ("pending", "failed"):
         from kflow_api.services.payments import cancel_unpaid_order
 
-        cancel_unpaid_order(db, order)
+        cancel_unpaid_order(db, order, actor=actor)
     db.commit()
     if contact_id is not None:
         from kflow_api.services.tag_sync import push_contact_tags

@@ -1,6 +1,7 @@
 from fastapi import APIRouter
 
 from kflow_api.routes.admin import (
+    activity,
     api_keys,
     branding,
     contacts,
@@ -20,6 +21,7 @@ from kflow_api.routes.admin import (
 )
 
 router = APIRouter()
+router.include_router(activity.router)
 router.include_router(branding.router)
 router.include_router(api_keys.router)
 router.include_router(settings.router)

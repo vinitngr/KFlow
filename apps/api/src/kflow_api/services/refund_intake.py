@@ -10,6 +10,7 @@ from kflow_db import RefundCommand, RefundRequest
 from kflow_api.plugins.errors import ApiError
 from kflow_api.services.refund_evidence import assess, attach_order, match_contact, match_order
 from kflow_api.services.refund_effects import after_refund_commit, notification_intent, update_refund_tags
+from kflow_api.services.activity import KIPPS_ACTOR, actor_from_user, record_activity
 
 
 def digest(value) -> str:
@@ -59,6 +60,13 @@ def create_refund(db, config, payload, *, actor=None, conversation_phone=None):
         assess(db, config, row)
         notification_intent(db, config, row, received=True)
         update_refund_tags(db, row)
+        record_activity(
+            db, type="refund.created", summary="Refund request received",
+            actor=actor_from_user(actor) if actor else KIPPS_ACTOR,
+            subject_type="refund", subject_id=row.id, subject_label=row.course_title,
+            meta={"status": row.status, "reasonCode": row.reason_code,
+                  "orderId": row.order_id, "courseId": row.course_id},
+        )
         db.add(RefundCommand(refund_id=row.id, idempotency_key=key, request_hash=request_hash,
                              actor_id=actor.id if actor else None, actor_name=actor.name if actor else "Kipps intake",
                              action="created", note="Claim received; identity and payment proof require review."))

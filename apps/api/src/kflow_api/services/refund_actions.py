@@ -10,6 +10,7 @@ from kflow_api.services.refund_queries import refund_or_404
 from kflow_api.services.refund_evidence import assess, attach_order, match_order, settlement_order
 from kflow_api.services.refund_effects import after_refund_commit, notification_intent, update_refund_tags
 from kflow_api.services.team import normalize_role, ROLE_ADMIN, ROLE_OWNER
+from kflow_api.services.activity import actor_from_user, record_activity
 
 
 def _require_admin(actor):
@@ -45,8 +46,21 @@ def apply_refund_action(db, config, refund_id, payload, actor):
         db.add(RefundCommand(refund_id=row.id, idempotency_key=payload.idempotencyKey,
                              request_hash=request_hash, actor_id=actor.id, actor_name=actor.name,
                              action=payload.action, note=payload.note))
-        # Activity integration point: all changes and command receipt commit
-        # together. An activity event can later reference this command's id.
+        event_type = {
+            "claim": "refund.claimed", "release": "refund.released", "verify": "refund.verified",
+            "approve": "refund.approved", "reject": "refund.declined",
+            "settle": "refund.completed", "review": "refund.review_requested",
+        }[payload.action]
+        # Every accepted command is auditable, including re-claims and
+        # verification actions that leave the workflow status unchanged.
+        record_activity(
+            db, type=event_type, summary=f"Refund {payload.action} recorded",
+            actor=actor_from_user(actor), subject_type="refund", subject_id=row.id,
+            subject_label=row.course_title,
+            meta={"status": row.status, "previousStatus": old_status,
+                  "action": payload.action, "amount": row.amount if payload.action == "approve" else None,
+                  "reasonCode": row.reason_code},
+        )
         db.commit()
     except IntegrityError:
         db.rollback()

@@ -11,6 +11,8 @@ from kflow_db import AuthSession, PasswordToken, User, utcnow
 from sqlalchemy import delete, func, or_, select, update
 from sqlalchemy.orm import Session, sessionmaker
 
+from kflow_api.services.activity import actor_from_user, record_activity
+
 PASSWORD_HASHER = PasswordHasher()
 
 
@@ -113,6 +115,8 @@ def create_session(
             expires_at=utcnow() + timedelta(hours=ttl_hours),
         )
     )
+    record_activity(db, type="auth.login", summary="Team member signed in",
+                    actor=actor_from_user(user), subject_type="team", subject_id=user.id)
     db.commit()
     return raw_token
 
@@ -148,11 +152,16 @@ def resolve_session(
 def revoke_session(db: Session, raw_token: str | None) -> None:
     if not raw_token:
         return
-    db.execute(
-        update(AuthSession)
-        .where(AuthSession.token_hash == hash_token(raw_token), AuthSession.revoked_at.is_(None))
-        .values(revoked_at=utcnow())
-    )
+    session = db.scalar(select(AuthSession).where(
+        AuthSession.token_hash == hash_token(raw_token),
+        AuthSession.revoked_at.is_(None),
+        AuthSession.expires_at > utcnow(),
+    ))
+    if session is None:
+        return
+    session.revoked_at = utcnow()
+    record_activity(db, type="auth.logout", summary="Team member signed out",
+                    actor=actor_from_user(session.user), subject_type="team", subject_id=session.user_id)
     db.commit()
 
 

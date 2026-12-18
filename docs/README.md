@@ -49,6 +49,8 @@ Two audiences, two tracks. Keep them separate.
 - [`kipps/discovery-log.md`](./kipps/discovery-log.md) — the single place to
   record newly discovered Kipps endpoints, fields, and behaviour.
 
+- [`activity.md`](./activity.md) — internal activity feed, event taxonomy, compression, and planned producers.
+
 ## Documentation rules
 
 1. Separate **verified** facts from **assumed** contracts. Mark assumptions.
