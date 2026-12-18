@@ -9,7 +9,12 @@ from sqlalchemy.orm import Session
 
 from kflow_api.plugins.dependencies import get_db, require_admin
 from kflow_api.schemas.activity import ActivityActorListResponse, ActivityListResponse
-from kflow_api.services.activity_queries import event_out, list_actors, list_events
+from kflow_api.services.activity_queries import (
+    contacts_for_events,
+    event_out,
+    list_actors,
+    list_events,
+)
 from kflow_api.services.auth import AuthenticatedUser
 
 router = APIRouter(tags=["activity"])
@@ -53,8 +58,9 @@ def list_activity(
         limit=limit,
         offset=offset,
     )
+    contacts = contacts_for_events(db, rows)
     return ActivityListResponse(
-        events=[event_out(row) for row in rows],
+        events=[event_out(row, contacts) for row in rows],
         total=total,
         limit=limit,
         offset=offset,

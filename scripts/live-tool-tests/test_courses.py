@@ -12,7 +12,7 @@ import json, os, sys, time, urllib.request, urllib.error
 
 BASE = os.environ.get("KFLOW_TEST_BASE_URL", "https://kflowb.orcn.dev").rstrip("/")
 HNAME = os.environ.get("KFLOW_TOOL_AUTH_HEADER_NAME", "Authorization")
-HVAL = os.environ.get("KFLOW_TOOL_AUTH_HEADER_VALUE", "Bearer kflow_live_GGCLotUJjzYi-D9-W11mbvG_NwMaIh1N")
+HVAL = os.environ.get("KFLOW_TOOL_AUTH_HEADER_VALUE", "Bearer kflow_live_REDACTED")
 COURSE = os.environ.get("KFLOW_TEST_COURSE_ID", "CRS-05")
 
 

@@ -1,6 +1,7 @@
 """Read and serialize activity rows for the admin feed."""
 from __future__ import annotations
 
+from collections.abc import Mapping, Sequence
 from datetime import datetime
 from typing import cast
 
@@ -8,10 +9,23 @@ from pydantic import JsonValue
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
-from kflow_db import DEFAULT_ORG_ID, ActivityEvent
+from kflow_db import DEFAULT_ORG_ID, ActivityEvent, Contact
 from kflow_api.schemas.activity import ActivityActorOut, ActivityEventOut, ActivitySubjectOut
 
-def event_out(event: ActivityEvent) -> ActivityEventOut:
+
+ContactDisplay = dict[str, str | None]
+
+
+def event_out(
+    event: ActivityEvent,
+    contacts: Mapping[str, ContactDisplay] | None = None,
+) -> ActivityEventOut:
+    meta = dict(event.meta or {})
+    contact_id = meta.get("contactId")
+    if contacts is not None and isinstance(contact_id, str) and contact_id in contacts:
+        meta["contact"] = contacts[contact_id]
+        del meta["contactId"]
+
     return ActivityEventOut(
         id=event.id,
         type=event.type,
@@ -31,11 +45,33 @@ def event_out(event: ActivityEvent) -> ActivityEventOut:
             id=event.subject_id,
             label=event.subject_label,
         ),
-        meta=cast(dict[str, JsonValue], dict(event.meta or {})),
+        meta=cast(dict[str, JsonValue], meta),
         count=event.count,
         firstAt=event.created_at,
         lastAt=event.last_at,
     )
+
+
+def contacts_for_events(
+    db: Session, events: Sequence[ActivityEvent]
+) -> dict[str, ContactDisplay]:
+    contact_ids: set[str] = set()
+    for event in events:
+        meta = event.meta
+        if isinstance(meta, dict):
+            contact_id = meta.get("contactId")
+            if isinstance(contact_id, str) and contact_id:
+                contact_ids.add(contact_id)
+    if not contact_ids:
+        return {}
+
+    rows = db.execute(
+        select(Contact.id, Contact.name, Contact.phone).where(
+            Contact.org_id == DEFAULT_ORG_ID,
+            Contact.id.in_(contact_ids),
+        )
+    )
+    return {row.id: {"name": row.name, "phone": row.phone} for row in rows}
 
 
 def list_events(

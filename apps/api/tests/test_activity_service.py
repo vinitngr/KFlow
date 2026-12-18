@@ -1,7 +1,7 @@
 from kflow_api.services.activity import ActorRef, event_out, list_events, record_activity
 from kflow_api.services.api_keys import generate_api_key
 from kflow_api.services.auth import hash_token
-from kflow_db import Base, create_engine_from_url, create_session_factory
+from kflow_db import Base, Contact, create_engine_from_url, create_session_factory
 from fastapi.testclient import TestClient
 from tests.course_fixtures import create_course, login_as_member
 
@@ -40,6 +40,39 @@ def test_activity_is_atomic_with_business_transaction():
         record_activity(db, type="course.created", summary="Rolled back")
         db.rollback()
         assert list_events(db)[1] == 0
+
+
+def test_activity_feed_shows_contact_details_instead_of_contact_id(
+    admin_client: TestClient,
+):
+    with admin_client.app.state.session_factory() as db:
+        contact = Contact(
+            name="Asha Rao",
+            phone="+919999999999",
+            email="asha@example.com",
+            source="order",
+        )
+        db.add(contact)
+        db.flush()
+        record_activity(
+            db,
+            type="order.created",
+            summary="Payment order created",
+            subject_type="order",
+            subject_id="ORD-01",
+            meta={"contactId": contact.id, "amount": 4999, "currency": "INR"},
+        )
+        db.commit()
+
+    response = admin_client.get("/api/admin/activity", params={"type": "order.created"})
+
+    assert response.status_code == 200, response.text
+    event = response.json()["events"][0]
+    assert event["meta"]["contact"] == {
+        "name": "Asha Rao",
+        "phone": "+919999999999",
+    }
+    assert "contactId" not in event["meta"]
 
 
 def test_activity_api_requires_admin_and_shows_real_course_events(
