@@ -3,7 +3,7 @@ from __future__ import annotations
 from datetime import datetime
 from uuid import uuid4
 
-from sqlalchemy import JSON, DateTime, ForeignKey, Integer, LargeBinary, String
+from sqlalchemy import JSON, Boolean, DateTime, Float, ForeignKey, Integer, LargeBinary, String
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from .auth import User
@@ -113,6 +113,12 @@ class TeamProfile(Base):
     )
     status: Mapped[str] = mapped_column(String(20), nullable=False, default="active")
     assigned_tags: Mapped[list] = mapped_column(JSON, nullable=False, default=list)
+    capacity: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    rating: Mapped[float] = mapped_column(Float, nullable=False, default=0.0)
+    avg_pickup_seconds: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    handled_total: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    handled_by_tag: Mapped[dict] = mapped_column(JSON, nullable=False, default=dict)
+    available: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
     invited_by: Mapped[str | None] = mapped_column(String(36), nullable=True)
     invited_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=utcnow)

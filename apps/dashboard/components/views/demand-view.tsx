@@ -59,7 +59,7 @@ export function DemandView() {
               <tr key={d.id} onClick={() => openModal("demand", d.id)} className="cursor-pointer border-t border-line hover:bg-col/60">
                 <td className="px-3.5 py-2.5 align-top text-[13px]">
                   <b className="font-semibold">{d.topic}</b>
-                  <br />
+                  <div className="mt-0.5 font-mono text-[10px] text-mute/70">{d.id}</div>
                   <Lozenge tone={d.category === "Tech" ? "brand" : "accent"} className="mt-1">{d.category}</Lozenge>
                 </td>
                 <td className="px-3.5 py-2.5 align-top text-[13px]">{d.mode}</td>

@@ -1,22 +1,59 @@
 """Derived tags and explicit deferred notification intent (no invented send API)."""
 import logging
 
-from sqlalchemy import delete
-from kflow_db import ContactTag
+from kflow_core import tag_slug
+
 from kflow_api.schemas.refunds import NotificationOut
 from kflow_api.services.settings import get_workspace_settings, notifications_of
-from kflow_api.services.tags import ensure_tag, assign_tag
+from kflow_api.services.tags import _sync_source_assignments, ensure_tag, remove_assignment
 
 logger = logging.getLogger("kflow.refunds")
 
+ACTIVE_REFUND_STATUSES = {"AI_TRIAGE", "MANUAL_REVIEW", "IN_PROCESS"}
+REFUND_TAG_SLUG = "refund-request"
+REFUND_TAG_NAME = "Refund Request"
+
+
+def _refund_course_slug(course_id: str) -> str:
+    return tag_slug(f"refund-{course_id}")
+
+
+def _refund_course_name(course_title: str) -> str:
+    return f"Refund: {(course_title or 'Course').strip()}"
+
 
 def update_refund_tags(db, row):
-    db.execute(delete(ContactTag).where(ContactTag.source_type == "refund", ContactTag.source_id == row.id))
-    if not row.contact_id or not row.identity_verified:
+    """Reconcile one refund's derived tags.
+
+    Only active (unresolved) refunds contribute tags: one generic
+    `refund` tag and one course-reference tag. Resolved/declined refunds
+    contribute nothing, so tags disappear automatically when no active
+    refund remains.
+    """
+    desired = []
+    if row.contact_id and row.identity_verified and row.status in ACTIVE_REFUND_STATUSES:
+        desired.append(ensure_tag(db, slug=REFUND_TAG_SLUG, name=REFUND_TAG_NAME, type="refund"))
+        if row.course_id:
+            desired.append(
+                ensure_tag(
+                    db,
+                    slug=_refund_course_slug(row.course_id),
+                    name=_refund_course_name(row.course_title),
+                    type="refund",
+                )
+            )
+
+    if row.contact_id:
+        _sync_source_assignments(
+            db,
+            contact_id=row.contact_id,
+            source_type="refund",
+            source_id=row.id,
+            desired=desired,
+        )
         return
-    for slug in ("refund-requested", f"refund-{row.status.lower().replace('_', '-')}", f"refund-reason-{row.reason_code.replace('_', '-')}"):
-        tag = ensure_tag(db, slug=slug, name=slug.replace("-", " ").title(), type="refund")
-        assign_tag(db, contact_id=row.contact_id, tag_id=tag.id, source_type="refund", source_id=row.id)
+
+    remove_assignment(db, source_type="refund", source_id=row.id)
 
 
 def notification_intent(db, config, row, *, received=False):

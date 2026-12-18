@@ -26,7 +26,7 @@ class DemandTopic(Base):
     __tablename__ = "demand_topics"
     __table_args__ = (UniqueConstraint("org_id", "normalized_key", name="uq_demand_topic_org_key"),)
 
-    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid4()))
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: f"DEM-{uuid4().hex[:16]}")
     org_id: Mapped[int] = mapped_column(
         ForeignKey("organizations.id"), nullable=False, default=DEFAULT_ORG_ID, index=True
     )

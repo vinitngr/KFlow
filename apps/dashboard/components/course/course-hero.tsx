@@ -146,6 +146,7 @@ export function CourseHero({
         ) : (
           <span className="text-mute">No batches yet — add one in Batches &amp; Schedule.</span>
         )}
+        <span className="ml-auto font-mono text-[10px] text-mute/70">{course.id}</span>
       </div>
     </section>
   );

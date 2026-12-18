@@ -100,11 +100,13 @@ export function RefundModal({ id }: { id: string }) {
       <div className="mb-2 text-xs font-semibold">Policy check · {row.assessment.score}% / {row.assessment.threshold}% threshold</div>
       <div className="grid gap-1">{row.assessment.checks.map(c => <div key={c.code} className={`rounded px-2 py-1 text-xs ${c.passed ? "bg-success-bg text-success" : "bg-warn-bg text-warn"}`}>{c.passed ? "✓" : "!"} {c.code}: {c.detail}</div>)}</div>
       <p className="mt-3 text-xs text-mute">Policy exceptions can be approved by an admin with a recorded reason. Claimant ownership must still be verified.</p>
-      {mine && !["COMPLETED", "DECLINED"].includes(row.status) && <div className="mt-4 grid gap-3 border-t border-line pt-4">
-        <label className="grid gap-1 text-xs">Matched order ID, if found after intake<input value={orderId} onChange={e => setOrderId(e.target.value)} className="rounded border border-line bg-page p-2" /></label>
-        <label className="flex gap-2 text-xs"><input type="checkbox" checked={identityVerified ?? row.identityVerified} onChange={e => setIdentityVerified(e.target.checked)} />I verified the claimant owns the purchase</label>
-        <label className="flex gap-2 text-xs"><input type="checkbox" checked={proofVerified ?? row.proofVerified} onChange={e => setProofVerified(e.target.checked)} />I checked the payment proof</label>
-        <label className="grid gap-1 text-xs">Refund amount (blank = full order amount)<input type="number" min="1" value={amount} onChange={e => setAmount(e.target.value)} className="rounded border border-line bg-page p-2" /></label>
+      {mine && row.status !== "COMPLETED" && <div className="mt-4 grid gap-3 border-t border-line pt-4">
+        {row.status !== "DECLINED" && <>
+          <label className="grid gap-1 text-xs">Matched order ID, if found after intake<input value={orderId} onChange={e => setOrderId(e.target.value)} className="rounded border border-line bg-page p-2" /></label>
+          <label className="flex gap-2 text-xs"><input type="checkbox" checked={identityVerified ?? row.identityVerified} onChange={e => setIdentityVerified(e.target.checked)} />I verified the claimant owns the purchase</label>
+          <label className="flex gap-2 text-xs"><input type="checkbox" checked={proofVerified ?? row.proofVerified} onChange={e => setProofVerified(e.target.checked)} />I checked the payment proof</label>
+          <label className="grid gap-1 text-xs">Refund amount (blank = full order amount)<input type="number" min="1" value={amount} onChange={e => setAmount(e.target.value)} className="rounded border border-line bg-page p-2" /></label>
+        </>}
         {row.status === "IN_PROCESS" && <label className="grid gap-1 text-xs">External settlement reference<input value={settlementReference} onChange={e => setSettlementReference(e.target.value)} className="rounded border border-line bg-page p-2" /></label>}
         <label className="grid gap-1 text-xs">Review note / decision reason<textarea value={note} onChange={e => setNote(e.target.value)} maxLength={2000} className="rounded border border-line bg-page p-2" /></label>
       </div>}

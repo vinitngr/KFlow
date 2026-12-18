@@ -1,7 +1,7 @@
 "use client";
 
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import type {
   Course,
   Demand,
@@ -85,6 +85,8 @@ export function useKFlow() {
 
 export function KFlowProvider({ children }: { children: ReactNode }) {
   const router = useRouter();
+  const pathname = usePathname();
+  const searchParams = useSearchParams();
   const { user } = useAuth();
   const [data, setData] = useState<Data>(createInitialData);
   const [demandDaily, setDemandDaily] = useState<DemandDay[]>([]);
@@ -186,8 +188,19 @@ export function KFlowProvider({ children }: { children: ReactNode }) {
   const openModal = (k: ModalKind, id: string) => {
     setConfirm(false);
     setModal({ k, id } as ModalState);
+    if (k === "refund") {
+      const params = new URLSearchParams(window.location.search);
+      params.set("id", id);
+      router.replace(`${pathname}?${params.toString()}`, { scroll: false });
+    }
   };
   const closeModal = () => {
+    if (modal?.k === "refund") {
+      const params = new URLSearchParams(window.location.search);
+      params.delete("id");
+      const qs = params.toString();
+      router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
+    }
     setModal(null);
     setConfirm(false);
   };
@@ -195,6 +208,21 @@ export function KFlowProvider({ children }: { children: ReactNode }) {
     router.push(path);
     openModal(k, id);
   };
+
+  useEffect(() => {
+    const refundId = searchParams.get("id");
+    if (pathname === "/refunds" && refundId) {
+      setModal((current) =>
+        current?.k === "refund" && current.id === refundId
+          ? current
+          : ({ k: "refund", id: refundId } as ModalState),
+      );
+      return;
+    }
+    if (pathname === "/refunds" && !refundId) {
+      setModal((current) => (current?.k === "refund" ? null : current));
+    }
+  }, [pathname, searchParams]);
 
   const tk = (id: string) => data.tickets.find((t) => t.id === id);
   const dById = (id: string) => data.demand.find((d) => d.id === id);

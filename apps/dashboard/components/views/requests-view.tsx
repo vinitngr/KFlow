@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Button, Chip, Lozenge } from "@/components/ui/primitives";
+import { Button, Chip, Lozenge, buttonClass } from "@/components/ui/primitives";
 import { Icon } from "@/components/ui/icons";
 import {
   listTeamRequests,
@@ -33,6 +33,7 @@ export function RequestsView() {
   const [refreshing, setRefreshing] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [error, setError] = useState("");
+  const [kippsInboxTemplate, setKippsInboxTemplate] = useState("");
 
   const refresh = useCallback(async (background = false) => {
     if (background) setRefreshing(true);
@@ -77,6 +78,30 @@ export function RequestsView() {
     };
   }, [refresh]);
 
+  useEffect(() => {
+    let cancelled = false;
+    void fetch("/api/admin/settings", { cache: "no-store" })
+      .then(async (response) => {
+        if (!response.ok) return;
+        const body = (await response.json()) as { server?: { kippsInboxUrl?: string } };
+        const inbox = body.server?.kippsInboxUrl;
+        if (!cancelled && inbox) {
+          try {
+            new URL(inbox);
+            setKippsInboxTemplate(inbox);
+          } catch {
+            // ignore invalid inbox URL
+          }
+        }
+      })
+      .catch(() => {
+        // ignore; button will be hidden when URL is unavailable
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
   const counts = useMemo(
     () => ({
       open: requests.filter((request) => request.status === "open").length,
@@ -101,6 +126,17 @@ export function RequestsView() {
       setError(err instanceof Error ? err.message : "Could not update this request.");
     } finally {
       setBusyId(null);
+    }
+  }
+
+  function kippsChatUrl(phone: string) {
+    if (!kippsInboxTemplate) return "";
+    try {
+      const url = new URL(kippsInboxTemplate);
+      url.searchParams.set("phone", phone);
+      return url.toString();
+    } catch {
+      return "";
     }
   }
 
@@ -168,7 +204,9 @@ export function RequestsView() {
                 </tr>
               </thead>
               <tbody>
-                {rows.map((row) => (
+                {rows.map((row) => {
+                  const chatUrl = kippsChatUrl(row.phone);
+                  return (
                   <tr key={row.id} className="border-t border-line align-top hover:bg-hover">
                     <td className="max-w-[620px] px-4 py-3.5">
                       <div className="font-semibold text-ink">
@@ -195,29 +233,45 @@ export function RequestsView() {
                         {row.resolvedBy?.name ?? "—"}
                       </td>
                     )}
-                    <td className="px-4 py-3.5 text-right">
-                      <Button
-                        size="sm"
-                        variant={row.status === "open" ? "pri" : "default"}
-                        disabled={busyId === row.id}
-                        aria-label={row.status === "open" ? "Resolve request" : "Reopen request"}
-                        title={row.status === "open" ? "Resolve request" : "Reopen request"}
-                        onClick={() => void updateStatus(row)}
-                      >
-                        <Icon
-                          name={row.status === "open" ? "check" : "refund"}
-                          size={13}
-                          strokeWidth={2}
-                        />
-                        {busyId === row.id
-                          ? "Saving…"
-                          : row.status === "open"
-                            ? "Resolve"
-                            : "Reopen"}
-                      </Button>
+                    <td className="px-4 py-3.5">
+                      <div className="flex items-center justify-end gap-2">
+                        {chatUrl && (
+                          <a
+                            href={chatUrl}
+                            target="_blank"
+                            rel="noreferrer"
+                            className={buttonClass("default", "sm")}
+                            aria-label="Open chat in Kipps"
+                            title="Open chat in Kipps"
+                          >
+                            <Icon name="chat" size={13} />
+                            Open chat
+                          </a>
+                        )}
+                        <Button
+                          size="sm"
+                          variant={row.status === "open" ? "pri" : "default"}
+                          disabled={busyId === row.id}
+                          aria-label={row.status === "open" ? "Resolve request" : "Reopen request"}
+                          title={row.status === "open" ? "Resolve request" : "Reopen request"}
+                          onClick={() => void updateStatus(row)}
+                        >
+                          <Icon
+                            name={row.status === "open" ? "check" : "refund"}
+                            size={13}
+                            strokeWidth={2}
+                          />
+                          {busyId === row.id
+                            ? "Saving…"
+                            : row.status === "open"
+                              ? "Resolve"
+                              : "Reopen"}
+                        </Button>
+                      </div>
                     </td>
                   </tr>
-                ))}
+                  );
+                })}
               </tbody>
             </table>
           </div>

@@ -177,7 +177,7 @@ class Enrollment(Base):
     # oneActiveEnrollmentPerCourse` is off; the rule is enforced in the
     # service/core layer rather than by a table constraint.
 
-    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid4()))
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: f"ENR-{uuid4().hex[:16]}")
     org_id: Mapped[int] = mapped_column(
         ForeignKey("organizations.id"), nullable=False, default=DEFAULT_ORG_ID, index=True
     )

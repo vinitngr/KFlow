@@ -180,6 +180,7 @@ export function EnrollmentsView() {
                       {row.phone}
                       {row.email ? ` · ${row.email}` : ""}
                     </div>
+                    <div className="mt-0.5 font-mono text-[10px] text-mute/70">{row.id}</div>
                   </td>
                   <td className="px-3 py-2.5">
                     <div className="text-[12.5px] text-ink">{row.courseTitle}</div>
