@@ -43,7 +43,12 @@ def test_activity_is_atomic_with_business_transaction():
 def test_activity_api_requires_admin_and_shows_real_course_events(
     admin_client: TestClient, client: TestClient,
 ):
-    assert client.get("/api/admin/activity").status_code == 401
+    anonymous_client = TestClient(admin_client.app)
+    try:
+        assert anonymous_client.get("/api/admin/activity").status_code == 401
+    finally:
+        anonymous_client.close()
+
     course = create_course(admin_client)
     response = admin_client.get("/api/admin/activity", params={"category": "courses"})
     assert response.status_code == 200, response.text

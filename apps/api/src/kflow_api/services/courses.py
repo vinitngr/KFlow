@@ -12,7 +12,15 @@ from kflow_api.schemas.course_inputs import (
 )
 from kflow_api.services.activity import ActorRef, record_activity
 
-from .course_helpers import (next_course_id, list_courses, course_or_404, batch_or_404, apply_demo_input, _clean_optional)
+from .course_helpers import (
+    next_batch_id,
+    next_course_id,
+    list_courses,
+    course_or_404,
+    batch_or_404,
+    apply_demo_input,
+    _clean_optional,
+)
 from .course_batches import add_batch, patch_batch, add_holiday, remove_holiday
 from .course_lifecycle import set_banner, clear_banner, delete_course
 
