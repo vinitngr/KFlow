@@ -8,7 +8,7 @@ from datetime import datetime, timedelta
 from argon2 import PasswordHasher
 from argon2.exceptions import InvalidHashError, VerificationError, VerifyMismatchError
 from kflow_db import AuthSession, PasswordToken, User, utcnow
-from sqlalchemy import func, select, update
+from sqlalchemy import delete, func, or_, select, update
 from sqlalchemy.orm import Session, sessionmaker
 
 PASSWORD_HASHER = PasswordHasher()
@@ -84,12 +84,27 @@ def authenticate(db: Session, email: str, password: str) -> User | None:
     return user
 
 
+def purge_inactive_sessions(db: Session, user_id: str) -> None:
+    """Delete revoked/expired rows for a user so the table does not grow forever."""
+    db.execute(
+        delete(AuthSession).where(
+            AuthSession.user_id == user_id,
+            or_(
+                AuthSession.revoked_at.is_not(None),
+                AuthSession.expires_at <= utcnow(),
+            ),
+        )
+    )
+    db.commit()
+
+
 def create_session(
     db: Session,
     user: User,
     *,
     ttl_hours: int,
 ) -> str:
+    purge_inactive_sessions(db, user.id)
     raw_token = secrets.token_urlsafe(48)
     db.add(
         AuthSession(

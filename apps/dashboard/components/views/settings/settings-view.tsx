@@ -101,7 +101,7 @@ function AccountHeader({ onOpen, active }: { onOpen: () => void; active: boolean
     >
       <span
         className="grid h-9 w-9 flex-none place-items-center rounded-full text-[11px] font-semibold text-white"
-        style={{ background: user.hue ?? "#42526E" }}
+        style={{ background: user.hue ?? "var(--color-avatar-fallback)" }}
       >
         {ini(user.name)}
       </span>

@@ -89,31 +89,51 @@ export function IntegrationsTab({ server, canEdit }: { server: ServerInfo | null
     }
   }
 
+  const activeKeys = server?.activeApiKeys ?? 0;
+  const apiPublicUrl = (server?.apiPublicUrl ?? "").replace(/\/$/, "");
+  const toolsDocsUrl = `${apiPublicUrl || ""}/api/tools/docs#/`;
+  const toolsApiBase = `${apiPublicUrl || ""}/api/tools`;
+
   return (
     <>
       <SettingsCard>
         <SettingsHead
           title="Kipps.ai connection"
-          desc="Kipps.ai owns the WhatsApp side. KFlow adds the ops layer on top."
-          aside={<Pill tone="success">Connected</Pill>}
+          desc="Kipps.ai owns WhatsApp and the conversational agent. KFlow runs the tools it calls."
+          aside={
+            <Pill tone={activeKeys > 0 ? "success" : "warn"}>
+              {activeKeys > 0 ? `${activeKeys} API key${activeKeys === 1 ? "" : "s"} active` : "No API key"}
+            </Pill>
+          }
         />
         <SettingsBody>
-          <SettingRow title="Kipps.ai inbox base URL" desc="Chat links are built as base URL + /chat/ID. Managed in server config (KFLOW_KIPPS_INBOX_URL).">
+          <SettingRow
+            title="Kipps.ai inbox URL"
+            desc="Opens a learner's WhatsApp chat in Kipps — replace number with their phone. Managed in server config (KFLOW_KIPPS_INBOX_URL)."
+          >
             <CodeChip value={server?.kippsInboxUrl ?? "—"} />
           </SettingRow>
-          <SettingRow title="Webhook for new chats" desc="Kipps.ai posts every message here so KFlow can summarise and tag it. Managed in server config.">
-            <CodeChip value={server?.webhookUrl ?? "—"} />
-          </SettingRow>
-          <SettingRow title="WhatsApp via Kipps.ai" desc="Customer replies and ratings flow back into KFlow.">
-            <Pill tone="success">Connected</Pill>
-          </SettingRow>
-          <SettingRow title="API &amp; Tools Docs" desc="Interactive Swagger UI (including the tools section) and OpenAPI schema for Kipps.">
+          <SettingRow
+            title="KFlow tools docs"
+            desc="Swagger UI for the tools API Kipps calls — tool endpoints only, admin routes excluded."
+          >
             <div className="flex items-center gap-2">
-              <a href="/api/docs" target="_blank" rel="noreferrer" className="text-[12px] font-medium text-brand hover:underline">
-                Open /api/docs
+              <a
+                href={toolsDocsUrl}
+                target="_blank"
+                rel="noreferrer"
+                className="text-[12px] font-medium text-brand hover:underline"
+              >
+                Open Swagger UI
               </a>
-              <CodeChip value="/api/openapi.json" />
+              <CodeChip value="/api/tools/openapi.json" />
             </div>
+          </SettingRow>
+          <SettingRow
+            title="Tools API base URL"
+            desc="Kipps calls the KFlow tool endpoints under this URL with a workspace API key."
+          >
+            <CodeChip value={toolsApiBase} />
           </SettingRow>
         </SettingsBody>
       </SettingsCard>

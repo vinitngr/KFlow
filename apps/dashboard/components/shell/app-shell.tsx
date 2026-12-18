@@ -7,13 +7,13 @@ import { useKFlow } from "@/hooks/use-kflow";
 import { useAuth } from "@/hooks/use-auth";
 import { NAV } from "@/lib/nav";
 import { cn } from "@/lib/cn";
-import { ini, mAgo } from "@/lib/utils";
+import { ini } from "@/lib/utils";
 import { Icon } from "@/components/ui/icons";
 import { KFlowLogo } from "@/components/ui/kflow-logo";
 
 export function Sidebar() {
   const pathname = usePathname();
-  const { data, me, goAndOpen } = useKFlow();
+  const { data, me } = useKFlow();
   const { user, workspace } = useAuth();
   const [logoFailed, setLogoFailed] = useState(false);
   const [collapsed, setCollapsed] = useState(false);
@@ -22,10 +22,6 @@ export function Sidebar() {
     refunds: data.tickets.filter((t) => t.st !== "COMPLETED").length,
     demand: data.demand.filter((d) => d.status === "detected").length,
   };
-
-  const live = data.tickets
-    .filter((t) => t.lock)
-    .map((t) => ({ k: "refund" as const, id: t.id, by: t.lock!.by, at: t.lock!.at, v: "/refunds" }));
 
   return (
     <aside className={cn("flex h-screen flex-none flex-col overflow-hidden bg-nav text-nav-2", collapsed ? "w-[72px]" : "w-[248px]")}>
@@ -66,7 +62,7 @@ export function Sidebar() {
           {NAV.map((group) => (
             <div key={group.label}>
               {!collapsed ? (
-                <div className="px-2.5 pt-3.5 pb-1.5 text-[10.5px] font-semibold tracking-[0.09em] text-[#5e7396] uppercase">
+                <div className="px-2.5 pt-3.5 pb-1.5 text-[10.5px] font-semibold tracking-[0.09em] text-white/35 uppercase">
                   {group.label}
                 </div>
               ) : (
@@ -84,7 +80,7 @@ export function Sidebar() {
                       "relative mb-px flex w-full items-center rounded-lg text-[13.5px] font-medium transition-colors",
                       collapsed ? "justify-center py-2.5" : "gap-[11px] px-2.5 py-2",
                       on
-                        ? "bg-[#388bff]/15 text-white before:absolute before:top-2 before:-left-3.5 before:bottom-2 before:w-[3px] before:rounded-r-[3px] before:bg-[#4c9aff]"
+                        ? "bg-white/10 text-white before:absolute before:top-2 before:-left-3.5 before:bottom-2 before:w-[3px] before:rounded-r-[3px] before:bg-white/80"
                         : "text-nav-2 hover:bg-white/5 hover:text-white"
                     )}
                   >
@@ -94,7 +90,7 @@ export function Sidebar() {
                       <span
                         className={cn(
                           "ml-auto font-mono text-[11px] font-medium",
-                          item.badge === "demand" ? "rounded-full bg-amber px-1.5 text-[#2b1a00]" : on ? "text-[#b7d3ff]" : "text-[#7f93b5]"
+                          item.badge === "demand" ? "rounded-full bg-amber px-1.5 text-[#2b1a00]" : on ? "text-white/80" : "text-white/45"
                         )}
                       >
                         {count}
@@ -107,40 +103,7 @@ export function Sidebar() {
           ))}
         </div>
 
-        <div className="mt-2.5 flex-1">
-          {!collapsed ? (
-            <div className="px-2.5 pt-3.5 pb-1.5 text-[10.5px] font-semibold tracking-[0.09em] text-[#5e7396] uppercase">
-              Live now
-            </div>
-          ) : (
-            <div className="mx-2.5 mt-3 mb-2 border-t border-white/10" />
-          )}
-          {live.length ? (
-            live.map((item) => (
-              <button
-                key={item.k + item.id}
-                onClick={() => goAndOpen(item.v, item.k, item.id)}
-                title={collapsed ? `${item.id} · ${item.by === me ? "You" : item.by}` : undefined}
-                className={cn(
-                  "flex w-full items-start rounded-lg text-left text-xs hover:bg-white/5",
-                  collapsed ? "justify-center py-2" : "gap-2.5 px-2.5 py-[7px]"
-                )}
-              >
-                <span className={cn("h-[7px] w-[7px] flex-none rounded-full", item.by === me ? "bg-live" : "bg-amber", !collapsed && "mt-1.5")} />
-                {!collapsed && (
-                  <span>
-                    <b className="block text-[12.5px] font-medium text-[#e6eefb]">{item.id}</b>
-                    <span className="text-[#7f93b5]">
-                      {item.by === me ? "You" : item.by} · {mAgo(item.at)}m
-                    </span>
-                  </span>
-                )}
-              </button>
-            ))
-          ) : (
-            !collapsed && <div className="px-2.5 py-1.5 text-xs text-[#5e7396]">No one is working on anything</div>
-          )}
-        </div>
+        <div className="flex-1" />
       </div>
 
       <div className={cn("flex-none border-t border-white/10 pt-3.5 pb-3", collapsed ? "px-2" : "px-3.5")}>
@@ -151,7 +114,7 @@ export function Sidebar() {
           <span className="relative flex-none">
             <span
               className="grid h-8 w-8 place-items-center rounded-full text-xs font-semibold text-white"
-              style={{ background: user?.hue ?? "#1e3a66" }}
+              style={{ background: user?.hue ?? "#3a3a3a" }}
             >
               {ini(user?.name ?? me)}
             </span>
@@ -159,7 +122,7 @@ export function Sidebar() {
           {!collapsed && (
             <span className="min-w-0">
               <b className="block truncate text-[13px] leading-tight font-medium text-white">{user?.name ?? me}</b>
-              <small className="block truncate text-[11px] text-[#7f93b5]">{user?.role ?? "Team"}</small>
+              <small className="block truncate text-[11px] text-white/45">{user?.role ?? "Team"}</small>
             </span>
           )}
         </div>
@@ -209,13 +172,13 @@ function ProfileMenu() {
           open ? "border-brand ring-2 ring-brand-bg" : "border-line hover:border-line-2"
         )}
       >
-        <span style={{ color: user?.hue ?? "#42526E" }}>{ini(user?.name ?? me)}</span>
+        <span style={{ color: user?.hue ?? "var(--color-avatar-fallback)" }}>{ini(user?.name ?? me)}</span>
       </button>
 
       {open ? (
         <div className="absolute top-[calc(100%+8px)] right-0 w-[244px] animate-[pop_.12s_ease-out] overflow-hidden rounded-xl border border-line bg-card shadow-modal">
           <div className="flex items-center gap-2.5 px-3.5 py-3">
-            <span className="grid h-8 w-8 flex-none place-items-center rounded-full text-[11px] font-semibold text-white" style={{ background: user?.hue ?? "#42526E" }}>
+            <span className="grid h-8 w-8 flex-none place-items-center rounded-full text-[11px] font-semibold text-white" style={{ background: user?.hue ?? "var(--color-avatar-fallback)" }}>
               {ini(user?.name ?? me)}
             </span>
             <span className="min-w-0">
@@ -268,7 +231,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     <>
       <div className="flex h-full w-full">
         <Sidebar />
-        <main className="h-screen min-w-0 flex-1 overflow-auto">
+        <main className="h-screen min-w-0 flex-1 overflow-auto bg-page">
           <div className="fixed top-[14px] right-6 z-30 flex items-center gap-2">
             <ProfileMenu />
           </div>

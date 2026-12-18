@@ -10,6 +10,7 @@ from kflow_db import DEFAULT_ORG_ID, TeamProfile, WorkspaceSettings, utcnow
 
 from kflow_api.config import Settings
 from kflow_api.plugins.errors import ApiError
+from kflow_api.services.api_keys import list_api_keys
 from kflow_api.schemas.admin import (
     AdminServerInfoOut,
     AdminSettingsOut,
@@ -202,9 +203,9 @@ def admin_settings_response(
             ),
         ),
         server=AdminServerInfoOut(
-            webhookUrl=config.webhook_url,
             kippsInboxUrl=config.kipps_inbox_url,
             apiPublicUrl=config.api_public_url,
+            activeApiKeys=len(list_api_keys(db)),
             availableEmailProviders=available_email_providers(config),
             brevoConfigured=bool(config.brevo_api_key),
             paymentProvider=str(payment_gateway.get("provider") or "none"),

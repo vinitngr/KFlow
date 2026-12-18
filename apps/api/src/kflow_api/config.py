@@ -89,7 +89,7 @@ class Settings(BaseSettings):
         return max(0.1, self.kipps_api_timeout_ms / 1000)
 
     # Read-only values surfaced in Settings → Integrations.
-    kipps_inbox_url: str = "https://app.kipps.ai/inbox"
+    kipps_inbox_url: str = "https://app.kipps.ai/whatsapp-logs?phone=number"
     api_public_url: str = "http://localhost:8000"
 
     # Optional: a fixed first-run claim token (Rancher-style bootstrap).
@@ -138,11 +138,6 @@ class Settings(BaseSettings):
     @property
     def allowed_origins(self) -> list[str]:
         return [origin.strip() for origin in self.cors_origins.split(",") if origin.strip()]
-
-    @property
-    def webhook_url(self) -> str:
-        """Inbound endpoint Kipps will call; our contract, defined in docs/kipps/events-api.md."""
-        return f"{self.api_public_url.rstrip('/')}/api/kipps/events"
 
     @property
     def payment_webhook_url(self) -> str:

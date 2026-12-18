@@ -51,7 +51,9 @@ def test_admin_can_read_settings(admin_client: TestClient) -> None:
     assert body["settings"]["workspaceName"]
     assert body["settings"]["email"]["provider"] == "console"
     assert body["settings"]["refundPolicy"]["autoThreshold"] == 85
-    assert body["server"]["webhookUrl"].endswith("/api/kipps/events")
+    assert "webhookUrl" not in body["server"]
+    assert body["server"]["kippsInboxUrl"] == "https://app.kipps.ai/whatsapp-logs?phone=number"
+    assert body["server"]["activeApiKeys"] == 0
     assert body["server"]["brevoConfigured"] is False
     assert "console" in body["server"]["availableEmailProviders"]
 
@@ -407,6 +409,8 @@ def test_created_key_is_shown_once_and_hashed(admin_client: TestClient) -> None:
     assert listed[0]["id"] == body["key"]["id"]
     # The raw token must never appear in list responses.
     assert all(body["token"] not in str(item) for item in listed)
+    # Settings exposes only the active-key count (reliable integration state).
+    assert admin_client.get("/api/admin/settings").json()["server"]["activeApiKeys"] == 1
 
 
 def test_key_can_be_revoked_and_disappears_from_active_list(admin_client: TestClient) -> None:

@@ -110,7 +110,7 @@ dashboard. See `.env.example`.
 | `KFLOW_EMAIL_FROM_NAME` / `KFLOW_EMAIL_FROM_ADDRESS` | API | Seed values for the email sender identity |
 | `KFLOW_BREVO_API_KEY` | API | Brevo transactional email key; unset = console sender (logs only) |
 | `KFLOW_API_PUBLIC_URL` | API | Public API base URL; webhook URL in Settings derives from it |
-| `KFLOW_KIPPS_INBOX_URL` | API | Kipps inbox base URL shown (read-only) in Settings |
+| `KFLOW_KIPPS_INBOX_URL` | API | Kipps WhatsApp chat URL template shown (read-only) in Settings |
 
 Do not fill in Kipps' API shape from memory or from WhatsApp Cloud API docs.
 Unknown outbound details stay `TBD` in `docs/kipps/discovery-log.md`.

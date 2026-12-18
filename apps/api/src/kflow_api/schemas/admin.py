@@ -97,9 +97,9 @@ class AdminSettingsOut(BaseModel):
 class AdminServerInfoOut(BaseModel):
     """Read-only values owned by server configuration (env), never the DB."""
 
-    webhookUrl: str
     kippsInboxUrl: str
     apiPublicUrl: str
+    activeApiKeys: int
     availableEmailProviders: list[str]
     brevoConfigured: bool
     # Payment gateway: which provider the workspace configured (DB), whether it

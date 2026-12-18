@@ -36,6 +36,19 @@ def test_login_me_logout(admin_client: TestClient) -> None:
     assert after.json()["error"]["code"] == "UNAUTHORIZED"
 
 
+def test_logout_revokes_the_session_row(admin_client: TestClient) -> None:
+    raw_cookie = admin_client.cookies.get("kflow_session")
+    assert raw_cookie
+    assert admin_client.post("/api/auth/logout").status_code == 200
+
+    from kflow_api.services.auth import hash_token
+    from kflow_db import AuthSession
+
+    with admin_client.app.state.session_factory() as db:
+        row = db.query(AuthSession).filter(AuthSession.token_hash == hash_token(raw_cookie)).one()
+        assert row.revoked_at is not None
+
+
 def test_login_rejects_bad_password(client: TestClient) -> None:
     response = client.post(
         "/api/auth/login",

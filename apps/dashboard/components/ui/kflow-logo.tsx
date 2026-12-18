@@ -24,7 +24,8 @@ export function KFlowLogo({ size = 32, className }: KFlowLogoProps) {
         fill="currentColor"
       />
 
-      {/* Graduation cap inside the bubble */}
+      {/* Graduation cap inside the bubble — keep the brand colors so the logo
+          still reads as the KFlow Edu mark across light and dark themes. */}
       <polygon points="32,16 46,23 32,30 18,23" fill="#1d4ed8" />
       <path d="M24 27 V33 Q32 38 40 33 V27 L32 30.5 Z" fill="#1d4ed8" />
       <path

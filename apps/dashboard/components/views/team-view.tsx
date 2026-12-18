@@ -20,7 +20,7 @@ const fmtDate = (iso: string | null | undefined) =>
     : "—";
 
 /** Deterministic avatar colour for the inviter mini-badge (client-side only). */
-const INVITER_HUES = ["#0C66E4", "#6E5DC6", "#1F845A", "#B65C02", "#C9372C", "#42526E"];
+const INVITER_HUES = ["#0C66E4", "#6E5DC6", "#1F845A", "#B65C02", "#C9372C", "var(--color-avatar-fallback)"];
 function hueForName(name: string): string {
   let hash = 0;
   for (let i = 0; i < name.length; i++) hash = (hash * 31 + name.charCodeAt(i)) % 997;
@@ -217,7 +217,7 @@ export function TeamView() {
                       <div className="flex items-center gap-2.5">
                         <Avatar
                           name={m.name}
-                          hue={m.hue ?? "#42526E"}
+                          hue={m.hue ?? "var(--color-avatar-fallback)"}
                           size="sm"
                           className={m.status === "active" ? "" : "opacity-65 grayscale"}
                         />

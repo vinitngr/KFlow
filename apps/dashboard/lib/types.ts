@@ -508,9 +508,9 @@ export interface AdminSettingsDoc {
 
 /** Read-only values owned by server env, surfaced for display only. */
 export interface ServerInfo {
-  webhookUrl: string;
   kippsInboxUrl: string;
   apiPublicUrl: string;
+  activeApiKeys: number;
   availableEmailProviders: string[];
   brevoConfigured: boolean;
   paymentProvider: string;

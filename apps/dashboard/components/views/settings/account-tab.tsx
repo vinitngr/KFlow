@@ -147,7 +147,7 @@ export function AccountTab() {
       <SettingsCard>
         <SettingsHead title="Profile" desc="Your account details." />
         <div className="flex flex-wrap items-center gap-4 px-5 py-5">
-          <Avatar name={user.name} hue={user.hue ?? "#42526E"} size="md" />
+          <Avatar name={user.name} hue={user.hue ?? "var(--color-avatar-fallback)"} size="md" />
           <div className="min-w-0">
             <div className="flex items-center gap-2">
               <b className="truncate text-[14px] font-semibold text-ink">{user.name}</b>
