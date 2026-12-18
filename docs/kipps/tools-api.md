@@ -589,3 +589,32 @@ fields are safe.
 `create_refund_request` never settles money. It creates a claim for the team.
 Above the high-value gate, a person must approve. No tool should move money
 directly.
+
+## request_demo
+
+Implemented: `POST /api/tools/request_demo`, API-key authenticated. The pasteable
+function is `kipps-config/tools/request_demo.json`.
+
+Input: required `name` (1–120), `phone` (5–40), `email` (valid email, up to 320),
+`courseId` (1–36); optional `batchId` (1–36), `note` (up to 300).
+Phone comes from the conversation prompt; a supplied identity header must agree.
+The course must be live and demo-enabled; the batch must belong to that course.
+
+Returns `{ "ok": true, "result": "<plain text status and next step>" }`.
+The result includes course title, status and session datetime when configured.
+A Meet URL is returned only for approved joiners when `demoPolicy.sendJoinLink`
+is enabled. This call does not send an email or WhatsApp message.
+
+Creates/reuses a contact and demo joiner without tags, activity events, orders,
+or paid enrollment. Normalized phone + course is the natural idempotency key:
+retries reuse the existing registration, including rejected requests, and do not
+change its email or batch. Corrections and repeat sessions need team assistance.
+Pending requests reserve available capacity; approved and pending
+requests count toward the cap. Capacity 0 means unlimited. Full demos waitlist
+only when `waitlistWhenFull` is enabled; otherwise return `DEMO_FULL` (409).
+`autoApprove` controls immediate approval. Attended history across matching phone
+records enforces the course allowance (0 means unlimited).
+
+Other errors: missing/invalid key (401), invalid fields (422), invalid/mismatched
+phone (400), missing/non-live course or wrong-course batch (404),
+`DEMO_DISABLED` or `DEMO_LIMIT_REACHED` (409). No Meet link appears in errors.

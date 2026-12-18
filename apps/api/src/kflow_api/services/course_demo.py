@@ -7,7 +7,7 @@ through pending → approved / waitlisted / rejected. No Kipps calls here.
 
 from __future__ import annotations
 
-from sqlalchemy import func, select
+from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session
 
 from kflow_db import Course, DemoJoiner, utcnow
@@ -19,6 +19,13 @@ from kflow_api.schemas.course_inputs import (
     DemoPatchRequest,
 )
 from kflow_api.services.courses import batch_or_404
+
+
+def lock_demo_course(db: Session, course_id: str) -> None:
+    """Serialize capacity decisions on SQLite as well as row-locking databases."""
+    db.execute(update(Course).where(Course.id == course_id).values(
+        demo_enabled=Course.demo_enabled, updated_at=Course.updated_at,
+    ))
 
 
 def list_joiners(db: Session, course_id: str) -> list[DemoJoiner]:
@@ -92,6 +99,9 @@ def decide_joiner(
     joiner: DemoJoiner,
     payload: DemoDecisionRequest,
 ) -> DemoJoiner:
+    lock_demo_course(db, course.id)
+    db.refresh(course)
+    db.refresh(joiner)
     if payload.batchId:
         batch_or_404(db, course.id, payload.batchId)
         joiner.preferred_batch_id = payload.batchId
@@ -104,7 +114,8 @@ def decide_joiner(
                 .select_from(DemoJoiner)
                 .where(
                     DemoJoiner.course_id == course.id,
-                    DemoJoiner.status == "approved",
+                    DemoJoiner.id != joiner.id,
+                    DemoJoiner.status.in_(("approved", "pending")),
                 )
             )
             if joiner.status != "approved" and (approved or 0) >= course.demo_capacity:

@@ -104,9 +104,11 @@ tool is ready to implement.
 - **Input:** `phone`, `courseId`.
 - **Returns:** progress %, current module, attendance rate. Phone-locked read.
 
-### `book_demo_class`
-- **Input:** `name`, `phone`, `email?`, `courseId`, `preferredBatchId?`, `note?`.
-- **Behavior:** creates a demo joiner. Server rejects when demo is disabled or the per-learner demo cap is exhausted (agent should call `check_demo_history` first).
+### `request_demo` — implemented
+- **Input:** `name`, `phone`, required `email`, `courseId`, optional `batchId`, `note`.
+- **Behavior:** idempotent demo registration, reservation/approval/waitlist policy and attendance cap. No tags or activity entries.
+- **Returns:** plain text status and session time; Meet link only when approved and link sharing is enabled.
+- **Contract:** [request_demo](kipps/tools-api.md#request_demo).
 
 ### `check_demo_history`
 - **Input:** `phone` (+ optional `courseId`).
@@ -125,3 +127,5 @@ tool is ready to implement.
 3. Implement in `apps/api/routes/tools/<tool_name>.py`, pure rules in
    `packages/core/`, test in `apps/api/tests/`.
 4. Move it to ✅ in this file.
+
+Proposed learner lookup: [get_learner_context](kipps/learner-context-proposal.md) (not implemented).
