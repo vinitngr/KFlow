@@ -484,8 +484,11 @@ export interface EscalationSettingsSection {
 export interface ActivityLoggingSection {
   logTeam: boolean;
   logCourses: boolean;
+  logEnrollments: boolean;
   logPayments: boolean;
   logRefunds: boolean;
+  logDemand: boolean;
+  logTools: boolean;
   logOperations: boolean;
 }
 

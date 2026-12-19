@@ -94,8 +94,11 @@ class EscalationPolicySettings(BaseModel):
 class ActivityLoggingSettings(BaseModel):
     logTeam: bool = True
     logCourses: bool = True
+    logEnrollments: bool = True
     logPayments: bool = True
     logRefunds: bool = True
+    logDemand: bool = True
+    logTools: bool = True
     logOperations: bool = True
 
 
@@ -185,8 +188,11 @@ FIELD_SPECS: dict[str, list[dict[str, Any]]] = {
     "activityLogging": [
         _spec("logTeam", "boolean", "Team changes", "Member invites and profile updates."),
         _spec("logCourses", "boolean", "Course changes", "Courses, batches, and demo requests."),
+        _spec("logEnrollments", "boolean", "Enrollments", "Enrollment and batch assignment events."),
         _spec("logPayments", "boolean", "Payments", "Orders and payment events."),
         _spec("logRefunds", "boolean", "Refunds", "Refund requests and decisions."),
+        _spec("logDemand", "boolean", "Demand", "Unmet course demand changes."),
+        _spec("logTools", "boolean", "Tool issues", "Failures from Kipps tool calls."),
         _spec("logOperations", "boolean", "Operations", "Demand and escalation events."),
     ],
 }

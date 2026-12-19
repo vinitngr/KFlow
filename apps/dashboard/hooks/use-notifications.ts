@@ -15,20 +15,38 @@ export interface MemberNotification {
   readAt: string | null;
 }
 
+let alertContext: AudioContext | null = null;
+
+function getAlertContext() {
+  if (typeof window === "undefined") return null;
+  const AudioContextClass = window.AudioContext || (window as typeof window & { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+  if (!AudioContextClass) return null;
+  alertContext ??= new AudioContextClass();
+  return alertContext;
+}
+
+function unlockAlertAudio() {
+  const context = getAlertContext();
+  if (context?.state === "suspended") void context.resume();
+}
+
 function playAlert() {
   try {
-    const context = new AudioContext();
-    const tone = context.createOscillator();
-    const volume = context.createGain();
-    tone.type = "sine";
-    tone.frequency.value = 740;
-    volume.gain.setValueAtTime(0.0001, context.currentTime);
-    volume.gain.exponentialRampToValueAtTime(0.12, context.currentTime + 0.03);
-    volume.gain.exponentialRampToValueAtTime(0.0001, context.currentTime + 0.28);
-    tone.connect(volume).connect(context.destination);
-    tone.start();
-    tone.stop(context.currentTime + 0.3);
-    tone.onended = () => { void context.close(); };
+    const context = getAlertContext();
+    if (!context || context.state === "suspended") return;
+    const now = context.currentTime;
+    for (const [frequency, start] of [[880, 0], [1175, 0.09]] as const) {
+      const tone = context.createOscillator();
+      const volume = context.createGain();
+      tone.type = "sine";
+      tone.frequency.setValueAtTime(frequency, now + start);
+      volume.gain.setValueAtTime(0.0001, now + start);
+      volume.gain.exponentialRampToValueAtTime(0.09, now + start + 0.015);
+      volume.gain.exponentialRampToValueAtTime(0.0001, now + start + 0.18);
+      tone.connect(volume).connect(context.destination);
+      tone.start(now + start);
+      tone.stop(now + start + 0.2);
+    }
   } catch {
     // Browsers can block audio before a user gesture; the visual alert still arrives.
   }
@@ -40,22 +58,71 @@ export function useNotifications() {
   const { enabled: sound } = useNotificationSound();
 
   useEffect(() => {
+    const events = ["pointerdown", "keydown", "touchstart"] as const;
+    for (const event of events) window.addEventListener(event, unlockAlertAudio, { passive: true });
+    return () => {
+      for (const event of events) window.removeEventListener(event, unlockAlertAudio);
+    };
+  }, []);
+
+  useEffect(() => {
     if (!user) { setItems([]); return; }
     let active = true;
     let stream: EventSource | null = null;
-    void fetch("/api/admin/notifications", { cache: "no-store" }).then((r) => r.json()).then((inbox) => {
+    let poll: number | null = null;
+    let cursor = 0;
+    let initialLoaded = false;
+
+    const addIncoming = (incoming: MemberNotification[], playSound: boolean) => {
+      const fresh = incoming.filter((item) => item.id > cursor);
+      if (fresh.length === 0) return;
+      cursor = Math.max(cursor, ...fresh.map((item) => item.id));
+      setItems((prev) => {
+        const merged = [...fresh, ...prev].filter((item, index, all) => all.findIndex((other) => other.id === item.id) === index);
+        return merged.slice(0, 50);
+      });
+      if (playSound && sound) fresh.forEach(() => playAlert());
+    };
+
+    const pollNotifications = () => {
+      void fetch(`/api/admin/notifications?after=${cursor}&_=${Date.now()}`, { cache: "no-store" })
+        .then((response) => response.ok ? response.json() : null)
+        .then((body) => {
+          if (!active || !body) return;
+          const incoming = (body.notifications ?? []) as MemberNotification[];
+          if (!initialLoaded) {
+            initialLoaded = true;
+            cursor = Math.max(0, ...incoming.map((item) => item.id));
+            setItems(incoming);
+            return;
+          }
+          addIncoming(incoming, true);
+        })
+        .catch(() => undefined);
+    };
+
+    pollNotifications();
+    poll = window.setInterval(pollNotifications, 2500);
+    void fetch(`/api/admin/notifications?_=${Date.now()}`, { cache: "no-store" }).then((r) => r.json()).then((inbox) => {
       if (!active) return;
       const initial = (inbox.notifications ?? []) as MemberNotification[];
+      initialLoaded = true;
       setItems(initial);
-      const lastId = Math.max(0, ...initial.map((item) => item.id));
-      stream = new EventSource(`/api/admin/notifications/stream?after=${lastId}`);
+      cursor = Math.max(0, ...initial.map((item) => item.id));
+      stream = new EventSource(`/api/admin/notifications/stream?after=${cursor}`, { withCredentials: true });
       stream.onmessage = (event) => {
-        const item = JSON.parse(event.data) as MemberNotification;
-        setItems((prev) => prev.some((old) => old.id === item.id) ? prev : [item, ...prev].slice(0, 50));
-        if (sound) playAlert();
+        try {
+          addIncoming([JSON.parse(event.data) as MemberNotification], true);
+        } catch {
+          // Ignore malformed keepalive data and let the polling fallback recover.
+        }
       };
     }).catch(() => undefined);
-    return () => { active = false; stream?.close(); };
+    return () => {
+      active = false;
+      stream?.close();
+      if (poll !== null) window.clearInterval(poll);
+    };
   }, [user?.id, sound]);
 
   async function read(item: MemberNotification) {

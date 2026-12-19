@@ -89,8 +89,12 @@ async def escalate(db: Session, config: Settings, payload: EscalateInput, header
 
     url = chat_url(config, phone)
     team = _active_team(db)
-    assigned = _choose(db, team, payload.tags)
-    recipients = [assigned] if assigned else [user for user, _ in team if normalize_role(user.role) in (ROLE_OWNER, ROLE_ADMIN)]
+    tagged_team = [(user, profile) for user, profile in team if profile.assigned_tags]
+    assigned = _choose(db, tagged_team, payload.tags)
+    recipients = [assigned] if assigned else [
+        user for user, profile in tagged_team
+        if normalize_role(user.role) in (ROLE_OWNER, ROLE_ADMIN)
+    ]
     escalation = Escalation(
         idempotency_key=payload.idempotencyKey, phone=phone, learner_name=payload.learnerName,
         summary=payload.summary, tags=payload.tags, priority=payload.priority,
@@ -100,9 +104,17 @@ async def escalate(db: Session, config: Settings, payload: EscalateInput, header
     db.add(escalation)
     db.flush()
     _notify(db, escalation, recipients, url)
+    assigned_name = assigned.name if assigned else None
+    assigned_email = assigned.email if assigned else None
+    notified_names = [user.name for user in recipients]
     record_activity(db, type="escalation.created", summary="Learner escalation sent to team",
                     actor=actor_from_api_key(key), subject_type="escalation", subject_id=escalation.id,
                     meta={"assignedUserId": assigned.id if assigned else None, "recipientCount": len(recipients),
+                          "assignedToName": assigned_name or "Admin team",
+                          "assignedToEmail": assigned_email,
+                          "notifiedMemberNames": notified_names,
+                          "contactPhone": phone,
+                          "initiatedByName": key.name,
                           "priority": payload.priority, "tags": payload.tags})
     db.commit()
 
@@ -121,7 +133,8 @@ async def escalate(db: Session, config: Settings, payload: EscalateInput, header
         if escalation.email_status in ("failed", "not_delivered"):
             record_activity(db, type="escalation.email_failed", summary="Escalation email was not delivered",
                             actor=actor_from_api_key(key), subject_type="escalation", subject_id=escalation.id,
-                            meta={"recipientCount": len(recipients), "provider": get_workspace_settings(db, config).email_provider})
+                            meta={"recipientCount": len(recipients), "provider": get_workspace_settings(db, config).email_provider,
+                                  "contactPhone": phone, "assignedToName": assigned_name or "Admin team"})
         db.commit()
     return _result(escalation)
 
@@ -143,6 +156,7 @@ def pick_up(db: Session, escalation_id: str, user) -> str:
     escalation.picked_up_at = utcnow()
     record_activity(db, type="escalation.picked_up", summary="Team member picked up escalation",
                     actor=actor_from_user(user), subject_type="escalation", subject_id=escalation.id,
-                    meta={"assignedUserId": user.id})
+                    meta={"assignedUserId": user.id, "assignedToName": user.name,
+                          "assignedToEmail": user.email, "contactPhone": escalation.phone})
     db.commit()
     return escalation.status
