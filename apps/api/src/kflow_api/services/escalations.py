@@ -118,6 +118,10 @@ async def escalate(db: Session, config: Settings, payload: EscalateInput, header
         except (EmailConfigError, EmailSendError) as exc:
             escalation.email_status = "failed"
             logger.warning("Escalation email failed for %s: %s", escalation.id, type(exc).__name__)
+        if escalation.email_status in ("failed", "not_delivered"):
+            record_activity(db, type="escalation.email_failed", summary="Escalation email was not delivered",
+                            actor=actor_from_api_key(key), subject_type="escalation", subject_id=escalation.id,
+                            meta={"recipientCount": len(recipients), "provider": get_workspace_settings(db, config).email_provider})
         db.commit()
     return _result(escalation)
 

@@ -112,6 +112,7 @@ EVENT_SPECS: dict[str, EventSpec] = {
     "demand.deleted": EventSpec("demand", "warning"),
     "escalation.created": EventSpec("operations", "warning"),
     "escalation.picked_up": EventSpec("operations"),
+    "escalation.email_failed": EventSpec("operations", "warning"),
 }
 
 

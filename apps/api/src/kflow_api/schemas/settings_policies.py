@@ -93,6 +93,14 @@ class EscalationPolicySettings(BaseModel):
     notifyAssigneeEmail: bool = True
 
 
+class ActivityLoggingSettings(BaseModel):
+    logTeam: bool = True
+    logCourses: bool = True
+    logPayments: bool = True
+    logRefunds: bool = True
+    logOperations: bool = True
+
+
 class SettingFieldSpec(BaseModel):
     key: str
     kind: FieldKind
@@ -179,6 +187,13 @@ FIELD_SPECS: dict[str, list[dict[str, Any]]] = {
     ],
     "escalation": [
         _spec("notifyAssigneeEmail", "boolean", "Notify assignee by email", "Email the assigned teammate with the learner summary and chat link."),
+    ],
+    "activityLogging": [
+        _spec("logTeam", "boolean", "Team changes", "Member invites and profile updates."),
+        _spec("logCourses", "boolean", "Course changes", "Courses, batches, and demo requests."),
+        _spec("logPayments", "boolean", "Payments", "Orders and payment events."),
+        _spec("logRefunds", "boolean", "Refunds", "Refund requests and decisions."),
+        _spec("logOperations", "boolean", "Operations", "Demand and escalation events."),
     ],
 }
 

@@ -24,6 +24,7 @@ from kflow_api.schemas.admin import (
     WorkspacePatchIn,
 )
 from kflow_api.schemas.settings_policies import (
+    ActivityLoggingSettings,
     DemoPolicySettings,
     EscalationPolicySettings,
     EnrollmentPolicySettings,
@@ -62,6 +63,7 @@ DEFAULT_PAYMENT_GATEWAY: dict[str, object] = PaymentGatewaySettings().model_dump
 DEFAULT_DEMO_POLICY: dict[str, object] = DemoPolicySettings().model_dump()
 DEFAULT_NOTIFICATIONS: dict[str, object] = NotificationSettings().model_dump()
 DEFAULT_ESCALATION: dict[str, object] = EscalationPolicySettings().model_dump()
+DEFAULT_ACTIVITY_LOGGING: dict[str, object] = ActivityLoggingSettings().model_dump()
 
 
 def _default_extra() -> dict[str, object]:
@@ -73,6 +75,7 @@ def _default_extra() -> dict[str, object]:
         "demoPolicy": copy.deepcopy(DEFAULT_DEMO_POLICY),
         "notifications": copy.deepcopy(DEFAULT_NOTIFICATIONS),
         "escalation": copy.deepcopy(DEFAULT_ESCALATION),
+        "activityLogging": copy.deepcopy(DEFAULT_ACTIVITY_LOGGING),
     }
 
 
@@ -164,6 +167,10 @@ def escalation_policy_of(ws: WorkspaceSettings) -> dict[str, object]:
     return _section_of(ws, "escalation", DEFAULT_ESCALATION)
 
 
+def activity_logging_of(ws: WorkspaceSettings) -> dict[str, object]:
+    return _section_of(ws, "activityLogging", DEFAULT_ACTIVITY_LOGGING)
+
+
 def admin_settings_response(
     db: Session, ws: WorkspaceSettings, config: Settings
 ) -> AdminSettingsResponse:
@@ -175,6 +182,7 @@ def admin_settings_response(
     demo_policy = demo_policy_of(ws)
     notifications = notifications_of(ws)
     escalation_policy = EscalationPolicySettings(**escalation_policy_of(ws)).model_dump()
+    activity_logging = ActivityLoggingSettings(**activity_logging_of(ws)).model_dump()
     updated_by = None
     if ws.updated_by:
         from kflow_api.services.auth import get_user_by_id  # avoids import cycle at module load
@@ -213,6 +221,7 @@ def admin_settings_response(
             demoPolicy=DemoPolicySettings(**demo_policy),
             notifications=NotificationSettings(**notifications),
             escalation=EscalationPolicySettings(**escalation_policy),
+            activityLogging=ActivityLoggingSettings(**activity_logging),
             fieldSchema=PolicyFieldSchemaOut(
                 refundPolicy=section_field_specs("refundPolicy", refund),
                 enrollmentPolicy=section_field_specs("enrollmentPolicy", enrollment_policy),
@@ -220,6 +229,7 @@ def admin_settings_response(
                 demoPolicy=section_field_specs("demoPolicy", demo_policy),
                 notifications=section_field_specs("notifications", notifications),
                 escalation=section_field_specs("escalation", escalation_policy),
+                activityLogging=section_field_specs("activityLogging", activity_logging),
             ),
         ),
         server=AdminServerInfoOut(
@@ -318,6 +328,7 @@ def apply_patch(
         ("demoPolicy", "demoPolicy"),
         ("notifications", "notifications"),
         ("escalation", "escalation"),
+        ("activityLogging", "activityLogging"),
     ):
         section = getattr(patch, attr)
         if section is not None:

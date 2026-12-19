@@ -485,6 +485,14 @@ export interface EscalationSettingsSection {
   notifyAssigneeEmail: boolean;
 }
 
+export interface ActivityLoggingSection {
+  logTeam: boolean;
+  logCourses: boolean;
+  logPayments: boolean;
+  logRefunds: boolean;
+  logOperations: boolean;
+}
+
 export type SettingFieldKind = "boolean" | "number" | "time" | "select" | "text";
 
 export interface SettingFieldSpec {
@@ -506,6 +514,7 @@ export interface PolicyFieldSchema {
   demoPolicy: SettingFieldSpec[];
   notifications: SettingFieldSpec[];
   escalation: SettingFieldSpec[];
+  activityLogging: SettingFieldSpec[];
 }
 
 export interface AdminSettingsDoc {
@@ -521,6 +530,7 @@ export interface AdminSettingsDoc {
   demoPolicy: DemoPolicySection;
   notifications: NotificationSettingsSection;
   escalation: EscalationSettingsSection;
+  activityLogging: ActivityLoggingSection;
   fieldSchema: PolicyFieldSchema;
 }
 

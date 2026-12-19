@@ -28,6 +28,7 @@ type TabId =
   | "demo-classes"
   | "notifications"
   | "escalation"
+  | "activity"
   | "integrations"
   | "account";
 
@@ -43,6 +44,7 @@ const TABS: TabDef[] = [
   { id: "demo-classes", label: "Demo classes", icon: "video" },
   { id: "notifications", label: "Notifications", icon: "mail" },
   { id: "escalation", label: "Escalations", icon: "routing" },
+  { id: "activity", label: "Activity", icon: "settings" },
   { id: "integrations", label: "Integrations", icon: "plug" },
   { id: "account", label: "Account", icon: "user" },
 ];
@@ -57,6 +59,7 @@ const SAVEABLE: Partial<Record<TabId, SettingsSection | SettingsSection[]>> = {
   "demo-classes": "demoPolicy",
   notifications: "notifications",
   escalation: "escalation",
+  activity: "activityLogging",
 };
 
 function sectionsFor(tab: TabId): SettingsSection[] {
@@ -67,7 +70,7 @@ function sectionsFor(tab: TabId): SettingsSection[] {
 
 /** Policy tabs rendered entirely from the API field schema. */
 const SCHEMA_TABS: Partial<
-  Record<TabId, { section: "refundPolicy" | "enrollmentPolicy" | "paymentPolicy" | "demoPolicy" | "notifications" | "escalation"; title: string; desc: string }>
+  Record<TabId, { section: "refundPolicy" | "enrollmentPolicy" | "paymentPolicy" | "demoPolicy" | "notifications" | "escalation" | "activityLogging"; title: string; desc: string }>
 > = {
   "refund-policy": {
     section: "refundPolicy",
@@ -93,6 +96,11 @@ const SCHEMA_TABS: Partial<
     section: "escalation",
     title: "Escalations",
     desc: "How the assigned teammate is alerted when a learner needs a person.",
+  },
+  activity: {
+    section: "activityLogging",
+    title: "Activity logging",
+    desc: "Choose which event groups to include when activity filtering is enabled. Security and settings events always remain recorded. These preferences are saved now; filtering will be connected later.",
   },
 };
 

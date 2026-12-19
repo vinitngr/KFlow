@@ -6,6 +6,11 @@ Every producer calls `record_activity` in `services/activity.py` inside its busi
 
 Metadata is event-specific, JSON compatible, and intentionally open for future event families. Producers must allowlist safe fields. Passwords, keys, provider payloads, payment URLs, and complete customer messages do not belong in the feed. The central writer also redacts common secret field names. Settings events store changed **section names only**, never their values. A course update stores changed fields and before/after values for ordinary course data. Payment and enrollment events store internal contact IDs, amount, and currency, not customer details or provider payloads. The admin feed resolves contact IDs to the current contact name and phone when available, replacing the raw ID in the response; if the contact no longer exists, the ID remains as a fallback.
 
+Settings → Activity saves category preferences for future activity filtering. The
+current activity writer still records every category, including security and
+settings events. Escalation email delivery failures are recorded separately
+without provider payloads or credentials.
+
 Repeated `settings.updated`, `team.member_updated`, `course.updated`, `batch.updated`, `demand.updated`, and `tool.failed` events by the same actor and subject within ten minutes are grouped. `count` increases and `lastAt` advances. The first timestamp remains available in `firstAt`; change maps preserve the earliest `from` and latest `to` values. Create, delete, payment, and login/logout events stay separate. No-op updates produce no event where the producer can detect them.
 
 | Domain | Implemented events | Planned events |

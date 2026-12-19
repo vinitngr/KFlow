@@ -6,6 +6,7 @@ from pydantic import BaseModel, EmailStr, Field
 
 from kflow_api.schemas.auth import OkResponse
 from kflow_api.schemas.settings_policies import (
+    ActivityLoggingSettings,
     DemoPolicySettings,
     EscalationPolicySettings,
     EnrollmentPolicySettings,
@@ -48,6 +49,7 @@ class WorkspacePatchIn(BaseModel):
     demoPolicy: DemoPolicySettings | None = None
     notifications: NotificationSettings | None = None
     escalation: EscalationPolicySettings | None = None
+    activityLogging: ActivityLoggingSettings | None = None
 
 
 class EmailSettingsOut(BaseModel):
@@ -87,6 +89,7 @@ class PolicyFieldSchemaOut(BaseModel):
     demoPolicy: list[SettingFieldSpec]
     notifications: list[SettingFieldSpec]
     escalation: list[SettingFieldSpec]
+    activityLogging: list[SettingFieldSpec]
 
 
 class PaymentGatewayOut(BaseModel):
@@ -110,6 +113,7 @@ class AdminSettingsOut(BaseModel):
     demoPolicy: DemoPolicySettings
     notifications: NotificationSettings
     escalation: EscalationPolicySettings
+    activityLogging: ActivityLoggingSettings
     fieldSchema: PolicyFieldSchemaOut
 
 
