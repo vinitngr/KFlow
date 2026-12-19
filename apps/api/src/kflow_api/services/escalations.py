@@ -17,7 +17,7 @@ from kflow_api.plugins.errors import ApiError
 from kflow_api.schemas.escalations import EscalateInput, EscalateOutput
 from kflow_api.services.activity import actor_from_api_key, actor_from_user, record_activity
 from kflow_api.services.email_delivery import build_sender
-from kflow_api.services.settings import get_workspace_settings
+from kflow_api.services.settings import escalation_policy_of, get_workspace_settings
 from kflow_api.services.team import ROLE_ADMIN, ROLE_OWNER, normalize_role
 from kflow_api.services.tool_payments import tool_phone
 
@@ -25,18 +25,8 @@ logger = logging.getLogger("kflow.escalations")
 
 
 def escalation_policy(db: Session, config: Settings) -> dict[str, bool]:
-    stored = (get_workspace_settings(db, config).extra or {}).get("escalation")
-    values = stored if isinstance(stored, dict) else {}
-    return {"sendEmail": bool(values.get("sendEmail", True)), "playSound": bool(values.get("playSound", True))}
-
-
-def save_escalation_policy(db: Session, config: Settings, values: dict[str, bool], actor_id: str) -> dict[str, bool]:
-    ws = get_workspace_settings(db, config)
-    ws.extra = {**(ws.extra or {}), "escalation": values}
-    ws.updated_by = actor_id
-    ws.updated_at = utcnow()
-    db.commit()
-    return values
+    values = escalation_policy_of(get_workspace_settings(db, config))
+    return {"notifyAssigneeEmail": bool(values["notifyAssigneeEmail"])}
 
 
 def chat_url(config: Settings, phone: str) -> str:
@@ -105,7 +95,7 @@ async def escalate(db: Session, config: Settings, payload: EscalateInput, header
         idempotency_key=payload.idempotencyKey, phone=phone, learner_name=payload.learnerName,
         summary=payload.summary, tags=payload.tags, priority=payload.priority,
         status="assigned" if assigned else "unassigned", assigned_user_id=assigned.id if assigned else None,
-        email_status="pending" if recipients and escalation_policy(db, config)["sendEmail"] else "skipped",
+        email_status="pending" if recipients and escalation_policy(db, config)["notifyAssigneeEmail"] else "skipped",
     )
     db.add(escalation)
     db.flush()
@@ -116,7 +106,7 @@ async def escalate(db: Session, config: Settings, payload: EscalateInput, header
                           "priority": payload.priority, "tags": payload.tags})
     db.commit()
 
-    if recipients and escalation_policy(db, config)["sendEmail"]:
+    if recipients and escalation_policy(db, config)["notifyAssigneeEmail"]:
         try:
             sender, ws = build_sender(db, config)
             result = await sender.send(EmailMessage(

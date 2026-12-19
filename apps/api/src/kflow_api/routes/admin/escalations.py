@@ -9,34 +9,14 @@ from fastapi import APIRouter, Depends, Query, Request
 from fastapi.responses import StreamingResponse
 from sqlalchemy.orm import Session
 
-from kflow_api.config import Settings
 from kflow_api.plugins.auth import get_current_user
-from kflow_api.plugins.dependencies import get_db, get_settings, require_admin
-from kflow_api.schemas.escalations import EscalationPolicyOut, NotificationActionOut, NotificationListOut, PickupOut
+from kflow_api.plugins.dependencies import get_db
+from kflow_api.schemas.escalations import NotificationActionOut, NotificationListOut, PickupOut
 from kflow_api.services.auth import AuthenticatedUser
-from kflow_api.services.escalations import escalation_policy, pick_up, save_escalation_policy
+from kflow_api.services.escalations import pick_up
 from kflow_api.services.notifications import list_notifications, mark_read, notifications_after
 
 router = APIRouter()
-
-
-@router.get("/escalation-settings", response_model=EscalationPolicyOut)
-def get_escalation_settings(
-    viewer: AuthenticatedUser = Depends(get_current_user),
-    db: Session = Depends(get_db),
-    config: Settings = Depends(get_settings),
-) -> EscalationPolicyOut:
-    return EscalationPolicyOut(**escalation_policy(db, config))
-
-
-@router.put("/escalation-settings", response_model=EscalationPolicyOut)
-def put_escalation_settings(
-    payload: EscalationPolicyOut,
-    viewer: AuthenticatedUser = Depends(require_admin),
-    db: Session = Depends(get_db),
-    config: Settings = Depends(get_settings),
-) -> EscalationPolicyOut:
-    return EscalationPolicyOut(**save_escalation_policy(db, config, payload.model_dump(), viewer.id))
 
 
 @router.get("/notifications", response_model=NotificationListOut)

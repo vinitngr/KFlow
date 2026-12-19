@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useAuth } from "@/hooks/use-auth";
+import { useNotificationSound } from "@/hooks/use-notification-sound";
 
 export interface MemberNotification {
   id: number;
@@ -36,30 +37,26 @@ function playAlert() {
 export function useNotifications() {
   const { user } = useAuth();
   const [items, setItems] = useState<MemberNotification[]>([]);
-  const [sound, setSound] = useState(true);
+  const { enabled: sound } = useNotificationSound();
 
   useEffect(() => {
     if (!user) { setItems([]); return; }
     let active = true;
     let stream: EventSource | null = null;
-    void Promise.all([
-      fetch("/api/admin/notifications", { cache: "no-store" }).then((r) => r.json()),
-      fetch("/api/admin/escalation-settings", { cache: "no-store" }).then((r) => r.json()),
-    ]).then(([inbox, policy]) => {
+    void fetch("/api/admin/notifications", { cache: "no-store" }).then((r) => r.json()).then((inbox) => {
       if (!active) return;
       const initial = (inbox.notifications ?? []) as MemberNotification[];
       setItems(initial);
-      setSound(policy.playSound !== false);
       const lastId = Math.max(0, ...initial.map((item) => item.id));
       stream = new EventSource(`/api/admin/notifications/stream?after=${lastId}`);
       stream.onmessage = (event) => {
         const item = JSON.parse(event.data) as MemberNotification;
         setItems((prev) => prev.some((old) => old.id === item.id) ? prev : [item, ...prev].slice(0, 50));
-        if (policy.playSound !== false) playAlert();
+        if (sound) playAlert();
       };
     }).catch(() => undefined);
     return () => { active = false; stream?.close(); };
-  }, [user?.id]);
+  }, [user?.id, sound]);
 
   async function read(item: MemberNotification) {
     const response = await fetch(`/api/admin/notifications/${item.id}/read`, { method: "POST" });

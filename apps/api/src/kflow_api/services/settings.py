@@ -22,6 +22,7 @@ from kflow_api.schemas.admin import (
 )
 from kflow_api.schemas.settings_policies import (
     DemoPolicySettings,
+    EscalationPolicySettings,
     EnrollmentPolicySettings,
     NotificationSettings,
     PaymentGatewaySettings,
@@ -57,6 +58,7 @@ DEFAULT_PAYMENT_POLICY: dict[str, object] = PaymentPolicySettings().model_dump()
 DEFAULT_PAYMENT_GATEWAY: dict[str, object] = PaymentGatewaySettings().model_dump()
 DEFAULT_DEMO_POLICY: dict[str, object] = DemoPolicySettings().model_dump()
 DEFAULT_NOTIFICATIONS: dict[str, object] = NotificationSettings().model_dump()
+DEFAULT_ESCALATION: dict[str, object] = EscalationPolicySettings().model_dump()
 
 
 def _default_extra() -> dict[str, object]:
@@ -67,6 +69,7 @@ def _default_extra() -> dict[str, object]:
         "paymentGateway": copy.deepcopy(DEFAULT_PAYMENT_GATEWAY),
         "demoPolicy": copy.deepcopy(DEFAULT_DEMO_POLICY),
         "notifications": copy.deepcopy(DEFAULT_NOTIFICATIONS),
+        "escalation": copy.deepcopy(DEFAULT_ESCALATION),
     }
 
 
@@ -148,6 +151,10 @@ def notifications_of(ws: WorkspaceSettings) -> dict[str, object]:
     return _section_of(ws, "notifications", DEFAULT_NOTIFICATIONS)
 
 
+def escalation_policy_of(ws: WorkspaceSettings) -> dict[str, object]:
+    return _section_of(ws, "escalation", DEFAULT_ESCALATION)
+
+
 def admin_settings_response(
     db: Session, ws: WorkspaceSettings, config: Settings
 ) -> AdminSettingsResponse:
@@ -158,6 +165,7 @@ def admin_settings_response(
     payment_gateway = payment_gateway_of(ws)
     demo_policy = demo_policy_of(ws)
     notifications = notifications_of(ws)
+    escalation_policy = EscalationPolicySettings(**escalation_policy_of(ws)).model_dump()
     updated_by = None
     if ws.updated_by:
         from kflow_api.services.auth import get_user_by_id  # avoids import cycle at module load
@@ -194,12 +202,14 @@ def admin_settings_response(
             ),
             demoPolicy=DemoPolicySettings(**demo_policy),
             notifications=NotificationSettings(**notifications),
+            escalation=EscalationPolicySettings(**escalation_policy),
             fieldSchema=PolicyFieldSchemaOut(
                 refundPolicy=section_field_specs("refundPolicy", refund),
                 enrollmentPolicy=section_field_specs("enrollmentPolicy", enrollment_policy),
                 paymentPolicy=section_field_specs("paymentPolicy", payment_policy),
                 demoPolicy=section_field_specs("demoPolicy", demo_policy),
                 notifications=section_field_specs("notifications", notifications),
+                escalation=section_field_specs("escalation", escalation_policy),
             ),
         ),
         server=AdminServerInfoOut(
@@ -288,6 +298,7 @@ def apply_patch(
         ("paymentGateway", "paymentGateway"),
         ("demoPolicy", "demoPolicy"),
         ("notifications", "notifications"),
+        ("escalation", "escalation"),
     ):
         section = getattr(patch, attr)
         if section is not None:

@@ -13,7 +13,8 @@ export type SettingsSection =
   | "paymentPolicy"
   | "paymentGateway"
   | "demoPolicy"
-  | "notifications";
+  | "notifications"
+  | "escalation";
 
 interface SettingsResponse {
   ok: boolean;
@@ -47,6 +48,8 @@ function sliceOf(doc: AdminSettingsDoc, section: SettingsSection): object {
       return doc.demoPolicy;
     case "notifications":
       return doc.notifications;
+    case "escalation":
+      return doc.escalation;
   }
 }
 
@@ -191,6 +194,8 @@ export function useSettings() {
           return { ...prev, demoPolicy: savedRef.current.demoPolicy };
         case "notifications":
           return { ...prev, notifications: savedRef.current.notifications };
+        case "escalation":
+          return { ...prev, escalation: savedRef.current.escalation };
       }
     });
   }, []);

@@ -473,6 +473,10 @@ export interface NotificationSettingsSection {
   quietHoursEnd: string;
 }
 
+export interface EscalationSettingsSection {
+  notifyAssigneeEmail: boolean;
+}
+
 export type SettingFieldKind = "boolean" | "number" | "time" | "select" | "text";
 
 export interface SettingFieldSpec {
@@ -493,6 +497,7 @@ export interface PolicyFieldSchema {
   paymentPolicy: SettingFieldSpec[];
   demoPolicy: SettingFieldSpec[];
   notifications: SettingFieldSpec[];
+  escalation: SettingFieldSpec[];
 }
 
 export interface AdminSettingsDoc {
@@ -507,6 +512,7 @@ export interface AdminSettingsDoc {
   paymentGateway: PaymentGatewaySection;
   demoPolicy: DemoPolicySection;
   notifications: NotificationSettingsSection;
+  escalation: EscalationSettingsSection;
   fieldSchema: PolicyFieldSchema;
 }
 

@@ -11,6 +11,7 @@ import { Avatar, Button, Pill } from "@/components/ui/primitives";
 import { Field, SettingRow, SettingsBody, SettingsCard, SettingsHead, settingsInput } from "@/components/ui/settings";
 import { cn } from "@/lib/cn";
 import { canManageTeam } from "@/lib/roles";
+import { PersonalAlertsCard } from "./personal-alerts-card";
 
 const fmtDate = (iso: string | null | undefined) =>
   iso
@@ -176,6 +177,8 @@ export function AccountTab() {
           </div>
         </div>
       </SettingsCard>
+
+      <PersonalAlertsCard />
 
       <SettingsCard>
         <SettingsHead title="Password" desc="Changing it signs out your other sessions." />

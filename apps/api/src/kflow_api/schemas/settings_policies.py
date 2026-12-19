@@ -89,6 +89,10 @@ class NotificationSettings(BaseModel):
     quietHoursEnd: str = Field("09:00", pattern=_TIME_RE)
 
 
+class EscalationPolicySettings(BaseModel):
+    notifyAssigneeEmail: bool = True
+
+
 class SettingFieldSpec(BaseModel):
     key: str
     kind: FieldKind
@@ -172,6 +176,9 @@ FIELD_SPECS: dict[str, list[dict[str, Any]]] = {
         _spec("quietHoursEnabled", "boolean", "Enable quiet hours", "Hold notifications until the quiet window ends."),
         _spec("quietHoursStart", "time", "Quiet hours start", "Local time when sending pauses, 24-hour format."),
         _spec("quietHoursEnd", "time", "Quiet hours end", "Local time when sending resumes."),
+    ],
+    "escalation": [
+        _spec("notifyAssigneeEmail", "boolean", "Notify assignee by email", "Email the assigned teammate with the learner summary and chat link."),
     ],
 }
 

@@ -45,8 +45,3 @@ class NotificationActionOut(BaseModel):
 class PickupOut(BaseModel):
     ok: bool = True
     status: str
-
-
-class EscalationPolicyOut(BaseModel):
-    sendEmail: bool
-    playSound: bool

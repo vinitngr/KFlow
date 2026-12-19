@@ -16,6 +16,7 @@ import { SchemaPolicyTab } from "./schema-policy-tab";
 import { PaymentsTab } from "./payments-tab";
 import { IntegrationsTab } from "./integrations-tab";
 import { AccountTab } from "./account-tab";
+import { PersonalAlertsCard } from "./personal-alerts-card";
 
 type TabId =
   | "general"
@@ -26,6 +27,7 @@ type TabId =
   | "payments"
   | "demo-classes"
   | "notifications"
+  | "escalation"
   | "integrations"
   | "account";
 
@@ -40,6 +42,7 @@ const TABS: TabDef[] = [
   { id: "payments", label: "Payments", icon: "refund" },
   { id: "demo-classes", label: "Demo classes", icon: "video" },
   { id: "notifications", label: "Notifications", icon: "mail" },
+  { id: "escalation", label: "Escalations", icon: "routing" },
   { id: "integrations", label: "Integrations", icon: "plug" },
   { id: "account", label: "Account", icon: "user" },
 ];
@@ -53,6 +56,7 @@ const SAVEABLE: Partial<Record<TabId, SettingsSection | SettingsSection[]>> = {
   payments: ["paymentGateway", "paymentPolicy"],
   "demo-classes": "demoPolicy",
   notifications: "notifications",
+  escalation: "escalation",
 };
 
 function sectionsFor(tab: TabId): SettingsSection[] {
@@ -63,7 +67,7 @@ function sectionsFor(tab: TabId): SettingsSection[] {
 
 /** Policy tabs rendered entirely from the API field schema. */
 const SCHEMA_TABS: Partial<
-  Record<TabId, { section: "refundPolicy" | "enrollmentPolicy" | "paymentPolicy" | "demoPolicy" | "notifications"; title: string; desc: string }>
+  Record<TabId, { section: "refundPolicy" | "enrollmentPolicy" | "paymentPolicy" | "demoPolicy" | "notifications" | "escalation"; title: string; desc: string }>
 > = {
   "refund-policy": {
     section: "refundPolicy",
@@ -84,6 +88,11 @@ const SCHEMA_TABS: Partial<
     section: "notifications",
     title: "Notifications",
     desc: "WhatsApp and email notices for enrollments, payments, demos, and classes.",
+  },
+  escalation: {
+    section: "escalation",
+    title: "Escalations",
+    desc: "How the assigned teammate is alerted when a learner needs a person.",
   },
 };
 
@@ -260,6 +269,7 @@ export function SettingsView() {
                     />
                   );
                 })}
+                {active === "escalation" ? <PersonalAlertsCard /> : null}
                 {active === "payments" ? (
                   <PaymentsTab
                     doc={settings.doc}
