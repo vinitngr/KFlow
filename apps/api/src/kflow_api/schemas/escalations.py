@@ -30,6 +30,10 @@ class NotificationOut(BaseModel):
     subjectId: str | None
     createdAt: datetime
     readAt: datetime | None
+    # Present on escalation notifications so the inbox can show live state
+    # (unassigned | assigned | picked_up | resolved) without another request.
+    escalationStatus: str | None = None
+    canResolve: bool = False
 
 
 class NotificationListOut(BaseModel):
@@ -43,5 +47,10 @@ class NotificationActionOut(BaseModel):
 
 
 class PickupOut(BaseModel):
+    ok: bool = True
+    status: str
+
+
+class ResolveOut(BaseModel):
     ok: bool = True
     status: str

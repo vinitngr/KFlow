@@ -12,6 +12,7 @@ from kflow_api.services.settings import (
     admin_settings_response,
     apply_patch,
     available_email_providers,
+    brevo_key_of,
     get_workspace_settings,
 )
 
@@ -44,5 +45,6 @@ def patch_settings(
         payload,
         actor_id=user.id,
         available_providers_list=available_email_providers(config),
+        brevo_configured=bool(brevo_key_of(ws, config)),
     )
     return admin_settings_response(db, ws, config)

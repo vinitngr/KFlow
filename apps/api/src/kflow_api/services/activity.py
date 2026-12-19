@@ -71,6 +71,8 @@ EVENT_SPECS: dict[str, EventSpec] = {
     "team.member_removed": EventSpec("team", "warning"),
     "team.invite_resent": EventSpec("team"),
     "team.member_activated": EventSpec("team"),
+    # Deliberately not coalesced: away/back transitions are an ops timeline.
+    "team.availability_changed": EventSpec("team"),
     # settings
     "settings.updated": EventSpec("settings", coalesce_minutes=10),
     "settings.logo_updated": EventSpec("settings"),
@@ -112,6 +114,7 @@ EVENT_SPECS: dict[str, EventSpec] = {
     "demand.deleted": EventSpec("demand", "warning"),
     "escalation.created": EventSpec("operations", "warning"),
     "escalation.picked_up": EventSpec("operations"),
+    "escalation.resolved": EventSpec("operations"),
     "escalation.email_failed": EventSpec("operations", "warning"),
 }
 

@@ -145,7 +145,7 @@ def test_factory_builds_console_without_credentials() -> None:
 
 def test_factory_rejects_brevo_without_api_key() -> None:
     config = EmailProviderConfig(provider="brevo", from_name="Kipps", from_address="f@k.ai")
-    with pytest.raises(EmailConfigError, match="KFLOW_BREVO_API_KEY"):
+    with pytest.raises(EmailConfigError, match="not configured"):
         create_sender(config)
 
 

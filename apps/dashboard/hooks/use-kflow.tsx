@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import { Suspense, createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import type {
   Course,
@@ -86,7 +86,6 @@ export function useKFlow() {
 export function KFlowProvider({ children }: { children: ReactNode }) {
   const router = useRouter();
   const pathname = usePathname();
-  const searchParams = useSearchParams();
   const { user } = useAuth();
   const [data, setData] = useState<Data>(createInitialData);
   const [demandDaily, setDemandDaily] = useState<DemandDay[]>([]);
@@ -209,9 +208,8 @@ export function KFlowProvider({ children }: { children: ReactNode }) {
     openModal(k, id);
   };
 
-  useEffect(() => {
-    const refundId = searchParams.get("id");
-    if (pathname === "/refunds" && refundId) {
+  const syncRefundDeepLink = useCallback((refundId: string | null) => {
+    if (refundId) {
       setModal((current) =>
         current?.k === "refund" && current.id === refundId
           ? current
@@ -219,10 +217,8 @@ export function KFlowProvider({ children }: { children: ReactNode }) {
       );
       return;
     }
-    if (pathname === "/refunds" && !refundId) {
-      setModal((current) => (current?.k === "refund" ? null : current));
-    }
-  }, [pathname, searchParams]);
+    setModal((current) => (current?.k === "refund" ? null : current));
+  }, []);
 
   const tk = (id: string) => data.tickets.find((t) => t.id === id);
   const dById = (id: string) => data.demand.find((d) => d.id === id);
@@ -483,5 +479,25 @@ export function KFlowProvider({ children }: { children: ReactNode }) {
     sendBroadcast,
   };
 
-  return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
+  return (
+    <Ctx.Provider value={value}>
+      <Suspense fallback={null}>
+        <RefundDeepLink onRefundId={syncRefundDeepLink} />
+      </Suspense>
+      {children}
+    </Ctx.Provider>
+  );
+}
+
+/** Reads `?id=` on the refunds page and opens that ticket. Isolated inside
+ * Suspense because useSearchParams opts its subtree out of static prerender. */
+function RefundDeepLink({ onRefundId }: { onRefundId: (id: string | null) => void }) {
+  const pathname = usePathname();
+  const searchParams = useSearchParams();
+
+  useEffect(() => {
+    if (pathname === "/refunds") onRefundId(searchParams.get("id"));
+  }, [pathname, searchParams, onRefundId]);
+
+  return null;
 }

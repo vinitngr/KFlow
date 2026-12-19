@@ -13,6 +13,9 @@ export interface MemberNotification {
   subjectId: string | null;
   createdAt: string;
   readAt: string | null;
+  /** Escalation lifecycle for the linked chat (null on non-escalation notifications). */
+  escalationStatus: string | null;
+  canResolve: boolean;
 }
 
 let alertContext: AudioContext | null = null;
@@ -127,15 +130,27 @@ export function useNotifications() {
 
   async function read(item: MemberNotification) {
     const response = await fetch(`/api/admin/notifications/${item.id}/read`, { method: "POST" });
-    if (response.ok) setItems((prev) => prev.map((row) => row.id === item.id ? { ...row, readAt: new Date().toISOString() } : row));
+    if (!response.ok) return;
+    const body = (await response.json()) as { notification?: MemberNotification };
+    const updated = body.notification ?? { ...item, readAt: new Date().toISOString() };
+    setItems((prev) => prev.map((row) => (row.id === item.id ? updated : row)));
   }
 
   async function pickUp(item: MemberNotification): Promise<boolean> {
     if (!item.subjectId) return false;
     const response = await fetch(`/api/admin/escalations/${item.subjectId}/pickup`, { method: "POST" });
+    // Reading back the notification picks up the new status (picked_up).
     if (response.ok) await read(item);
     return response.ok;
   }
 
-  return { items, unread: items.filter((item) => !item.readAt).length, sound, read, pickUp };
+  async function resolve(item: MemberNotification): Promise<boolean> {
+    if (!item.subjectId) return false;
+    const response = await fetch(`/api/admin/escalations/${item.subjectId}/resolve`, { method: "POST" });
+    // Resolving also marks the notification read and frees the member's load.
+    if (response.ok) await read(item);
+    return response.ok;
+  }
+
+  return { items, unread: items.filter((item) => !item.readAt).length, sound, read, pickUp, resolve };
 }

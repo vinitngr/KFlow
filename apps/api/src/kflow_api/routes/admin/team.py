@@ -29,6 +29,7 @@ from kflow_api.services.team import (
     resend_invite,
     workspace_tags,
 )
+from kflow_api.services.workload import open_load_by_user
 from kflow_email import EmailConfigError, EmailSendError, invite_email
 
 router = APIRouter()
@@ -48,8 +49,9 @@ def list_members(
     config: Settings = Depends(get_settings),
 ) -> TeamListResponse:
     """Every signed-in user may view the team; only admins may change it."""
+    load = open_load_by_user(db)
     return TeamListResponse(
-        members=[member_out(db, user, profile) for user, profile in list_team(db)],
+        members=[member_out(db, user, profile, load.get(user.id, 0)) for user, profile in list_team(db)],
         tags=sorted(workspace_tags(db, config), key=str.lower),
         viewerRole=viewer.role,
     )
@@ -94,7 +96,7 @@ async def invite(
         detail = str(exc)
 
     return TeamInviteResponse(
-        member=member_out(db, user, profile),
+        member=member_out(db, user, profile, 0),
         setupUrl=setup_url if config.can_expose_password_links else None,
         emailSent=email_sent,
         emailDetail=detail,
@@ -113,7 +115,7 @@ def patch(
     The service enforces which fields each caller may touch."""
     user = _get_member_or_404(db, user_id)
     profile = patch_member(db, user, payload, actor=actor, known_tags=workspace_tags(db, config))
-    return TeamPatchResponse(member=member_out(db, user, profile))
+    return TeamPatchResponse(member=member_out(db, user, profile, open_load_by_user(db).get(user.id, 0)))
 
 
 @router.delete("/team/{user_id}", response_model=TeamRemoveResponse)

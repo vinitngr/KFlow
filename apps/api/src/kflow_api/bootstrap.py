@@ -292,6 +292,8 @@ def _migrate_sqlite(engine) -> None:
             },
         )
         _ensure_columns(conn, "team_requests", {"email": "VARCHAR(320)"})
+        # Resolving an escalation releases the member's open load.
+        _ensure_columns(conn, "escalations", {"resolved_at": "DATETIME"})
         # Single-org rows predate organizations; point them at the default org.
         for table in (
             "users",

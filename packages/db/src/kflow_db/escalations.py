@@ -28,6 +28,7 @@ class Escalation(Base):
     assigned_user_id: Mapped[str | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True, index=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, nullable=False)
     picked_up_at: Mapped[datetime | None] = mapped_column(DateTime)
+    resolved_at: Mapped[datetime | None] = mapped_column(DateTime)
     email_status: Mapped[str] = mapped_column(String(20), default="pending", nullable=False)
 
 

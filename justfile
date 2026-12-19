@@ -31,7 +31,10 @@ api:
         .venv/bin/pip install --upgrade pip -q
         .venv/bin/pip install -r requirements.txt
     fi
-    exec .venv/bin/uvicorn kflow_api.main:app --reload
+    # The notifications SSE stream holds an open connection. Without a graceful
+    # shutdown timeout, `--reload` waits for that connection forever (browser
+    # EventSource never closes on its own). 3s bounds the restart.
+    exec .venv/bin/uvicorn kflow_api.main:app --reload --timeout-graceful-shutdown 3
 
 # Run the API test suite.
 api-test:

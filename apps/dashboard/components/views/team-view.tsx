@@ -41,6 +41,7 @@ export function TeamView() {
 
   const canEdit = canManageTeam(user?.role ?? "");
   const myId = user?.id ?? null;
+  const selfMember = myId ? members.find((m) => m.id === myId) ?? null : null;
 
   const counts = useMemo(
     () => ({
@@ -72,6 +73,24 @@ export function TeamView() {
         toast(
           next === "disabled" ? `${m.name} disabled` : `${m.name} enabled`,
           next === "disabled" ? "Their sessions were ended." : "They can sign in again."
+        );
+      }
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  async function toggleAvailability(m: TeamMember) {
+    const next = !m.available;
+    setBusyId(m.id);
+    try {
+      const ok = await update(m.id, { available: next });
+      if (ok) {
+        toast(
+          next ? "You're available for chats" : "You're away",
+          next
+            ? "New escalations can be routed to you again."
+            : "Auto-routing skips you until you're back. Your inbox and sessions stay."
         );
       }
     } finally {
@@ -153,6 +172,22 @@ export function TeamView() {
             ))}
           </div>
           <span className="flex-1" />
+          {selfMember && selfMember.status === "active" ? (
+            <label className="flex items-center gap-2 text-xs font-medium text-ink-2">
+              <Toggle
+                on={selfMember.available}
+                disabled={busyId === selfMember.id}
+                title={
+                  selfMember.available
+                    ? "Available for new chats — click to step away"
+                    : "Away — auto-routing skips you. Your inbox stays. Click to come back"
+                }
+                aria-label={selfMember.available ? "Mark yourself away from chats" : "Mark yourself available for chats"}
+                onClick={() => void toggleAvailability(selfMember)}
+              />
+              <span className="text-xs text-mute">{selfMember.available ? "Available" : "Away"}</span>
+            </label>
+          ) : null}
           {canEdit ? (
             <Button variant="pri" onClick={() => setModalMember(null)}>
               + Add member
@@ -170,7 +205,7 @@ export function TeamView() {
           <table className="mt-4 w-full border-collapse overflow-hidden rounded-lg border border-line">
             <thead>
               <tr>
-                {["Member", "Role", "Tags", "Status", ...(canEdit ? [""] : [])].map((h, i) => (
+                {["Member", "Role", "Tags", "Load", "Status", ...(canEdit ? [""] : [])].map((h, i) => (
                   <th key={i} className="bg-col px-3.5 py-2.5 text-left text-[11px] font-semibold tracking-[0.06em] text-mute uppercase">
                     {h}
                   </th>
@@ -233,13 +268,35 @@ export function TeamView() {
                     <td className="px-3.5 py-2.5 align-middle text-[13px]">{m.role}</td>
                     <td className="max-w-[240px] px-3.5 py-2.5 align-middle">
                       <div className="flex flex-wrap gap-1">
-                        {m.tags.length === 0 ? <span className="text-xs text-mute">—</span> : null}
+                        {m.tags.length === 0 ? (
+                          <span
+                            title={
+                              m.status === "active"
+                                ? "Conversations route by tag, so untagged members are never auto-assigned."
+                                : undefined
+                            }
+                            className="text-xs text-mute"
+                          >
+                            {m.status === "active" ? "No tags" : "—"}
+                          </span>
+                        ) : null}
                         {m.tags.slice(0, 3).map((tag) => (
                           <span key={tag} className={cn("rounded-full px-2 py-0.5 text-[11px] font-medium", m.status === "active" ? "bg-brand-bg text-brand-dark" : "bg-hover text-mute")}>
                             {tag}
                           </span>
                         ))}
                         {m.tags.length > 3 ? <span className="text-[11px] font-medium text-mute">+{m.tags.length - 3}</span> : null}
+                      </div>
+                    </td>
+                    <td className="px-3.5 py-2.5 align-middle">
+                      <div className="flex items-center gap-2">
+                        <span className="text-[13px] tabular-nums">
+                          {m.openAssignments}
+                          {m.capacity > 0 ? <span className="text-mute"> / {m.capacity}</span> : <span className="text-mute"> open</span>}
+                        </span>
+                        {!m.available && m.status === "active" ? (
+                          <Lozenge tone="warn">Away</Lozenge>
+                        ) : null}
                       </div>
                     </td>
                     <td className="px-3.5 py-2.5 align-middle">
@@ -262,7 +319,7 @@ export function TeamView() {
               })}
               {list.length === 0 ? (
                 <tr>
-                  <td colSpan={canEdit ? 5 : 4} className="px-3.5 py-8 text-center text-[13px] text-mute">
+                  <td colSpan={canEdit ? 6 : 5} className="px-3.5 py-8 text-center text-[13px] text-mute">
                     {filter === "invited" ? "No pending invites." : "No members here yet."}
                   </td>
                 </tr>

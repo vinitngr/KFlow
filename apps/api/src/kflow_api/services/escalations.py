@@ -9,7 +9,7 @@ from kflow_core import normalize_phone
 from kflow_core.escalations import Candidate, pick_member
 from kflow_db import DEFAULT_ORG_ID, Escalation, MemberNotification, TeamProfile, User, utcnow
 from kflow_email import EmailConfigError, EmailMessage, EmailSendError
-from sqlalchemy import func, select
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from kflow_api.config import Settings
@@ -18,8 +18,10 @@ from kflow_api.schemas.escalations import EscalateInput, EscalateOutput
 from kflow_api.services.activity import actor_from_api_key, actor_from_user, record_activity
 from kflow_api.services.email_delivery import build_sender
 from kflow_api.services.settings import escalation_policy_of, get_workspace_settings
-from kflow_api.services.team import ROLE_ADMIN, ROLE_OWNER, normalize_role
+from kflow_api.services.auth import AuthenticatedUser
+from kflow_api.services.team import ROLE_ADMIN, ROLE_OWNER, can_manage, normalize_role
 from kflow_api.services.tool_payments import tool_phone
+from kflow_api.services.workload import open_load_by_user
 
 logger = logging.getLogger("kflow.escalations")
 
@@ -44,9 +46,7 @@ def _active_team(db: Session) -> list[tuple[User, TeamProfile]]:
 
 
 def _choose(db: Session, team: list[tuple[User, TeamProfile]], tags: list[str]) -> User | None:
-    counts = dict(db.execute(select(Escalation.assigned_user_id, func.count()).where(
-        Escalation.org_id == DEFAULT_ORG_ID, Escalation.status == "assigned",
-    ).group_by(Escalation.assigned_user_id)).all())
+    counts = open_load_by_user(db)
     candidates = [Candidate(
         user_id=user.id,
         tags=frozenset(tag.casefold() for tag in (profile.assigned_tags or [])),
@@ -91,8 +91,11 @@ async def escalate(db: Session, config: Settings, payload: EscalateInput, header
     team = _active_team(db)
     tagged_team = [(user, profile) for user, profile in team if profile.assigned_tags]
     assigned = _choose(db, tagged_team, payload.tags)
+    # No eligible assignee (everyone away, at capacity, or no tag match):
+    # the escalation is still recorded as unassigned and every active
+    # owner/admin is alerted, tagged or not, so nothing lands silently.
     recipients = [assigned] if assigned else [
-        user for user, profile in tagged_team
+        user for user, _ in team
         if normalize_role(user.role) in (ROLE_OWNER, ROLE_ADMIN)
     ]
     escalation = Escalation(
@@ -158,5 +161,35 @@ def pick_up(db: Session, escalation_id: str, user) -> str:
                     actor=actor_from_user(user), subject_type="escalation", subject_id=escalation.id,
                     meta={"assignedUserId": user.id, "assignedToName": user.name,
                           "assignedToEmail": user.email, "contactPhone": escalation.phone})
+    db.commit()
+    return escalation.status
+
+
+def resolve_escalation(db: Session, escalation_id: str, user: AuthenticatedUser) -> str:
+    """Close an escalation; this is what releases the member's open load.
+
+    Only the assignee or an admin/owner may resolve it. Resolving is
+    idempotent because retries (or a second admin clicking) must not fail."""
+    escalation = db.get(Escalation, escalation_id)
+    if escalation is None:
+        raise ApiError(404, "NOT_FOUND", "Escalation not found")
+    if escalation.assigned_user_id and escalation.assigned_user_id != user.id and not can_manage(user):
+        raise ApiError(403, "FORBIDDEN", "This escalation belongs to another member")
+    if not escalation.assigned_user_id and not can_manage(user):
+        raise ApiError(403, "FORBIDDEN", "Only an admin can resolve an unassigned escalation")
+    if escalation.status == "resolved":
+        return escalation.status
+    # Unassigned fallbacks are handled directly by the resolving admin.
+    escalation.assigned_user_id = escalation.assigned_user_id or user.id
+    escalation.status = "resolved"
+    escalation.resolved_at = utcnow()
+    # Capture the completed count now (surfaced later in analytics/detail); the
+    # team table stays focused on live routing state.
+    profile = db.get(TeamProfile, escalation.assigned_user_id)
+    if profile is not None:
+        profile.handled_total = (profile.handled_total or 0) + 1
+    record_activity(db, type="escalation.resolved", summary="Learner escalation resolved",
+                    actor=actor_from_user(user), subject_type="escalation", subject_id=escalation.id,
+                    meta={"contactPhone": escalation.phone, "resolvedByName": user.name})
     db.commit()
     return escalation.status

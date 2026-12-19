@@ -55,7 +55,7 @@ bun run dev
 cd apps/api
 python3 -m venv .venv
 .venv/bin/pip install -r requirements.txt
-.venv/bin/uvicorn kflow_api.main:app --reload
+.venv/bin/uvicorn kflow_api.main:app --reload --timeout-graceful-shutdown 3
 ```
 
 Open <http://localhost:3000>. The dashboard proxies `/api/*` to the FastAPI

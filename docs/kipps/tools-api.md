@@ -474,10 +474,13 @@ learner's frequency. `action` is `created`, `merged`, `updated`, or
 ## `escalate_conversation`
 
 Implemented at `POST /api/tools/escalate_conversation`. Routes a conversation
-to an available teammate using matching tags, pending assignment capacity, and
-rating. The selected teammate gets a live KFlow notification
-and, when enabled, an email containing the configured Kipps inbox link. A
-teammate claims the chat from the notification. No Kipps outbound call is made.
+to an available teammate using matching tags, open load (escalations in
+`assigned` or `picked_up`), pending assignment capacity, and rating. The
+selected teammate gets a live KFlow notification and, when enabled, an email
+containing the configured Kipps inbox link. A teammate claims the chat from the
+notification and marks it resolved when done; resolving releases their load.
+Members who are away (`available: false`) or at capacity are skipped. No Kipps
+outbound call is made.
 
 **Input**
 
@@ -504,8 +507,10 @@ teammate claims the chat from the notification. No Kipps outbound call is made.
 }
 ```
 
-When nobody is available, the escalation stays unassigned and active admins
-are alerted. The result says the team was alerted. `idempotencyKey` is required;
+When nobody is eligible (everyone away, at capacity, or no tag match), the
+escalation is still recorded as `unassigned` and every active owner/admin is
+alerted, tagged or not. The result says the team was alerted. `idempotencyKey`
+is required;
 retries with the same key reuse the escalation and never send another email.
 Email delivery defaults on. The workspace escalation settings control email
 and dashboard sound. A console email provider logs the mail but cannot deliver

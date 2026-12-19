@@ -347,7 +347,7 @@ export interface Settings {
 
 /* ----- Real team wire types (from the FastAPI API) ----- */
 
-export type TeamRole = "Owner" | "Admin" | "Mentor";
+export type TeamRole = "Owner" | "Admin" | "Agent" | "Mentor";
 export type TeamStatus = "active" | "pending" | "disabled";
 
 export interface TeamMember {
@@ -360,6 +360,7 @@ export interface TeamMember {
   tags: string[];
   available: boolean;
   capacity: number;
+  openAssignments: number;
   isActive: boolean;
   invitedByName: string | null;
   invitedAt: string | null;
@@ -372,6 +373,8 @@ export interface TeamInviteInput {
   name: string;
   role: TeamRole;
   tags: string[];
+  available?: boolean;
+  capacity?: number;
 }
 
 export interface TeamPatchInput {

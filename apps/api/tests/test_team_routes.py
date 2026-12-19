@@ -4,9 +4,12 @@ import re
 
 import pytest
 from fastapi.testclient import TestClient
+from kflow_db import Escalation
 
 MEMBER_EMAIL = "team-member@example.com"
 ADMIN2_EMAIL = "team-admin2@example.com"
+OWNER_EMAIL = "owner@example.com"
+OWNER_PASSWORD = "correct-horse-battery"
 
 SETUP_TOKEN = re.compile(r"token=([\w-]+)")
 
@@ -108,6 +111,36 @@ def test_invite_rejects_unknown_tags(admin_client: TestClient) -> None:
     assert "Not a real tag" in response.json()["error"]["message"]
 
 
+def test_invite_sets_initial_availability_and_capacity(admin_client: TestClient) -> None:
+    response = admin_client.post(
+        "/api/admin/team",
+        json={
+            "email": MEMBER_EMAIL,
+            "name": "Invite Agent",
+            "role": "Agent",
+            "tags": ["Refund"],
+            "available": False,
+            "capacity": 3,
+        },
+    )
+    assert response.status_code == 200, response.text
+    member = response.json()["member"]
+    assert member["role"] == "Agent"
+    assert member["available"] is False
+    assert member["capacity"] == 3
+
+
+def test_agent_role_is_assignable_without_admin_powers(
+    admin_client: TestClient, client: TestClient
+) -> None:
+    response = invite(admin_client, MEMBER_EMAIL, role="Agent")
+    assert response.status_code == 200, response.text
+    assert response.json()["member"]["role"] == "Agent"
+    setup_password(client, response, "member-password-1")
+    client.post("/api/auth/login", json={"email": MEMBER_EMAIL, "password": "member-password-1"})
+    assert invite(client, "other@example.com").status_code == 403
+
+
 def test_invite_rejects_owner_role(admin_client: TestClient) -> None:
     assert invite(admin_client, MEMBER_EMAIL, role="Owner").status_code == 400
 
@@ -205,6 +238,69 @@ def test_pending_member_cannot_be_activated_without_setup(admin_client: TestClie
     patch = admin_client.patch(f"/api/admin/team/{member_id}", json={"status": "active"})
     assert patch.status_code == 400
     assert "resend the invite" in patch.json()["error"]["message"]
+
+
+# --- Availability (self-service) -------------------------------------------
+
+
+def test_member_can_mark_themselves_away(
+    admin_client: TestClient, client: TestClient, active_member: str
+) -> None:
+    assert client.post(
+        "/api/auth/login", json={"email": MEMBER_EMAIL, "password": "member-password-1"}
+    ).status_code == 200
+
+    patched = client.patch(f"/api/admin/team/{active_member}", json={"available": False})
+    assert patched.status_code == 200, patched.text
+    assert patched.json()["member"]["available"] is False
+
+    # Every other field stays admin-only.
+    assert client.patch(f"/api/admin/team/{active_member}", json={"name": "Renamed"}).status_code == 403
+    assert client.patch(f"/api/admin/team/{active_member}", json={"capacity": 4}).status_code == 403
+
+    # And they cannot mark anyone else away.
+    owner_id = next(m["id"] for m in client.get("/api/admin/team").json()["members"] if m["role"] == "Owner")
+    assert client.patch(f"/api/admin/team/{owner_id}", json={"available": False}).status_code == 403
+
+
+def test_availability_change_is_logged_without_coalescing(
+    admin_client: TestClient, client: TestClient, active_member: str
+) -> None:
+    client.post("/api/auth/login", json={"email": MEMBER_EMAIL, "password": "member-password-1"})
+    assert client.patch(f"/api/admin/team/{active_member}", json={"available": False}).status_code == 200
+    assert client.patch(f"/api/admin/team/{active_member}", json={"available": True}).status_code == 200
+
+    # The admin client shares the cookie jar, so sign back in as the admin
+    # before reading the admin-only activity feed.
+    admin_client.post("/api/auth/login", json={"email": OWNER_EMAIL, "password": OWNER_PASSWORD})
+    feed = admin_client.get("/api/admin/activity", params={"type": "team.availability_changed"})
+    assert feed.status_code == 200
+    events = feed.json()["events"]
+    assert len(events) == 2  # two transitions, not one compressed row
+    assert [event["meta"]["available"] for event in events] == [True, False]
+
+
+# --- Load -------------------------------------------------------------------
+
+
+def test_team_list_reports_open_assignment_load(admin_client: TestClient, team_body: dict) -> None:
+    owner_id = next(m["id"] for m in team_body["members"] if m["role"] == "Owner")
+    assert team_body["members"][0]["openAssignments"] == 0
+
+    with admin_client.app.state.session_factory() as db:
+        for key, status in (("load-assigned", "assigned"), ("load-picked-up", "picked_up")):
+            db.add(Escalation(
+                idempotency_key=key, phone="+919876543210", summary="Load test",
+                status=status, assigned_user_id=owner_id,
+            ))
+        db.add(Escalation(
+            idempotency_key="load-unassigned", phone="+919876543210", summary="Load test",
+            status="unassigned",
+        ))
+        db.commit()
+
+    member = next(m for m in admin_client.get("/api/admin/team").json()["members"] if m["id"] == owner_id)
+    assert member["openAssignments"] == 2  # claimed work still counts as load
 
 
 # --- Removing ---------------------------------------------------------------

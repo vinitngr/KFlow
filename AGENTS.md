@@ -246,7 +246,7 @@ bun run lint       # eslint
 cd apps/api
 python3 -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
-uvicorn kflow_api.main:app --reload
+uvicorn kflow_api.main:app --reload --timeout-graceful-shutdown 3
 pytest
 ```
 

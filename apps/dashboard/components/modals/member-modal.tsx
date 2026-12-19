@@ -5,7 +5,7 @@ import { useTeam } from "@/hooks/use-team";
 import type { TeamInviteInput, TeamInviteResult, TeamMember, TeamRole } from "@/lib/types";
 import { ASSIGNABLE_ROLES } from "@/lib/roles";
 import { apiErrorMessage } from "@/lib/api-error";
-import { Button } from "@/components/ui/primitives";
+import { Button, Toggle } from "@/components/ui/primitives";
 import { cn } from "@/lib/cn";
 
 const inputCls =
@@ -54,6 +54,8 @@ export function MemberModal({
           name: name.trim(),
           role,
           tags,
+          available,
+          capacity,
         };
         if (!input.name || !/^\S+@\S+\.\S+$/.test(input.email)) {
           setError("Add a name and a valid email.");
@@ -131,14 +133,35 @@ export function MemberModal({
                       <option key={r}>{r}</option>
                     ))}
                   </select>
+                  {/* Spacer matching the capacity hint's height so the next row aligns across columns. */}
+                  <span className="text-[11px] text-mute select-none" aria-hidden="true">&nbsp;</span>
+                </div>
+                <div className="grid gap-[5px]">
+                  <label className={labelCls}>Chat capacity</label>
+                  <input
+                    type="number"
+                    min="0"
+                    max="100"
+                    value={capacity}
+                    onChange={(event) => setCapacity(Math.max(0, Math.min(100, Number(event.target.value) || 0)))}
+                    className={inputCls}
+                  />
+                  <span className="text-[11px] text-mute">Open chats they can hold at once. 0 = unlimited.</span>
+                </div>
+                <div className="grid gap-[5px]">
+                  <label className={labelCls}>Availability</label>
+                  <div className="flex h-9 items-center gap-2.5">
+                    <Toggle
+                      on={available}
+                      title={available ? "Available for chats — click to step away" : "Away — auto-routing skips this member"}
+                      aria-label={available ? "Mark member away from chats" : "Mark member available for chats"}
+                      onClick={() => setAvailable((value) => !value)}
+                    />
+                    <span className="text-[13px] font-medium">{available ? "Available for chats" : "Away"}</span>
+                  </div>
+                  <span className="text-[11px] text-mute">Away members are skipped by auto-routing.</span>
                 </div>
               </div>
-
-              {!isNew && <div className="mt-4 flex items-center gap-6 rounded-lg border border-line p-3">
-                <label className="flex items-center gap-2 text-xs font-medium"><input type="checkbox" checked={available} onChange={(event) => setAvailable(event.target.checked)} />Available for escalations</label>
-                <label className="flex items-center gap-2 text-xs font-medium">Pending limit <input type="number" min="0" max="100" value={capacity} onChange={(event) => setCapacity(Math.max(0, Math.min(100, Number(event.target.value) || 0)))} className="w-16 rounded border border-line px-2 py-1" /></label>
-                <span className="text-[11px] text-mute">0 = unlimited</span>
-              </div>}
 
               <div className="mt-3.5 grid gap-[5px]">
                 <label className={labelCls}>Tags they handle</label>

@@ -43,8 +43,12 @@ apps/api/
 cd apps/api
 python3 -m venv .venv
 .venv/bin/pip install -r requirements.txt
-.venv/bin/uvicorn kflow_api.main:app --reload
+.venv/bin/uvicorn kflow_api.main:app --reload --timeout-graceful-shutdown 3
 ```
+
+> The `--timeout-graceful-shutdown` is required for `--reload`: the dashboard's
+> notification SSE stream stays open, and uvicorn otherwise waits on that
+> connection forever during a reload. Browsers reconnect automatically.
 
 The API runs at <http://localhost:8000>. Copy `.env.example` values into
 `apps/api/.env` and the dashboard's `.env.local`. Never commit real values.
@@ -76,7 +80,7 @@ Run these from `apps/api` with the virtualenv active (or use `.venv/bin/...`).
 
 | Command | Purpose |
 | --- | --- |
-| `.venv/bin/uvicorn kflow_api.main:app --reload` | Run FastAPI in development |
+| `.venv/bin/uvicorn kflow_api.main:app --reload --timeout-graceful-shutdown 3` | Run FastAPI in development |
 | `.venv/bin/pytest` | Run API tests |
 | `.venv/bin/python -m compileall src` | Basic syntax check (no linter configured yet) |
 

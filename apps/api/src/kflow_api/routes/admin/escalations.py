@@ -1,4 +1,4 @@
-"""Member inbox, pickup, and workspace escalation delivery settings."""
+"""Member inbox, pickup, resolution, and workspace escalation delivery settings."""
 
 from __future__ import annotations
 
@@ -11,9 +11,14 @@ from sqlalchemy.orm import Session
 
 from kflow_api.plugins.auth import get_current_user
 from kflow_api.plugins.dependencies import get_db
-from kflow_api.schemas.escalations import NotificationActionOut, NotificationListOut, PickupOut
+from kflow_api.schemas.escalations import (
+    NotificationActionOut,
+    NotificationListOut,
+    PickupOut,
+    ResolveOut,
+)
 from kflow_api.services.auth import AuthenticatedUser
-from kflow_api.services.escalations import pick_up
+from kflow_api.services.escalations import pick_up, resolve_escalation
 from kflow_api.services.notifications import list_notifications, mark_read, notifications_after
 
 router = APIRouter()
@@ -24,7 +29,7 @@ def notifications(
     viewer: AuthenticatedUser = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> NotificationListOut:
-    return NotificationListOut(notifications=list_notifications(db, viewer.id))
+    return NotificationListOut(notifications=list_notifications(db, viewer))
 
 
 @router.post("/notifications/{notification_id}/read", response_model=NotificationActionOut)
@@ -33,7 +38,7 @@ def read_notification(
     viewer: AuthenticatedUser = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> NotificationActionOut:
-    return NotificationActionOut(notification=mark_read(db, notification_id, viewer.id))
+    return NotificationActionOut(notification=mark_read(db, notification_id, viewer))
 
 
 @router.post("/escalations/{escalation_id}/pickup", response_model=PickupOut)
@@ -43,6 +48,15 @@ def pickup_escalation(
     db: Session = Depends(get_db),
 ) -> PickupOut:
     return PickupOut(status=pick_up(db, escalation_id, viewer))
+
+
+@router.post("/escalations/{escalation_id}/resolve", response_model=ResolveOut)
+def resolve(
+    escalation_id: str,
+    viewer: AuthenticatedUser = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> ResolveOut:
+    return ResolveOut(status=resolve_escalation(db, escalation_id, viewer))
 
 
 @router.get("/notifications/stream")
@@ -58,7 +72,7 @@ async def notification_stream(
         cursor = after
         while not await request.is_disconnected():
             with factory() as db:
-                fresh = notifications_after(db, viewer.id, cursor)
+                fresh = notifications_after(db, viewer, cursor)
             for item in fresh:
                 cursor = max(cursor, item.id)
                 yield f"id: {item.id}\ndata: {json.dumps(item.model_dump(mode='json'))}\n\n"

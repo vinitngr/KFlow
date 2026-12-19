@@ -262,6 +262,7 @@ def apply_patch(
     *,
     actor_id: str,
     available_providers_list: list[str],
+    brevo_configured: bool = False,
 ) -> None:
     """Apply a validated partial patch. Only keys the client actually sent are
     written, so a narrow PATCH never clobbers unrelated sections."""
@@ -308,8 +309,15 @@ def apply_patch(
                 "VALIDATION_ERROR",
                 f"Unknown email provider {patch.email.provider!r}",
             )
-        if patch.email.brevoApiKey and patch.email.brevoApiKey.strip():
-            ws.extra = {**(ws.extra or {}), "emailDelivery": {"brevoApiKey": patch.email.brevoApiKey.strip()}}
+        provided_key = (patch.email.brevoApiKey or "").strip()
+        if patch.email.provider == "brevo" and not provided_key and not brevo_configured:
+            raise ApiError(
+                400,
+                "VALIDATION_ERROR",
+                "Brevo is not configured: add its API key in Email settings",
+            )
+        if provided_key:
+            ws.extra = {**(ws.extra or {}), "emailDelivery": {"brevoApiKey": provided_key}}
         ws.email_provider = patch.email.provider
         if "fromName" in patch.email.model_fields_set:
             ws.email_from_name = (patch.email.fromName or "").strip() or None

@@ -8,7 +8,7 @@ from kflow_api.schemas.auth import OkResponse
 
 # Role values allowed on the wire. "Owner" is never settable — it only comes
 # from server bootstrap.
-ROLES_IN = ("Admin", "Mentor")
+ROLES_IN = ("Admin", "Agent", "Mentor")
 
 
 class TeamMemberOut(BaseModel):
@@ -21,6 +21,9 @@ class TeamMemberOut(BaseModel):
     tags: list[str]
     available: bool
     capacity: int
+    # Open escalations currently assigned to this member, from one shared
+    # "open load" definition also used by routing.
+    openAssignments: int
     isActive: bool
     invitedByName: str | None = None
     invitedAt: datetime | None = None
@@ -41,6 +44,8 @@ class TeamInviteRequest(BaseModel):
     name: str = Field(min_length=1, max_length=120)
     role: str = Field(default="Mentor", min_length=1, max_length=40)
     tags: list[str] = Field(default_factory=list, max_length=64)
+    available: bool = True
+    capacity: int = Field(default=0, ge=0, le=100)
 
 
 class TeamInviteResponse(OkResponse):

@@ -25,15 +25,18 @@ from kflow_api.services.auth import (
 from kflow_api.services.settings import get_workspace_settings, tags_of
 
 # The permission ladder. Rank order matters everywhere a permission check runs:
-# owner > admin > manager > member. The owner is the bootstrapped account and
-# can never be demoted, disabled, or removed through the API.
+# owner > admin > agent > mentor. The owner is the bootstrapped account and
+# can never be demoted, disabled, or removed through the API. Agents are
+# chat/resolution staff with no admin powers; mentors are the least-privileged
+# tier. Any tagged member (either role) can still receive escalations.
 ROLE_OWNER = "Owner"
 ROLE_ADMIN = "Admin"
+ROLE_AGENT = "Agent"
 ROLE_MENTOR = "Mentor"
 
-ROLE_RANK: dict[str, int] = {ROLE_MENTOR: 0, ROLE_ADMIN: 2, ROLE_OWNER: 3}
+ROLE_RANK: dict[str, int] = {ROLE_MENTOR: 0, ROLE_AGENT: 1, ROLE_ADMIN: 2, ROLE_OWNER: 3}
 # Roles an admin may grant. Owner only ever comes from server bootstrap.
-ASSIGNABLE_ROLES = (ROLE_ADMIN, ROLE_MENTOR)
+ASSIGNABLE_ROLES = (ROLE_ADMIN, ROLE_AGENT, ROLE_MENTOR)
 
 # Avatar colours shared with the dashboard's mock palette.
 HUES = ("#0C66E4", "#6E5DC6", "#1F845A", "#B65C02", "#C9372C", "#42526E")
@@ -100,7 +103,7 @@ def _clean_tags(raw_tags: list[str], known: set[str]) -> list[str]:
     return cleaned
 
 
-def member_out(db: Session, user: User, profile: TeamProfile) -> TeamMemberOut:
+def member_out(db: Session, user: User, profile: TeamProfile, open_count: int) -> TeamMemberOut:
     invited_by = get_user_by_id(db, profile.invited_by) if profile.invited_by else None
     return TeamMemberOut(
         id=user.id,
@@ -112,6 +115,7 @@ def member_out(db: Session, user: User, profile: TeamProfile) -> TeamMemberOut:
         tags=list(profile.assigned_tags or []),
         available=profile.available,
         capacity=profile.capacity,
+        openAssignments=open_count,
         isActive=user.is_active,
         invitedByName=invited_by.name if invited_by else None,
         invitedAt=profile.invited_at,
@@ -159,6 +163,8 @@ def invite_member(
         user_id=user.id,
         status=TeamProfile.STATUS_PENDING,
         assigned_tags=tags,
+        available=payload.available,
+        capacity=payload.capacity,
         invited_by=actor.id,
         invited_at=utcnow(),
     )
@@ -182,11 +188,24 @@ def patch_member(
     actor: AuthenticatedUser,
     known_tags: set[str],
 ) -> TeamProfile:
-    """Role / status / tag changes, with the ladder's guard rails: the owner is
-    untouchable, nobody changes their own role, and nobody disables their own
-    account."""
-    if not can_manage(actor):
-        raise ApiError(403, "FORBIDDEN", "Only an admin can manage team members")
+    """Admin edits, plus one self-service field: availability.
+
+    Admins manage name/role/status/tags/capacity. Any member may mark
+    themselves available or away so routing skips them. Availability is a
+    routing signal only - sessions and the inbox stay untouched.
+    """
+    is_admin = can_manage(actor)
+    is_self = actor.id == target.id
+    if not is_admin and not is_self:
+        raise ApiError(403, "FORBIDDEN", "You can only change your own availability")
+    if not is_admin:
+        if any(
+            value is not None
+            for value in (payload.name, payload.role, payload.status, payload.tags, payload.capacity)
+        ):
+            raise ApiError(403, "FORBIDDEN", "Only an admin can change member details")
+        if payload.available is None:
+            raise ApiError(400, "VALIDATION_ERROR", "Nothing to update")
 
     profile = get_or_create_profile(db, target)
     before = {"name": target.name, "role": target.role, "status": profile.status,
@@ -236,11 +255,19 @@ def patch_member(
              "tags": list(profile.assigned_tags or []), "available": profile.available,
              "capacity": profile.capacity}
     changed = [key for key in before if before[key] != after[key]]
-    if changed:
+    field_changes = [key for key in changed if key != "available"]
+    if field_changes:
         record_activity(db, type="team.member_updated", summary="Team member updated",
                         actor=actor_from_user(actor), subject_type="team", subject_id=target.id,
-                        subject_label=target.name, meta={"changedFields": changed,
-                        "changes": {key: {"from": before[key], "to": after[key]} for key in changed}})
+                        subject_label=target.name, meta={"changedFields": field_changes,
+                        "changes": {key: {"from": before[key], "to": after[key]} for key in field_changes}})
+    if "available" in changed:
+        # Not coalesced: an away/back timeline is the raw material for future
+        # workload reporting, and grouping it would erase the transitions.
+        record_activity(db, type="team.availability_changed",
+                        summary="Marked available for chats" if profile.available else "Marked away from chats",
+                        actor=actor_from_user(actor), subject_type="team", subject_id=target.id,
+                        subject_label=target.name, meta={"available": profile.available})
     target.updated_at = utcnow()
     profile.updated_at = utcnow()
     db.commit()
