@@ -128,4 +128,4 @@ tool is ready to implement.
    `packages/core/`, test in `apps/api/tests/`.
 4. Move it to ✅ in this file.
 
-Proposed learner lookup: [get_learner_context](kipps/learner-context-proposal.md) (not implemented).
+Implemented learner lookup: [get_learner_context](kipps/tools-api.md#get_learner_context).

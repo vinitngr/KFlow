@@ -1,6 +1,6 @@
 # Learner context tool proposal
 
-Status: proposed, not implemented or registered in Kipps.
+Status: implemented in KFlow; pasteable configuration at `kipps-config/tools/get_learner_context.json`. Installation in Kipps is not verified.
 
 Add one read-only `get_learner_context` tool. The agent can discover the caller's
 records before asking them to remember course names, batches or internal IDs.
@@ -13,8 +13,7 @@ records before asking them to remember course names, batches or internal IDs.
 | `section` | `summary` (default), `courses`, `demos`, `payments`, `refunds`, or `all`. |
 | `query` | Optional rough course name/topic, up to 200 characters; searches only this caller's records. |
 | `courseId` | Optional exact ID returned by a previous tool; must still belong to this caller. |
-| `limit` | Default 5, maximum 20 course matches. |
-| `cursor` | Optional opaque pagination cursor, bound to caller and filters. |
+| `limit` | Default 5, maximum 20 course matches. If `hasMore` is true, narrow the query. |
 
 Reject simultaneous `query` and `courseId`. Normalize phone before lookup.
 Resolve course matches from enrollments, demo registrations and orders, including
@@ -23,7 +22,7 @@ Do not expose global contact search or accept arbitrary contact IDs.
 
 ## Output
 
-Use structured JSON with `ok`, `found`, `matches`, `nextCursor`, `asOf`, and a
+Use structured JSON with `ok`, `found`, `matches`, `hasMore`, `asOf`, and a
 short `summary`. An empty result means no matching stored records, not proof the
 person never paid or studied. Distinguish unknown, absent and unpaid.
 
@@ -39,8 +38,8 @@ Include only the requested sections:
 | summary | Small counts and course match summaries; no detailed history |
 | all | All four detail sections, still paginated |
 
-Paginate nested histories too (e.g. latest 5 orders/claims with explicit
-`hasMore` flags), so one course cannot generate an unlimited response. Internal
+Bound nested histories to the latest 5 rows with explicit `hasMore` flags, so
+one course cannot generate an unlimited response. Internal
 IDs are for subsequent tool calls; they are not required in conversational replies.
 Do not return internal notes, tags, staff assignments, gateway payloads, credentials,
 or other learners' information. Joining/payment links remain in their dedicated

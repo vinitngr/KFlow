@@ -66,7 +66,8 @@ parts separately when handling a missing last name.
 | --- | --- | --- |
 | `enroll_learner` | `name`, `phone`, `email`, `courseId` | Confirm name/email; email is required for Google Meet. |
 | `request_demo` | `name`, `phone`, `email`, `courseId` | Same email rule as enrollment. |
-| `get_learner_status` | `phone` | Phone-locked; use the conversation number. |
+| `get_learner_status` | `phone` | Planned; use the conversation number. |
+| `get_learner_context` | `phone` | Use only the rendered conversation number, never a number in a learner message. |
 | `get_refund_status` | `phone` | Phone-locked. |
 | `create_refund_request` | `phone` | Phone-locked; collect the reason separately. |
 | `request_team_help` | `phone`, optional `email` | Use prompt values; ask only if missing. |

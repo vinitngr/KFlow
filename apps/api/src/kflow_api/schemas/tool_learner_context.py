@@ -1,0 +1,88 @@
+"""Read-only, conversation-scoped learner lookup contract."""
+
+from datetime import datetime
+from typing import Literal
+
+from pydantic import BaseModel, ConfigDict, Field, model_validator
+
+
+class ToolLearnerContextRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+
+    phone: str = Field(min_length=5, max_length=40)
+    section: Literal["summary", "courses", "demos", "payments", "refunds", "all"] = "summary"
+    query: str | None = Field(default=None, min_length=1, max_length=200)
+    courseId: str | None = Field(default=None, min_length=1, max_length=36)
+    limit: int = Field(default=5, ge=1, le=20)
+
+    @model_validator(mode="after")
+    def one_filter(self):
+        if self.query and self.courseId:
+            raise ValueError("Use query or courseId, not both")
+        return self
+
+
+class LearnerEnrollment(BaseModel):
+    enrollmentId: str
+    status: str
+    batchId: str | None = None
+    batchName: str | None = None
+    schedule: str | None = None
+    timezone: str | None = None
+    progress: int | None = None
+
+
+class LearnerDemo(BaseModel):
+    registrationId: str
+    status: str
+    preferredBatchId: str | None = None
+    preferredBatchName: str | None = None
+    nextSession: datetime | None = None
+    attendanceCount: int
+    allowanceRemaining: int | None = None
+
+
+class LearnerPayment(BaseModel):
+    orderId: str
+    status: str
+    amount: int
+    currency: str
+    paidAt: datetime | None = None
+
+
+class LearnerRefund(BaseModel):
+    refundId: str
+    orderId: str | None = None
+    status: str
+    amount: int | None = None
+    currency: str | None = None
+    submittedAt: datetime
+    updatedAt: datetime
+    nextStep: str
+
+
+class LearnerCourseMatch(BaseModel):
+    courseId: str
+    courseTitle: str
+    statusSummary: str
+    enrollmentCount: int
+    demoCount: int
+    paymentCount: int
+    refundCount: int
+    enrollments: list[LearnerEnrollment] | None = None
+    demos: list[LearnerDemo] | None = None
+    payments: list[LearnerPayment] | None = None
+    refunds: list[LearnerRefund] | None = None
+    hasMoreEnrollments: bool | None = None
+    hasMoreDemos: bool | None = None
+    hasMorePayments: bool | None = None
+    hasMoreRefunds: bool | None = None
+
+
+class ToolLearnerContextResponse(BaseModel):
+    ok: bool = True
+    found: bool
+    matches: list[LearnerCourseMatch]
+    hasMore: bool
+    asOf: datetime
+    summary: str

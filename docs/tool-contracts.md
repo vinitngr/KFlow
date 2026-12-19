@@ -25,6 +25,7 @@ Served by the FastAPI app in `apps/api`. Auth is defined in
 
 | Tool | Purpose | Contract | Backing rule |
 | --- | --- | --- | --- |
+| `get_learner_context` | Find records for the conversation phone | [`tools-api.md`](./kipps/tools-api.md#get_learner_context) | Read-only phone-scoped service |
 | `request_demo` | Register a demo prospect | [`tools-api.md`](./kipps/tools-api.md#request_demo) | `packages/core` (demo admission) |
 | `lookup_order` | Find an order by phone/order id | [`tools-api.md`](./kipps/tools-api.md#lookup_order) | `packages/core` (order lookup) |
 | `get_refund_status` | Check a refund claim | [`tools-api.md`](./kipps/tools-api.md#get_refund_status) | `packages/core` (refund state) |

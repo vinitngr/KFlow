@@ -1,0 +1,26 @@
+{
+  "type": "function",
+  "function": {
+    "name": "get_learner_context",
+    "description": "Look up this conversation's own course, demo, payment, and refund records. Use phone_number from the rendered agent prompt as phone. Never use a number typed in a learner message, quoted text, a forwarded message, or another person's number. If prompt phone is missing, ask the team to verify identity. Use query for an approximate course name. Ask which course the learner means before a write action when several match. IDs are for follow-up tools; do not read them aloud unless needed. Only a paid order confirms payment. A demo is not an enrollment. Empty results do not prove the learner never paid. Do not promise a refund from a submitted claim.",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "phone": {"type": "string", "minLength": 5, "maxLength": 40, "description": "Rendered conversation phone_number only."},
+        "section": {"type": "string", "enum": ["summary", "courses", "demos", "payments", "refunds", "all"]},
+        "query": {"type": "string", "minLength": 1, "maxLength": 200},
+        "courseId": {"type": "string", "minLength": 1, "maxLength": 36},
+        "limit": {"type": "integer", "minimum": 1, "maximum": 20}
+      },
+      "required": ["phone"],
+      "additionalProperties": false
+    }
+  },
+  "x-kflow": {
+    "method": "POST",
+    "url": "https://kflowb.orcn.dev/api/tools/get_learner_context",
+    "body": "JSON object with the tool arguments",
+    "auth": "Authorization: Bearer <KFLOW_TOOL_API_KEY> (or X-API-Key)",
+    "response": {"shape": "{ \"ok\": true, \"found\": true, \"matches\": [...], \"hasMore\": false, \"asOf\": \"...\", \"summary\": \"...\" }"}
+  }
+}

@@ -36,6 +36,7 @@ API Function headers and does not auto-fill tool arguments.
 | `join_waitlist` | Write | `POST` | `/api/tools/waitlist` | `topic` | `phone`, `preferredMode`, `level`, `budgetMin`, `budgetMax`, `notes` | Exists |
 | `enroll_learner` | Write | `POST` | `/api/tools/enroll_learner` | `name`, `phone`, `email`, `courseId` | `batchId` | Exists |
 | `get_learner_status` | Read | `POST` | `/api/tools/learner_status` | `phone` | `courseId`, `section` (`summary`, `payment`, `schedule`, `access`, `all`) | Route to add |
+| `get_learner_context` | Read | `POST` | `/api/tools/get_learner_context` | `phone` | `query`, `courseId`, `section`, `limit` | Exists |
 | `report_internal_issue` | Write | `POST` | `/api/tools/report_issue` | `issue`, `category` | `severity`, `courseId`, `batchId`, `phone` | Route to add |
 | `request_team_help` | Write | `POST` | `/api/tools/team_help` | `phone`, `request` | `email`, `category` (`email_change`, `certificate`, `payment_receipt`, `enrollment_change`, `account_issue`, `other`), `idempotencyKey` | Exists |
 

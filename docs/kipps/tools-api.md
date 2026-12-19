@@ -137,6 +137,7 @@ hand. Do not include secrets or internal policy constants in descriptions.
 
 | Tool | Purpose | Mutates |
 | --- | --- | --- |
+| `get_learner_context` | Find this conversation's stored course, demo, payment, and refund records | no |
 | `ping` | Connectivity + discovery probe: org the key belongs to, identity, and what Kipps sent | no |
 | `lookup_order` | Find order + course progress + refund state | no |
 | `get_refund_status` | Read a refund claim and its timeline | no |
@@ -148,6 +149,30 @@ hand. Do not include secrets or internal policy constants in descriptions.
 | `send_whatsapp_message` | Send text/template through Kipps | yes (external) |
 
 ---
+
+## `get_learner_context`
+
+Implemented: `POST /api/tools/get_learner_context`, API-key authenticated.
+Pasteable function: `kipps-config/tools/get_learner_context.json`.
+
+Input: required `phone` from the rendered conversation prompt; optional
+`section` (`summary` default, `courses`, `demos`, `payments`, `refunds`, `all`),
+`query` (rough course title/topic), `courseId` (exact owned course ID), and
+`limit` (1–20, default 5). `query` and `courseId` cannot be combined.
+
+Output: `{ok, found, matches, hasMore, asOf, summary}`. Every match has
+`courseId`, `courseTitle`, `statusSummary`, and counts for enrollment, demo,
+payment, and refund records. Detail sections return up to five newest rows per
+course, with `hasMore*` flags. A true top-level `hasMore` means the agent should
+narrow `query`. The lookup includes historical courses. An empty response says
+only that no matching stored record was found for this conversation.
+
+The caller's API key authenticates Kipps; the supplied phone is not independently
+verified by KFlow. The agent must use only the rendered prompt phone and send
+other-number cases to `request_team_help`. No Meet/payment links, staff notes,
+claim reasons, tags, or other learners' records are returned. A refund claim's
+order/amount is shown only when the order is linked to this phone's contact.
+Follow-up writes must perform their own ownership and eligibility checks.
 
 ## `ping`
 
