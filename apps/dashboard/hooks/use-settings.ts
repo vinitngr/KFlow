@@ -71,6 +71,7 @@ function normalize(doc: AdminSettingsDoc): AdminSettingsDoc {
     ...doc,
     workspaceName: doc.workspaceName.trim() || doc.workspaceName,
     supportEmail: doc.supportEmail?.trim() ? doc.supportEmail.trim() : null,
+    email: { ...doc.email, brevoApiKey: "" },
     paymentGateway: {
       provider: gateway?.provider ?? "none",
       razorpayKeyId: gateway?.razorpayKeyId ?? "",
@@ -140,7 +141,10 @@ export function useSettings() {
           // for display, so read them before that to actually send them.
           : section === "paymentGateway"
             ? { paymentGateway: gatewayPayload(doc.paymentGateway) }
-            : { [section]: normalized[section] };
+            : section === "email"
+              ? { email: { provider: doc.email.provider, fromName: doc.email.fromName, fromAddress: doc.email.fromAddress,
+                  ...(doc.email.brevoApiKey?.trim() ? { brevoApiKey: doc.email.brevoApiKey.trim() } : {}) } }
+              : { [section]: normalized[section] };
 
       setSavingSection(section);
       try {

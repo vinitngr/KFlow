@@ -398,6 +398,14 @@ export interface EmailSettingsSection {
   provider: string;
   fromName: string | null;
   fromAddress: string | null;
+  brevoApiKey?: string;
+  brevoApiKeyConfigured: boolean;
+}
+
+export interface EmailProviderOption {
+  value: string;
+  label: string;
+  fields: { key: string; label: string; secret: boolean; configured: boolean }[];
 }
 
 export interface RefundPolicySection {
@@ -522,6 +530,8 @@ export interface ServerInfo {
   apiPublicUrl: string;
   activeApiKeys: number;
   availableEmailProviders: string[];
+  emailProviderOptions: EmailProviderOption[];
+  emailConfigured: boolean;
   brevoConfigured: boolean;
   paymentProvider: string;
   paymentConfigured: boolean;

@@ -23,6 +23,7 @@ class EmailSettingsIn(BaseModel):
     provider: str = Field(min_length=1, max_length=40)
     fromName: str | None = Field(None, max_length=120)
     fromAddress: EmailStr | None = None
+    brevoApiKey: str | None = Field(None, max_length=300)
 
 
 class RefundPolicyIn(BaseModel):
@@ -53,6 +54,20 @@ class EmailSettingsOut(BaseModel):
     provider: str
     fromName: str | None = None
     fromAddress: str | None = None
+    brevoApiKeyConfigured: bool = False
+
+
+class EmailProviderFieldOut(BaseModel):
+    key: str
+    label: str
+    secret: bool = True
+    configured: bool = False
+
+
+class EmailProviderOptionOut(BaseModel):
+    value: str
+    label: str
+    fields: list[EmailProviderFieldOut] = Field(default_factory=list)
 
 
 class RefundPolicyOut(BaseModel):
@@ -105,6 +120,8 @@ class AdminServerInfoOut(BaseModel):
     apiPublicUrl: str
     activeApiKeys: int
     availableEmailProviders: list[str]
+    emailProviderOptions: list[EmailProviderOptionOut] = Field(default_factory=list)
+    emailConfigured: bool = False
     brevoConfigured: bool
     # Payment gateway: which provider the workspace configured (DB), whether it
     # is usable, and the webhook URL Razorpay must be pointed at.

@@ -6,7 +6,7 @@ from sqlalchemy.orm import Session
 
 from kflow_api.config import Settings
 
-from .settings import get_workspace_settings
+from .settings import brevo_key_of, get_workspace_settings
 
 
 def build_sender(db: Session, config: Settings) -> tuple[EmailSender, WorkspaceSettings]:
@@ -21,7 +21,7 @@ def build_sender(db: Session, config: Settings) -> tuple[EmailSender, WorkspaceS
             provider=ws.email_provider,
             from_name=ws.email_from_name or config.email_from_name,
             from_address=ws.email_from_address or "",
-            brevo_api_key=config.brevo_api_key,
+            brevo_api_key=brevo_key_of(ws, config),
         )
     )
     return sender, ws

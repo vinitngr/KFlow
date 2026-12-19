@@ -22,7 +22,10 @@ async def test_email(
     config: Settings = Depends(get_settings),
 ) -> TestEmailResponse:
     """Send (or log) one email through the currently configured provider."""
-    sender, ws = build_sender(db, config)
+    try:
+        sender, ws = build_sender(db, config)
+    except (EmailConfigError, EmailSendError) as exc:
+        raise ApiError(400, "CONFIG_ERROR", str(exc)) from exc
     recipient = str(payload.to) if payload and payload.to else ws.support_email
     if not recipient:
         raise ApiError(400, "VALIDATION_ERROR", "Set a support email first, or pass a recipient")

@@ -6,12 +6,7 @@ import { useKFlow } from "@/hooks/use-kflow";
 import type { AdminSettingsDoc, ServerInfo } from "@/lib/types";
 import { apiErrorMessage } from "@/lib/api-error";
 import { Button, Pill } from "@/components/ui/primitives";
-import { Field, Segmented, SettingRow, SettingsBody, SettingsCard, SettingsHead, settingsInput } from "@/components/ui/settings";
-
-const PROVIDER_LABELS: Record<string, string> = {
-  console: "Log only (dev)",
-  brevo: "Brevo",
-};
+import { Field, SettingRow, SettingsBody, SettingsCard, SettingsHead, settingsInput } from "@/components/ui/settings";
 
 export function EmailTab({
   doc,
@@ -28,8 +23,9 @@ export function EmailTab({
   const { toast } = useKFlow();
   const [testing, setTesting] = useState(false);
   const [testTo, setTestTo] = useState("");
-  const providers = server?.availableEmailProviders ?? ["console"];
-  const brevoConfigured = server?.brevoConfigured ?? false;
+  const providers = server?.emailProviderOptions ?? [];
+  const selected = providers.find((provider) => provider.value === doc.email.provider);
+  const configured = server?.emailConfigured ?? false;
 
   async function sendTest() {
     setTesting(true);
@@ -62,8 +58,8 @@ export function EmailTab({
         title="Email delivery"
         desc="Escalation and invite emails are sent through the selected provider."
         aside={
-          doc.email.provider === "brevo" ? (
-            <Pill tone={brevoConfigured ? "success" : "warn"}>{brevoConfigured ? "Brevo connected" : "Key missing"}</Pill>
+          selected?.fields.length ? (
+            <Pill tone={configured ? "success" : "warn"}>{configured ? "Configured" : "Not configured"}</Pill>
           ) : (
             <Pill tone="neutral">Log only</Pill>
           )
@@ -72,18 +68,30 @@ export function EmailTab({
       <SettingsBody>
         <SettingRow
           title="Provider"
-          desc={
-            brevoConfigured
-              ? "The Brevo key lives in server config (KFLOW_BREVO_API_KEY) and never reaches the browser."
-              : "To enable Brevo, set KFLOW_BREVO_API_KEY on the server. The key never reaches the browser."
-          }
+          desc="Choose a delivery provider, then enter its credentials below. Secrets are saved on the server."
         >
-          <Segmented
-            value={providers.includes(doc.email.provider) ? doc.email.provider : providers[0]}
-            options={providers.map((p) => ({ value: p, label: PROVIDER_LABELS[p] ?? p }))}
-            onChange={(provider) => update({ ...doc.email, provider })}
-          />
+          <select
+            className={`${settingsInput} w-56`}
+            value={doc.email.provider}
+            disabled={!canEdit}
+            onChange={(event) => update({ ...doc.email, provider: event.target.value })}
+          >
+            {providers.map((provider) => <option key={provider.value} value={provider.value}>{provider.label}</option>)}
+          </select>
         </SettingRow>
+        {selected?.fields.map((field) => (
+          <SettingRow key={field.key} title={field.label} desc={field.configured ? "Saved — leave blank to keep it." : "Required to use this provider."}>
+            <input
+              className={`${settingsInput} w-64 font-mono`}
+              type={field.secret ? "password" : "text"}
+              value={String((doc.email as unknown as Record<string, unknown>)[field.key] ?? "")}
+              disabled={!canEdit}
+              autoComplete="new-password"
+              placeholder={field.configured ? "••••••••" : ""}
+              onChange={(event) => update({ ...doc.email, [field.key]: event.target.value })}
+            />
+          </SettingRow>
+        ))}
       </SettingsBody>
       <div className="grid gap-4 px-5 py-5 sm:grid-cols-2">
         <Field label="From name" hint="Sender name on every email">
@@ -113,12 +121,12 @@ export function EmailTab({
           onChange={(e) => setTestTo(e.target.value)}
         />
         <span className="min-w-0 flex-1 text-[12px] text-mute">
-          {doc.email.provider === "brevo"
-            ? "Sends a real email through Brevo — check the recipient's inbox."
+          {selected?.fields.length
+            ? "Sends a real email — save your provider settings before testing."
             : "Log-only provider: emails print to the API server log instead of being sent."}
         </span>
         {user ? (
-          <Button size="sm" className="ml-auto" disabled={testing} onClick={() => void sendTest()}>
+          <Button size="sm" className="ml-auto" disabled={!canEdit || testing || Boolean(selected?.fields.length && !configured)} onClick={() => void sendTest()}>
             {testing ? "Sending…" : "Send test email"}
           </Button>
         ) : null}

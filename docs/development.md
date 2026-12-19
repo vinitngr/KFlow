@@ -277,7 +277,10 @@ DB is the source of truth once a row exists. See
 `EmailSender` protocol + a provider registry (`BUILDERS` in `factory.py`).
 Adding a provider = one adapter module + one registry entry. `ConsoleSender`
 is the default (logs the email, delivers nothing); `BrevoSender` posts to
-Brevo's documented API (`/v3/smtp/email`) when `KFLOW_BREVO_API_KEY` is set.
+Brevo's documented API (`/v3/smtp/email`) when its key is saved under Settings → Email.
+The key is write-only in the settings API and stored in workspace settings, like
+payment gateway credentials. Existing `KFLOW_BREVO_API_KEY` setups remain valid
+as a fallback; a saved key takes precedence.
 `POST /api/admin/settings/test-email` exercises the current provider and
 reports whether anything was actually delivered.
 

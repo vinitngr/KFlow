@@ -48,8 +48,8 @@ class Settings(BaseSettings):
     public_url: str = "http://localhost:3000"
     cors_origins: str = ""
 
-    # Secrets KFlow consumes live here, never in the DB. Rotating one means
-    # editing the environment and restarting.
+    # Legacy/fallback Brevo credential. New setups store a write-only key in
+    # workspace email settings; this remains for existing deployments.
     brevo_api_key: str = ""
     # Inbound credential Kipps uses to call KFlow's tools API. DB keys
     # (Settings → Integrations) take precedence when one exists.

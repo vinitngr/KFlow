@@ -15,7 +15,10 @@ from kflow_api.schemas.admin import (
     AdminServerInfoOut,
     AdminSettingsOut,
     AdminSettingsResponse,
-    EmailSettingsOut,    PaymentGatewayOut,
+    EmailProviderFieldOut,
+    EmailProviderOptionOut,
+    EmailSettingsOut,
+    PaymentGatewayOut,
     PolicyFieldSchemaOut,
     RefundPolicyOut,
     WorkspacePatchIn,
@@ -74,8 +77,14 @@ def _default_extra() -> dict[str, object]:
 
 
 def available_email_providers(config: Settings) -> list[str]:
-    """Providers that can actually send right now, given server credentials."""
-    return available_providers(brevo_api_key=config.brevo_api_key)
+    """Provider choices. Selection validates the required credentials."""
+    return available_providers()
+
+
+def brevo_key_of(ws: WorkspaceSettings, config: Settings) -> str:
+    stored = (ws.extra or {}).get("emailDelivery")
+    key = stored.get("brevoApiKey") if isinstance(stored, dict) else None
+    return str(key or config.brevo_api_key)
 
 
 def get_workspace_settings(db: Session, settings: Settings) -> WorkspaceSettings:
@@ -180,6 +189,7 @@ def admin_settings_response(
                 provider=ws.email_provider,
                 fromName=ws.email_from_name,
                 fromAddress=ws.email_from_address,
+                brevoApiKeyConfigured=bool(brevo_key_of(ws, config)),
             ),
             refundPolicy=RefundPolicyOut(
                 autoThreshold=int(refund.get("autoThreshold", 85)),
@@ -217,7 +227,14 @@ def admin_settings_response(
             apiPublicUrl=config.api_public_url,
             activeApiKeys=len(list_api_keys(db)),
             availableEmailProviders=available_email_providers(config),
-            brevoConfigured=bool(config.brevo_api_key),
+            emailProviderOptions=[
+                EmailProviderOptionOut(value="console", label="Log only (dev)"),
+                EmailProviderOptionOut(value="brevo", label="Brevo", fields=[
+                    EmailProviderFieldOut(key="brevoApiKey", label="API key", configured=bool(brevo_key_of(ws, config)))
+                ]),
+            ],
+            emailConfigured=ws.email_provider == "brevo" and bool(brevo_key_of(ws, config)) and bool(ws.email_from_address),
+            brevoConfigured=bool(brevo_key_of(ws, config)),
             paymentProvider=str(payment_gateway.get("provider") or "none"),
             paymentConfigured=payment_gateway_configured(payment_gateway),
             paymentWebhookUrl=config.payment_webhook_url,
@@ -278,8 +295,10 @@ def apply_patch(
             raise ApiError(
                 400,
                 "VALIDATION_ERROR",
-                f"Email provider {patch.email.provider!r} is not configured on this server",
+                f"Unknown email provider {patch.email.provider!r}",
             )
+        if patch.email.brevoApiKey and patch.email.brevoApiKey.strip():
+            ws.extra = {**(ws.extra or {}), "emailDelivery": {"brevoApiKey": patch.email.brevoApiKey.strip()}}
         ws.email_provider = patch.email.provider
         if "fromName" in patch.email.model_fields_set:
             ws.email_from_name = (patch.email.fromName or "").strip() or None

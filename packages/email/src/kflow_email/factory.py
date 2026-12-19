@@ -9,7 +9,7 @@ from .sender import EmailSender
 
 @dataclass(frozen=True)
 class EmailProviderConfig:
-    """Everything a sender may need. Credentials come from server env only."""
+    """Everything a sender may need. Credentials stay on the API server."""
 
     provider: str
     from_name: str
@@ -30,7 +30,7 @@ def _build_brevo(config: EmailProviderConfig) -> EmailSender:
     from .brevo import BrevoSender
 
     if not config.brevo_api_key:
-        raise EmailConfigError("Brevo is not configured: set KFLOW_BREVO_API_KEY on the server")
+        raise EmailConfigError("Brevo is not configured: add its API key in Email settings")
     return BrevoSender(
         api_key=config.brevo_api_key,
         from_name=config.from_name,
@@ -54,9 +54,6 @@ def create_sender(config: EmailProviderConfig) -> EmailSender:
     return builder(config)
 
 
-def available_providers(*, brevo_api_key: str) -> list[str]:
-    """Providers that can actually send right now, in a stable order."""
-    providers = ["console"]
-    if brevo_api_key:
-        providers.append("brevo")
-    return providers
+def available_providers(*, brevo_api_key: str = "") -> list[str]:
+    """Supported provider choices; credentials are checked before selection."""
+    return list(BUILDERS)
