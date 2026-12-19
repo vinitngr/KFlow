@@ -179,7 +179,8 @@ def admin_settings_response(
     enrollment_policy = enrollment_policy_of(ws)
     payment_policy = payment_policy_of(ws)
     payment_gateway = payment_gateway_of(ws)
-    demo_policy = demo_policy_of(ws)
+    # Normalize so removed/unknown keys don't surface as inferred UI fields.
+    demo_policy = DemoPolicySettings(**demo_policy_of(ws)).model_dump()
     notifications = notifications_of(ws)
     escalation_policy = EscalationPolicySettings(**escalation_policy_of(ws)).model_dump()
     activity_logging = ActivityLoggingSettings(**activity_logging_of(ws)).model_dump()

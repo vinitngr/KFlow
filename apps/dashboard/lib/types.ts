@@ -453,10 +453,6 @@ export interface PaymentGatewaySection {
 }
 
 export interface DemoPolicySection {
-  enabledByDefault: boolean;
-  defaultMaxPerLearner: number;
-  defaultCapacity: number;
-  defaultDurationMinutes: number;
   autoApprove: boolean;
   sendJoinLink: boolean;
   waitlistWhenFull: boolean;

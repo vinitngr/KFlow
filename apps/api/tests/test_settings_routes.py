@@ -188,10 +188,6 @@ def test_patch_new_policy_sections(admin_client: TestClient) -> None:
                 "expireUnpaidOrdersAfterDays": 15,
             },
             "demoPolicy": {
-                "enabledByDefault": False,
-                "defaultMaxPerLearner": 2,
-                "defaultCapacity": 10,
-                "defaultDurationMinutes": 30,
                 "autoApprove": True,
                 "sendJoinLink": False,
                 "waitlistWhenFull": False,
@@ -222,8 +218,11 @@ def test_patch_new_policy_sections(admin_client: TestClient) -> None:
     assert settings["enrollmentPolicy"]["autoAssignDefaultBatch"] is True
     assert settings["paymentPolicy"]["paymentLinkExpiryMinutes"] == 60
     assert settings["paymentPolicy"]["allowPartialPayments"] is True
-    assert settings["demoPolicy"]["autoApprove"] is True
-    assert settings["demoPolicy"]["defaultDurationMinutes"] == 30
+    assert settings["demoPolicy"] == {
+        "autoApprove": True,
+        "sendJoinLink": False,
+        "waitlistWhenFull": False,
+    }
     assert settings["notifications"]["quietHoursEnabled"] is True
     assert settings["notifications"]["quietHoursStart"] == "22:00"
     assert settings["notifications"]["classStartingMinutes"] == 30
@@ -239,7 +238,11 @@ def test_new_sections_have_defaults(admin_client: TestClient) -> None:
     assert settings["enrollmentPolicy"]["enforceBatchCapacity"] is True
     assert settings["enrollmentPolicy"]["allowClassAccessWithoutPayment"] is True
     assert settings["paymentPolicy"]["paymentLinkExpiryMinutes"] == 1440
-    assert settings["demoPolicy"]["defaultMaxPerLearner"] == 1
+    assert settings["demoPolicy"] == {
+        "autoApprove": False,
+        "sendJoinLink": True,
+        "waitlistWhenFull": True,
+    }
     assert settings["notifications"]["paymentReminder"] is True
     assert settings["refundPolicy"]["processingDays"] == 5
 

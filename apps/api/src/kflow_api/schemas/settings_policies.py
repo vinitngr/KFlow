@@ -60,10 +60,8 @@ class PaymentPolicySettings(BaseModel):
 
 
 class DemoPolicySettings(BaseModel):
-    enabledByDefault: bool = True
-    defaultMaxPerLearner: int = Field(1, ge=0, le=100)
-    defaultCapacity: int = Field(25, ge=0, le=10000)
-    defaultDurationMinutes: int = Field(45, ge=5, le=300)
+    # These govern the request_demo tool. Per-course demo setup (enabled,
+    # capacity, allowance, session, meet link) lives on the course itself.
     autoApprove: bool = False
     sendJoinLink: bool = True
     waitlistWhenFull: bool = True
@@ -158,13 +156,9 @@ FIELD_SPECS: dict[str, list[dict[str, Any]]] = {
         _spec("expireUnpaidOrdersAfterDays", "number", "Expire unpaid orders", "Days after which an unpaid order is closed automatically.", min=1, max=365, unit="days"),
     ],
     "demoPolicy": [
-        _spec("enabledByDefault", "boolean", "Demo enabled by default", "New courses start with demo classes turned on."),
-        _spec("defaultMaxPerLearner", "number", "Max demos per learner", "How many demo classes one prospect may attend (0 = no cap).", min=0, max=100, unit="demos"),
-        _spec("defaultCapacity", "number", "Default demo capacity", "Seats per demo class for new courses (0 = no cap).", min=0, max=10000, unit="seats"),
-        _spec("defaultDurationMinutes", "number", "Default demo duration", "Minutes a demo class runs for.", min=5, max=300, unit="min"),
-        _spec("autoApprove", "boolean", "Auto-approve demo requests", "Approve joiners automatically when a seat is available."),
-        _spec("sendJoinLink", "boolean", "Send join link on approval", "Share the meeting link automatically once a demo joiner is approved."),
-        _spec("waitlistWhenFull", "boolean", "Waitlist when full", "Put new demo requests on the waitlist when capacity is reached."),
+        _spec("autoApprove", "boolean", "Auto-approve demo requests", "Approve a demo request automatically when a seat is available."),
+        _spec("sendJoinLink", "boolean", "Send join link on approval", "Include the course demo meeting link when a demo is approved."),
+        _spec("waitlistWhenFull", "boolean", "Waitlist when full", "Put new demo requests on the waitlist when the course demo capacity is reached."),
     ],
     "notifications": [
         _spec("enrollmentConfirmed", "boolean", "Enrollment confirmed", "Message the learner once their seat is confirmed."),

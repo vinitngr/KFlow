@@ -84,8 +84,8 @@ const SCHEMA_TABS: Partial<
   },
   "demo-classes": {
     section: "demoPolicy",
-    title: "Demo class defaults",
-    desc: "Defaults applied to newly created courses for their demo classes.",
+    title: "Demo requests",
+    desc: "How demo requests are handled. Per-course demo setup (enabled, capacity, session, meeting link) lives on the course.",
   },
   notifications: {
     section: "notifications",
