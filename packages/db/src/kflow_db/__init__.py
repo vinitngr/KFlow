@@ -12,6 +12,7 @@ from .courses import (
     Enrollment,
 )
 from .demand import DemandEntry, DemandTopic
+from .escalations import Escalation, MemberNotification
 from .orders import Order, PaymentEvent
 from .refunds import RefundCommand, RefundRequest
 from .organization import DEFAULT_ORG_ID, DEFAULT_ORG_NAME, Organization
@@ -32,6 +33,8 @@ __all__ = [
     "Contact",
     "DemandEntry",
     "DemandTopic",
+    "Escalation",
+    "MemberNotification",
     "ContactTag",
     "Course",
     "CourseAsset",

@@ -17,6 +17,6 @@ Repeated `settings.updated`, `team.member_updated`, `course.updated`, `batch.upd
 | Refunds | request received; claim, release, verify, approve, decline, settle, review | — |
 | Demand | new topic | topic edit/delete |
 | Tools | authenticated tool failures (KFlow errors after key verification) | internal issue tool execution |
-| Operations | — | escalation, request intake, broadcasts and recipient delivery |
+| Operations | escalation created and picked up | request intake, broadcasts and recipient delivery |
 
 The event catalog may reserve type names in `EVENT_SPECS`, but a catalog entry alone does not mean its producer is implemented. Add a row above, a safe metadata contract, and an event emission at the service that owns the state transition when each feature lands. Kipps outbound API shapes remain TBD.

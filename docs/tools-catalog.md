@@ -86,7 +86,7 @@ tool is ready to implement.
 | `lookup_order` | phone or orderId | Find an order |
 | `get_refund_status` | phone + courseId/orderId | Check refund claim |
 | `create_refund_request` | phone, order id, reason | Open refund claim for the team (human approves) |
-| `escalate_conversation` | conversation id, reason | Hand off to a human (routing decides who) |
+| `escalate_conversation` | phone, summary, tags, priority, idempotency key | Alert the best available teammate by email and live dashboard notification |
 | `send_whatsapp_message` | recipient, text/template | 🚫 blocked on Kipps outbound |
 
 ## 🧭 Planned (from the enrollment/payment design)

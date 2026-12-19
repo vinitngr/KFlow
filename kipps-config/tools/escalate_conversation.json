@@ -1,0 +1,27 @@
+{
+  "type": "function",
+  "function": {
+    "name": "escalate_conversation",
+    "description": "Call when a learner asks for a person or the issue needs human judgment. Use the conversation phone from the prompt. Summarize the issue briefly. Reuse the same idempotencyKey on retries. The tool alerts a teammate and returns a short confirmation; do not promise an exact pickup time.",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "phone": {"type": "string", "description": "Conversation phone from the prompt, explicitly passed."},
+        "summary": {"type": "string", "description": "Short factual summary for the teammate."},
+        "tags": {"type": "array", "items": {"type": "string"}, "description": "Relevant workspace support tags, when known."},
+        "priority": {"type": "string", "enum": ["normal", "high", "urgent"]},
+        "learnerName": {"type": "string"},
+        "idempotencyKey": {"type": "string", "description": "Stable unique key for this handoff; reuse on retries, e.g. handoff:<conversation identifier>."}
+      },
+      "required": ["phone", "summary", "idempotencyKey"],
+      "additionalProperties": false
+    }
+  },
+  "x-kflow": {
+    "method": "POST",
+    "url": "https://kflowb.orcn.dev/api/tools/escalate_conversation",
+    "body": "JSON object with the tool arguments",
+    "auth": "Authorization: Bearer <KFLOW_TOOL_API_KEY> (or X-API-Key)",
+    "response": {"shape": "{ \"ok\": true, \"result\": \"...\" }"}
+  }
+}

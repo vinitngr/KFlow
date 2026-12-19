@@ -1,0 +1,152 @@
+"""Human handoff persistence, routing, and email delivery."""
+
+from __future__ import annotations
+
+import logging
+from urllib.parse import quote
+
+from kflow_core import normalize_phone
+from kflow_core.escalations import Candidate, pick_member
+from kflow_db import DEFAULT_ORG_ID, Escalation, MemberNotification, TeamProfile, User, utcnow
+from kflow_email import EmailConfigError, EmailMessage, EmailSendError
+from sqlalchemy import func, select
+from sqlalchemy.orm import Session
+
+from kflow_api.config import Settings
+from kflow_api.plugins.errors import ApiError
+from kflow_api.schemas.escalations import EscalateInput, EscalateOutput
+from kflow_api.services.activity import actor_from_api_key, actor_from_user, record_activity
+from kflow_api.services.email_delivery import build_sender
+from kflow_api.services.settings import get_workspace_settings
+from kflow_api.services.team import ROLE_ADMIN, ROLE_OWNER, normalize_role
+from kflow_api.services.tool_payments import tool_phone
+
+logger = logging.getLogger("kflow.escalations")
+
+
+def escalation_policy(db: Session, config: Settings) -> dict[str, bool]:
+    stored = (get_workspace_settings(db, config).extra or {}).get("escalation")
+    values = stored if isinstance(stored, dict) else {}
+    return {"sendEmail": bool(values.get("sendEmail", True)), "playSound": bool(values.get("playSound", True))}
+
+
+def save_escalation_policy(db: Session, config: Settings, values: dict[str, bool], actor_id: str) -> dict[str, bool]:
+    ws = get_workspace_settings(db, config)
+    ws.extra = {**(ws.extra or {}), "escalation": values}
+    ws.updated_by = actor_id
+    ws.updated_at = utcnow()
+    db.commit()
+    return values
+
+
+def chat_url(config: Settings, phone: str) -> str:
+    template = config.kipps_inbox_url
+    if "number" not in template:
+        raise ApiError(503, "CONFIG_ERROR", "Kipps inbox URL needs a number placeholder")
+    return template.replace("number", quote(phone, safe=""))
+
+
+def _active_team(db: Session) -> list[tuple[User, TeamProfile]]:
+    return list(db.execute(select(User, TeamProfile).join(TeamProfile, TeamProfile.user_id == User.id).where(
+        User.is_active.is_(True), TeamProfile.status == TeamProfile.STATUS_ACTIVE,
+        TeamProfile.org_id == DEFAULT_ORG_ID,
+    )).all())
+
+
+def _choose(db: Session, team: list[tuple[User, TeamProfile]], tags: list[str]) -> User | None:
+    counts = dict(db.execute(select(Escalation.assigned_user_id, func.count()).where(
+        Escalation.org_id == DEFAULT_ORG_ID, Escalation.status == "assigned",
+    ).group_by(Escalation.assigned_user_id)).all())
+    candidates = [Candidate(
+        user_id=user.id,
+        tags=frozenset(tag.casefold() for tag in (profile.assigned_tags or [])),
+        capacity=profile.capacity,
+        open_count=counts.get(user.id, 0),
+        rating=profile.rating,
+        available=profile.available,
+    ) for user, profile in team]
+    selected = pick_member(candidates, tags)
+    return next((user for user, _ in team if user.id == selected), None)
+
+
+def _notify(db: Session, escalation: Escalation, users: list[User], url: str) -> None:
+    for user in users:
+        db.add(MemberNotification(
+            user_id=user.id, kind="escalation", subject_id=escalation.id,
+            title="New learner escalation",
+            body=f"{escalation.learner_name or escalation.phone}: {escalation.summary}"[:300],
+            target_url=url,
+        ))
+
+
+def _result(escalation: Escalation) -> EscalateOutput:
+    if escalation.assigned_user_id:
+        return EscalateOutput(result="I've alerted a team member. They'll pick up the chat shortly.")
+    return EscalateOutput(result="I've alerted the team. Someone will follow up shortly.")
+
+
+async def escalate(db: Session, config: Settings, payload: EscalateInput, header_phone: str | None, key) -> EscalateOutput:
+    phone = normalize_phone(tool_phone(header_phone, payload.phone))
+    if not phone.startswith("+") or not phone[1:].isdigit() or not 7 <= len(phone[1:]) <= 15:
+        raise ApiError(400, "VALIDATION_ERROR", "Provide a valid conversation phone number")
+    existing = db.scalar(select(Escalation).where(
+        Escalation.org_id == DEFAULT_ORG_ID, Escalation.idempotency_key == payload.idempotencyKey,
+    ))
+    if existing:
+        if existing.phone != phone:
+            raise ApiError(409, "CONFLICT", "This idempotency key belongs to another conversation")
+        return _result(existing)
+
+    url = chat_url(config, phone)
+    team = _active_team(db)
+    assigned = _choose(db, team, payload.tags)
+    recipients = [assigned] if assigned else [user for user, _ in team if normalize_role(user.role) in (ROLE_OWNER, ROLE_ADMIN)]
+    escalation = Escalation(
+        idempotency_key=payload.idempotencyKey, phone=phone, learner_name=payload.learnerName,
+        summary=payload.summary, tags=payload.tags, priority=payload.priority,
+        status="assigned" if assigned else "unassigned", assigned_user_id=assigned.id if assigned else None,
+        email_status="pending" if recipients and escalation_policy(db, config)["sendEmail"] else "skipped",
+    )
+    db.add(escalation)
+    db.flush()
+    _notify(db, escalation, recipients, url)
+    record_activity(db, type="escalation.created", summary="Learner escalation sent to team",
+                    actor=actor_from_api_key(key), subject_type="escalation", subject_id=escalation.id,
+                    meta={"assignedUserId": assigned.id if assigned else None, "recipientCount": len(recipients),
+                          "priority": payload.priority, "tags": payload.tags})
+    db.commit()
+
+    if recipients and escalation_policy(db, config)["sendEmail"]:
+        try:
+            sender, ws = build_sender(db, config)
+            result = await sender.send(EmailMessage(
+                to=tuple(user.email for user in recipients),
+                subject=f"[{ws.workspace_name}] New learner escalation ({payload.priority})",
+                text=f"A learner needs help.\n\nName: {payload.learnerName or 'Unknown'}\nPhone: {phone}\nPriority: {payload.priority}\nTags: {', '.join(payload.tags) or 'None'}\n\nSummary: {payload.summary}\n\nOpen chat: {url}\n\nPick up the escalation from your KFlow notification.",
+            ))
+            escalation.email_status = "sent" if result.delivered else "not_delivered"
+        except (EmailConfigError, EmailSendError) as exc:
+            escalation.email_status = "failed"
+            logger.warning("Escalation email failed for %s: %s", escalation.id, type(exc).__name__)
+        db.commit()
+    return _result(escalation)
+
+
+def pick_up(db: Session, escalation_id: str, user) -> str:
+    escalation = db.get(Escalation, escalation_id)
+    if escalation is None:
+        raise ApiError(404, "NOT_FOUND", "Escalation not found")
+    if escalation.status == "picked_up":
+        return escalation.status
+    if escalation.assigned_user_id and escalation.assigned_user_id != user.id:
+        raise ApiError(403, "FORBIDDEN", "This escalation is assigned to another member")
+    if escalation.status != "unassigned" and escalation.status != "assigned":
+        raise ApiError(409, "CONFLICT", "Escalation cannot be picked up")
+    escalation.assigned_user_id = user.id
+    escalation.status = "picked_up"
+    escalation.picked_up_at = utcnow()
+    record_activity(db, type="escalation.picked_up", summary="Team member picked up escalation",
+                    actor=actor_from_user(user), subject_type="escalation", subject_id=escalation.id,
+                    meta={"assignedUserId": user.id})
+    db.commit()
+    return escalation.status

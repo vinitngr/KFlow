@@ -48,6 +48,7 @@ API Function headers and does not auto-fill tool arguments.
 | `get_course_material` | Read | Enrolled learners: list/access module files (gated like Meet access) — future |
 | `get_refund_status` | Read | Read a refund claim and its timeline |
 | `create_refund_request` | Write | Open a refund claim for review (policy checked by KFlow) |
+| `escalate_conversation` | Write | Alert the best available teammate and open a human handoff |
 
 ## Deliberately skipped / merged
 
@@ -56,7 +57,6 @@ API Function headers and does not auto-fill tool arguments.
 | `check_payment_status` | Merged into `get_learner_status(section="payment")` |
 | `get_class_access` | Merged into `get_learner_status(section="access")` |
 | `create_order` | Skip — `enroll_learner` is idempotent |
-| `escalate_conversation` | Skip — use Kipps' built-in human handoff / Assign to Human Agent instead |
 | `regenerate_payment_link` | Skip for agent — team can regenerate manually |
 | `get_batch_meet_url` | Skip — Meet URL belongs to gated batch access |
 

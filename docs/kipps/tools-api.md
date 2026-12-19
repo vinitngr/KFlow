@@ -448,47 +448,43 @@ learner's frequency. `action` is `created`, `merged`, `updated`, or
 
 ## `escalate_conversation`
 
-Routes a conversation to the best teammate using skills, capacity, rating, and
-already-tried members.
+Implemented at `POST /api/tools/escalate_conversation`. Routes a conversation
+to an available teammate using matching tags, remaining capacity, current open
+assignments, and rating. The selected teammate gets a live KFlow notification
+and, when enabled, an email containing the configured Kipps inbox link. A
+teammate claims the chat from the notification. No Kipps outbound call is made.
 
 **Input**
 
 ```json
 {
-  "conversationId": "CH-2101",
+  "phone": "+919876543210",
+  "idempotencyKey": "handoff:chat-2101",
   "tags": ["Refund", "Course support"],
-  "priority": "High",
+  "priority": "high",
   "summary": "Learner wants a full refund; gRPC module is missing.",
-  "learnerName": "Rohan Kulkarni",
-  "excludeMembers": ["Vinit N."],
-  "reason": "High-value refund needs a person"
+  "learnerName": "Rohan Kulkarni"
 }
 ```
 
-`tags` defaults to the conversation's tags. `priority` defaults to the
-conversation's priority.
+`phone` is the conversation phone from the rendered prompt. `tags` is optional;
+`priority` defaults to `normal`. Use one stable idempotency key per handoff.
 
 **Output**
 
 ```json
 {
-  "summary": "Escalated CH-2101 to Vinit N.; SLA 15 min.",
-  "data": {
-    "conversationId": "CH-2101",
-    "assignedTo": "Vinit N.",
-    "assignedEmail": "vinit@kflow.app",
-    "slaMinutes": 15,
-    "alternatives": [
-      { "name": "Priya S.", "score": 72, "reason": "No capacity" }
-    ],
-    "escalationId": "ESC-..."
-  }
+  "ok": true,
+  "result": "I've alerted a team member. They'll pick up the chat shortly."
 }
 ```
 
-If nobody is available, return `ok: true` with `assignedTo: null` and
-`queue: "unassigned"`, plus alternatives and reasons. Kipps should tell the
-learner a person will follow up.
+When nobody is available, the escalation stays unassigned and active admins
+are alerted. The result says the team was alerted. `idempotencyKey` is required;
+retries with the same key reuse the escalation and never send another email.
+Email delivery defaults on. The workspace escalation settings control email
+and dashboard sound. A console email provider logs the mail but cannot deliver
+it; the notification still appears.
 
 ---
 
@@ -566,7 +562,7 @@ both are sent and disagree, the request is rejected.
 - `join_waitlist`: one entry per learner + matched topic; repeat asks increment `askCount`.
 - `send_whatsapp_message`: use `idempotencyKey`. We will pass it to Kipps;
   whether Kipps honors it is **TBD**.
-- `escalate_conversation`: repeated calls may re-email; pass `excludeMembers`.
+- `escalate_conversation`: retries reuse the required `idempotencyKey`.
 
 ### Timeouts and retries
 
