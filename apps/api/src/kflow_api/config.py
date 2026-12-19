@@ -48,6 +48,12 @@ class Settings(BaseSettings):
     public_url: str = "http://localhost:3000"
     cors_origins: str = ""
 
+    # Signs per-recipient action links (open/claim, mark resolved) in
+    # escalation emails. Required in production; local dev uses a stable
+    # throwaway fallback so links survive server reloads. Server-only.
+    email_link_secret: str = ""
+    email_link_ttl_hours: int = 72
+
     # Legacy/fallback Brevo credential. New setups store a write-only key in
     # workspace email settings; this remains for existing deployments.
     brevo_api_key: str = ""

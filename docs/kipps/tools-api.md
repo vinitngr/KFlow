@@ -477,10 +477,15 @@ Implemented at `POST /api/tools/escalate_conversation`. Routes a conversation
 to an available teammate using matching tags, open load (escalations in
 `assigned` or `picked_up`), pending assignment capacity, and rating. The
 selected teammate gets a live KFlow notification and, when enabled, an email
-containing the configured Kipps inbox link. A teammate claims the chat from the
-notification and marks it resolved when done; resolving releases their load.
-Members who are away (`available: false`) or at capacity are skipped. No Kipps
-outbound call is made.
+with two personal signed links: **Open chat & claim** (assigns the chat to
+the recipient, clears their inbox notification for it, then redirects to the
+configured Kipps inbox chat) and **Mark resolved** (closes the escalation,
+clears the notification, and shows a confirmation page). Links expire after
+`KFLOW_EMAIL_LINK_TTL_HOURS` (default 72h) and need no KFlow login. A teammate
+can still claim and resolve from the notification instead; resolving releases
+their load. Email is sent per recipient so each link is bound to its
+recipient. Members who are away (`available: false`) or at capacity are
+skipped. No Kipps outbound call is made.
 
 **Input**
 

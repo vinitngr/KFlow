@@ -113,6 +113,8 @@ dashboard. See `.env.example`.
 | `KFLOW_WORKSPACE_NAME` / `KFLOW_SUPPORT_EMAIL` | API | Seed the settings row on first boot; the DB takes over afterwards |
 | `KFLOW_EMAIL_FROM_NAME` / `KFLOW_EMAIL_FROM_ADDRESS` | API | Seed values for the email sender identity |
 | `KFLOW_BREVO_API_KEY` | API | Brevo transactional email key; unset = console sender (logs only) |
+| `KFLOW_EMAIL_LINK_SECRET` | API | HMAC secret for signed escalation email action links. Required in production; dev uses a stable fallback |
+| `KFLOW_EMAIL_LINK_TTL_HOURS` | API | Expiry for escalation email action links; default 72 |
 | `KFLOW_API_PUBLIC_URL` | API | Public API base URL; webhook URL in Settings derives from it |
 | `KFLOW_KIPPS_INBOX_URL` | API | Kipps WhatsApp chat URL template shown (read-only) in Settings |
 

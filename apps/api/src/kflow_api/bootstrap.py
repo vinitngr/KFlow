@@ -35,6 +35,7 @@ from kflow_api.routes.account import router as account_router
 from kflow_api.routes.admin.router import router as admin_router
 from kflow_api.routes.auth import router as auth_router
 from kflow_api.routes.branding import router as branding_router
+from kflow_api.routes.escalation_actions import router as escalation_actions_router
 from kflow_api.routes.payments import router as payments_router
 from kflow_api.routes.tools import router as tools_router
 from kflow_api.services import contacts as contact_service
@@ -530,6 +531,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(account_router, prefix="/api/auth", tags=["account"])
     app.include_router(admin_router, prefix="/api/admin", tags=["admin"])
     app.include_router(branding_router, prefix="/api", tags=["branding"])
+    app.include_router(escalation_actions_router, prefix="/api/email-actions", tags=["email-actions"])
     app.include_router(payments_router, prefix="/api/payments", tags=["payments"])
     app.include_router(tools_router, prefix="/api/tools", tags=["tools"])
 

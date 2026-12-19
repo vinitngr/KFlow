@@ -78,3 +78,23 @@ def mark_read(db: Session, notification_id: int, viewer: AuthenticatedUser) -> N
         db.commit()
     escalations = _escalations_for(db, [row])
     return _out(row, escalations.get(row.subject_id or ""), viewer)
+
+
+def mark_escalation_read(db: Session, escalation_id: str, user_id: str) -> None:
+    """Mark a member's inbox rows for one escalation read after email action."""
+    rows = list(
+        db.scalars(
+            select(MemberNotification).where(
+                MemberNotification.user_id == user_id,
+                MemberNotification.kind == "escalation",
+                MemberNotification.subject_id == escalation_id,
+                MemberNotification.read_at.is_(None),
+            )
+        )
+    )
+    if not rows:
+        return
+    now = utcnow()
+    for row in rows:
+        row.read_at = now
+    db.commit()

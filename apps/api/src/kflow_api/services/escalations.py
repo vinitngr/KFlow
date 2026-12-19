@@ -8,7 +8,7 @@ from urllib.parse import quote
 from kflow_core import normalize_phone
 from kflow_core.escalations import Candidate, pick_member
 from kflow_db import DEFAULT_ORG_ID, Escalation, MemberNotification, TeamProfile, User, utcnow
-from kflow_email import EmailConfigError, EmailMessage, EmailSendError
+from kflow_email import EmailConfigError, EmailSendError, escalation_email
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -17,6 +17,8 @@ from kflow_api.plugins.errors import ApiError
 from kflow_api.schemas.escalations import EscalateInput, EscalateOutput
 from kflow_api.services.activity import actor_from_api_key, actor_from_user, record_activity
 from kflow_api.services.email_delivery import build_sender
+from kflow_api.services.escalation_links import EmailLinkConfigError, escalation_action_urls
+from kflow_api.services.notifications import mark_escalation_read
 from kflow_api.services.settings import escalation_policy_of, get_workspace_settings
 from kflow_api.services.auth import AuthenticatedUser
 from kflow_api.services.team import ROLE_ADMIN, ROLE_OWNER, can_manage, normalize_role
@@ -122,17 +124,56 @@ async def escalate(db: Session, config: Settings, payload: EscalateInput, header
     db.commit()
 
     if recipients and escalation_policy(db, config)["notifyAssigneeEmail"]:
+        delivered = 0
+        failed_calls = 0
+        undelivered = 0
         try:
             sender, ws = build_sender(db, config)
-            result = await sender.send(EmailMessage(
-                to=tuple(user.email for user in recipients),
-                subject=f"[{ws.workspace_name}] New learner escalation ({payload.priority})",
-                text=f"A learner needs help.\n\nName: {payload.learnerName or 'Unknown'}\nPhone: {phone}\nPriority: {payload.priority}\nTags: {', '.join(payload.tags) or 'None'}\n\nSummary: {payload.summary}\n\nOpen chat: {url}\n\nPick up the escalation from your KFlow notification.",
-            ))
-            escalation.email_status = "sent" if result.delivered else "not_delivered"
-        except (EmailConfigError, EmailSendError) as exc:
-            escalation.email_status = "failed"
+            for user in recipients:
+                try:
+                    open_url, resolve_url = escalation_action_urls(
+                        config, escalation_id=escalation.id, user_id=user.id
+                    )
+                    result = await sender.send(
+                        escalation_email(
+                            to=user.email,
+                            workspace_name=ws.workspace_name,
+                            learner_name=payload.learnerName,
+                            phone=phone,
+                            priority=payload.priority,
+                            tags=payload.tags,
+                            summary=payload.summary,
+                            open_url=open_url,
+                            resolve_url=resolve_url,
+                            link_ttl_hours=config.email_link_ttl_hours,
+                        )
+                    )
+                    if result.delivered:
+                        delivered += 1
+                    else:
+                        undelivered += 1
+                except (EmailLinkConfigError, EmailSendError) as exc:
+                    failed_calls += 1
+                    logger.warning(
+                        "Escalation email failed for %s recipient %s: %s",
+                        escalation.id,
+                        user.id,
+                        type(exc).__name__,
+                    )
+        except (EmailConfigError, EmailLinkConfigError) as exc:
+            failed_calls = len(recipients)
             logger.warning("Escalation email failed for %s: %s", escalation.id, type(exc).__name__)
+
+        if delivered == len(recipients):
+            escalation.email_status = "sent"
+        elif delivered:
+            # Some recipients were reached; never retry the whole batch and
+            # risk spamming the ones who already got their links.
+            escalation.email_status = "sent"
+        elif failed_calls:
+            escalation.email_status = "failed"
+        else:
+            escalation.email_status = "not_delivered"
         if escalation.email_status in ("failed", "not_delivered"):
             record_activity(db, type="escalation.email_failed", summary="Escalation email was not delivered",
                             actor=actor_from_api_key(key), subject_type="escalation", subject_id=escalation.id,
@@ -165,7 +206,7 @@ def pick_up(db: Session, escalation_id: str, user) -> str:
     return escalation.status
 
 
-def resolve_escalation(db: Session, escalation_id: str, user: AuthenticatedUser) -> str:
+def resolve_escalation(db: Session, escalation_id: str, user: AuthenticatedUser | User) -> str:
     """Close an escalation; this is what releases the member's open load.
 
     Only the assignee or an admin/owner may resolve it. Resolving is
@@ -193,3 +234,20 @@ def resolve_escalation(db: Session, escalation_id: str, user: AuthenticatedUser)
                     meta={"contactPhone": escalation.phone, "resolvedByName": user.name})
     db.commit()
     return escalation.status
+
+
+def open_from_email(db: Session, escalation_id: str, user: User) -> str:
+    """Claim an escalation from a signed email link; returns its chat phone."""
+    pick_up(db, escalation_id, user)
+    mark_escalation_read(db, escalation_id, user.id)
+    escalation = db.get(Escalation, escalation_id)
+    if escalation is None:
+        raise ApiError(404, "NOT_FOUND", "Escalation not found")
+    return escalation.phone
+
+
+def resolve_from_email(db: Session, escalation_id: str, user: User) -> str:
+    """Resolve an escalation from a signed email link and clear their inbox."""
+    status = resolve_escalation(db, escalation_id, user)
+    mark_escalation_read(db, escalation_id, user.id)
+    return status
