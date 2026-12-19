@@ -16,7 +16,7 @@ from pydantic import JsonValue
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
-from kflow_db import DEFAULT_ORG_ID, ActivityEvent, utcnow
+from kflow_db import DEFAULT_ORG_ID, ActivityEvent, WorkspaceSettings, utcnow
 
 from kflow_api.schemas.activity import (
     ActivityActorOut,
@@ -114,6 +114,27 @@ EVENT_SPECS: dict[str, EventSpec] = {
     "escalation.picked_up": EventSpec("operations"),
     "escalation.email_failed": EventSpec("operations", "warning"),
 }
+
+ACTIVITY_SETTING_KEYS = {
+    "team": "logTeam",
+    "courses": "logCourses",
+    "enrollments": "logEnrollments",
+    "payments": "logPayments",
+    "refunds": "logRefunds",
+    "demand": "logDemand",
+    "tools": "logTools",
+    "operations": "logOperations",
+}
+
+
+def _activity_enabled(db: Session, category: str) -> bool:
+    """Apply category preferences at the single activity write boundary."""
+    key = ACTIVITY_SETTING_KEYS.get(category)
+    if key is None:  # auth and settings are always retained for auditability.
+        return True
+    row = db.scalar(select(WorkspaceSettings).where(WorkspaceSettings.org_id == DEFAULT_ORG_ID))
+    values = (row.extra or {}).get("activityLogging") if row else None
+    return bool(values.get(key, True)) if isinstance(values, dict) else True
 
 
 def actor_from_user(user: AuthenticatedUser | User) -> ActorRef:
@@ -225,6 +246,8 @@ def record_activity(
     spec = EVENT_SPECS.get(type)
     if spec is None:
         raise ValueError(f"Unknown activity event type: {type}")
+    if not _activity_enabled(db, spec.category):
+        return None  # type: ignore[return-value]
     actor = actor or SYSTEM_ACTOR
     now = utcnow()
     event_severity = severity or spec.severity
