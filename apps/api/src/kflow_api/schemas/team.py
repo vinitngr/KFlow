@@ -19,6 +19,8 @@ class TeamMemberOut(BaseModel):
     hue: str | None = None
     status: str  # active | pending | disabled
     tags: list[str]
+    available: bool
+    capacity: int
     isActive: bool
     invitedByName: str | None = None
     invitedAt: datetime | None = None
@@ -55,6 +57,8 @@ class TeamPatchRequest(BaseModel):
     role: str | None = Field(None, min_length=1, max_length=40)
     status: str | None = Field(None, pattern="^(active|disabled)$")
     tags: list[str] | None = Field(None, max_length=64)
+    available: bool | None = None
+    capacity: int | None = Field(None, ge=0, le=100)
 
 
 class TeamPatchResponse(OkResponse):

@@ -358,6 +358,8 @@ export interface TeamMember {
   hue: string | null;
   status: TeamStatus;
   tags: string[];
+  available: boolean;
+  capacity: number;
   isActive: boolean;
   invitedByName: string | null;
   invitedAt: string | null;
@@ -377,6 +379,8 @@ export interface TeamPatchInput {
   role?: TeamRole;
   status?: TeamStatus;
   tags?: string[];
+  available?: boolean;
+  capacity?: number;
 }
 
 /** Result of an invite or resend: the setup link exists either way; dev-only

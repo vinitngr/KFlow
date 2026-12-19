@@ -11,6 +11,7 @@ import { cn } from "@/lib/cn";
 import { ini } from "@/lib/utils";
 import { Icon } from "@/components/ui/icons";
 import { KFlowLogo } from "@/components/ui/kflow-logo";
+import { NotificationBell } from "@/components/shell/notification-bell";
 
 export function Sidebar() {
   const pathname = usePathname();
@@ -235,6 +236,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         <Sidebar />
         <main className="h-screen min-w-0 flex-1 overflow-auto bg-page">
           <div className="fixed top-[14px] right-6 z-30 flex items-center gap-2">
+            <NotificationBell />
             <ProfileMenu />
           </div>
           {children}

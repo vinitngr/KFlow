@@ -449,8 +449,8 @@ learner's frequency. `action` is `created`, `merged`, `updated`, or
 ## `escalate_conversation`
 
 Implemented at `POST /api/tools/escalate_conversation`. Routes a conversation
-to an available teammate using matching tags, remaining capacity, current open
-assignments, and rating. The selected teammate gets a live KFlow notification
+to an available teammate using matching tags, pending assignment capacity, and
+rating. The selected teammate gets a live KFlow notification
 and, when enabled, an email containing the configured Kipps inbox link. A
 teammate claims the chat from the notification. No Kipps outbound call is made.
 

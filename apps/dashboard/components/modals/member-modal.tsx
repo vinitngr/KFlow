@@ -32,6 +32,8 @@ export function MemberModal({
   const [email, setEmail] = useState(member?.email ?? "");
   const [role, setRole] = useState<TeamRole>(member?.role ?? "Mentor");
   const [tags, setTags] = useState<string[]>(member?.tags ?? []);
+  const [available, setAvailable] = useState(member?.available ?? true);
+  const [capacity, setCapacity] = useState(member?.capacity ?? 0);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<TeamInviteResult | null>(null);
@@ -70,7 +72,7 @@ export function MemberModal({
           setError("Name is required.");
           return;
         }
-        const ok = await update(member.id, { name: trimmedName, role, tags });
+        const ok = await update(member.id, { name: trimmedName, role, tags, available, capacity });
         if (!ok) return; // update() already stored the error
         onSaved();
         onClose();
@@ -131,6 +133,12 @@ export function MemberModal({
                   </select>
                 </div>
               </div>
+
+              {!isNew && <div className="mt-4 flex items-center gap-6 rounded-lg border border-line p-3">
+                <label className="flex items-center gap-2 text-xs font-medium"><input type="checkbox" checked={available} onChange={(event) => setAvailable(event.target.checked)} />Available for escalations</label>
+                <label className="flex items-center gap-2 text-xs font-medium">Pending limit <input type="number" min="0" max="100" value={capacity} onChange={(event) => setCapacity(Math.max(0, Math.min(100, Number(event.target.value) || 0)))} className="w-16 rounded border border-line px-2 py-1" /></label>
+                <span className="text-[11px] text-mute">0 = unlimited</span>
+              </div>}
 
               <div className="mt-3.5 grid gap-[5px]">
                 <label className={labelCls}>Tags they handle</label>

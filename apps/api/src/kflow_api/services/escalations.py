@@ -136,10 +136,12 @@ def pick_up(db: Session, escalation_id: str, user) -> str:
     escalation = db.get(Escalation, escalation_id)
     if escalation is None:
         raise ApiError(404, "NOT_FOUND", "Escalation not found")
-    if escalation.status == "picked_up":
-        return escalation.status
     if escalation.assigned_user_id and escalation.assigned_user_id != user.id:
         raise ApiError(403, "FORBIDDEN", "This escalation is assigned to another member")
+    if escalation.status == "unassigned" and normalize_role(user.role) not in (ROLE_OWNER, ROLE_ADMIN):
+        raise ApiError(403, "FORBIDDEN", "Only an admin can pick up an unassigned escalation")
+    if escalation.status == "picked_up":
+        return escalation.status
     if escalation.status != "unassigned" and escalation.status != "assigned":
         raise ApiError(409, "CONFLICT", "Escalation cannot be picked up")
     escalation.assigned_user_id = user.id

@@ -110,6 +110,8 @@ def member_out(db: Session, user: User, profile: TeamProfile) -> TeamMemberOut:
         hue=user.hue or hue_for(user.email),
         status=profile.status,
         tags=list(profile.assigned_tags or []),
+        available=profile.available,
+        capacity=profile.capacity,
         isActive=user.is_active,
         invitedByName=invited_by.name if invited_by else None,
         invitedAt=profile.invited_at,
@@ -188,7 +190,8 @@ def patch_member(
 
     profile = get_or_create_profile(db, target)
     before = {"name": target.name, "role": target.role, "status": profile.status,
-              "tags": list(profile.assigned_tags or [])}
+              "tags": list(profile.assigned_tags or []), "available": profile.available,
+              "capacity": profile.capacity}
     if payload.name is not None:
         name = payload.name.strip()
         if not name:
@@ -224,8 +227,14 @@ def patch_member(
     if payload.tags is not None:
         profile.assigned_tags = _clean_tags(payload.tags, known_tags)
 
+    if payload.available is not None:
+        profile.available = payload.available
+    if payload.capacity is not None:
+        profile.capacity = payload.capacity
+
     after = {"name": target.name, "role": target.role, "status": profile.status,
-             "tags": list(profile.assigned_tags or [])}
+             "tags": list(profile.assigned_tags or []), "available": profile.available,
+             "capacity": profile.capacity}
     changed = [key for key in before if before[key] != after[key]]
     if changed:
         record_activity(db, type="team.member_updated", summary="Team member updated",

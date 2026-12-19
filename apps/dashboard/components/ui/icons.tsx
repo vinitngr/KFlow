@@ -3,7 +3,7 @@ import type { SVGProps } from "react";
 type IconName =
   | "grid" | "chat" | "refund" | "demand" | "course" | "team" | "routing" | "activity" | "settings" | "tag"
   | "check" | "bang" | "lock" | "mail" | "bot" | "broadcast" | "call" | "mic" | "user" | "enroll"
-  | "edit" | "trash" | "power" | "plug" | "video";
+  | "edit" | "trash" | "power" | "plug" | "video" | "bell";
 
 export function Icon({ name, size = 16, strokeWidth = 1.5, ...props }: SVGProps<SVGSVGElement> & { name: IconName; size?: number; strokeWidth?: number }) {
   const common = {
@@ -19,6 +19,8 @@ export function Icon({ name, size = 16, strokeWidth = 1.5, ...props }: SVGProps<
   };
 
   switch (name) {
+    case "bell":
+      return <svg {...common}><path d="M4 6a4 4 0 018 0v3l1.5 2H2.5L4 9zM6.5 13a1.5 1.5 0 003 0" /></svg>;
     case "grid":
       return <svg {...common}><rect x="2" y="2" width="5" height="5" rx="1" /><rect x="9" y="2" width="5" height="5" rx="1" /><rect x="2" y="9" width="5" height="5" rx="1" /><rect x="9" y="9" width="5" height="5" rx="1" /></svg>;
     case "chat":
