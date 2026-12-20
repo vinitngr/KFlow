@@ -1,4 +1,7 @@
+from datetime import timedelta
+
 from kflow_api.services.activity import ActorRef, event_out, list_events, record_activity
+from kflow_api.services.activity_queries import list_actors
 from kflow_api.services.api_keys import generate_api_key
 from kflow_api.services.auth import hash_token
 from kflow_db import Base, Contact, create_engine_from_url, create_session_factory
@@ -30,6 +33,27 @@ def test_activity_groups_repeated_updates_and_redacts_secrets():
         assert event.meta["changes"]["price"] == {"from": 100, "to": 300}
         assert event.meta["apiToken"] == "[redacted]"
         assert event.actor.type == "team" and event.actor.id == "u1"
+
+
+def test_activity_actors_dedupe_snapshots_and_keep_latest():
+    engine = create_engine_from_url("sqlite://")
+    Base.metadata.create_all(engine)
+    factory = create_session_factory(engine)
+    with factory() as db:
+        first = record_activity(
+            db, type="auth.login", summary="Signed in",
+            actor=ActorRef(type="team", id="u1", name="Old Name", role="Admin"),
+        )
+        first.last_at = first.last_at - timedelta(minutes=5)
+        record_activity(
+            db, type="auth.login", summary="Signed in again",
+            actor=ActorRef(type="team", id="u1", name="New Name", role="Manager"),
+        )
+        db.commit()
+        actors = list_actors(db)
+        assert [(actor.id, actor.name, actor.role) for actor in actors] == [
+            ("u1", "New Name", "Manager")
+        ]
 
 
 def test_activity_is_atomic_with_business_transaction():

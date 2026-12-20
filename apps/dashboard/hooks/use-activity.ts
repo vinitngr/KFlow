@@ -37,7 +37,11 @@ export function useActivity(
         if (!body.ok || !Array.isArray(body.actors)) {
           throw new Error("The team member response was invalid.");
         }
-        if (!controller.signal.aborted) setActors(body.actors);
+        if (!controller.signal.aborted) {
+          // Guard against duplicate actor ids so React keys stay unique.
+          const unique = new Map(body.actors.map((actor) => [actor.id, actor]));
+          setActors([...unique.values()]);
+        }
       } catch (cause) {
         if (!controller.signal.aborted) {
           setActors([]);

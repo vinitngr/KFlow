@@ -138,11 +138,14 @@ def list_actors(db: Session) -> list[ActivityActorOut]:
             ActivityEvent.actor_type == "team",
             ActivityEvent.actor_id.is_not(None),
         )
-        .distinct()
-        .order_by(ActivityEvent.actor_name, ActivityEvent.actor_email)
+        .order_by(ActivityEvent.last_at.desc(), ActivityEvent.id.desc())
     )
-    return [
-        ActivityActorOut(type="team", id=row.actor_id, name=row.actor_name,
-                         email=row.actor_email, role=row.actor_role, hue=row.actor_hue)
-        for row in rows
-    ]
+    # Audit rows snapshot actor details at write time; keep only the latest snapshot per actor.
+    latest: dict[str, ActivityActorOut] = {}
+    for row in rows:
+        if row.actor_id not in latest:
+            latest[row.actor_id] = ActivityActorOut(
+                type="team", id=row.actor_id, name=row.actor_name,
+                email=row.actor_email, role=row.actor_role, hue=row.actor_hue,
+            )
+    return sorted(latest.values(), key=lambda actor: (actor.name or "", actor.email or ""))
