@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { apiErrorMessage } from "@/lib/api-error";
+import { ESCALATIONS_CHANGED_EVENT } from "@/lib/events";
 import type { TeamInviteInput, TeamInviteResult, TeamMember, TeamPatchInput } from "@/lib/types";
 
 interface TeamResponse {
@@ -53,10 +54,12 @@ export function useTeam() {
     };
     window.addEventListener("focus", refetch);
     document.addEventListener("visibilitychange", refetch);
-    const timer = window.setInterval(refetch, 20000);
+    window.addEventListener(ESCALATIONS_CHANGED_EVENT, refetch);
+    const timer = window.setInterval(refetch, 5000);
     return () => {
       window.removeEventListener("focus", refetch);
       document.removeEventListener("visibilitychange", refetch);
+      window.removeEventListener(ESCALATIONS_CHANGED_EVENT, refetch);
       window.clearInterval(timer);
     };
   }, [load]);

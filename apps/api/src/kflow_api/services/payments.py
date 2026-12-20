@@ -133,7 +133,10 @@ def create_link_for_order(
     generation of the link resolve back to the same order.
     """
     now = utcnow()
-    expires_at = order.link_expires_at or link_expiry(now, int(policy["paymentLinkExpiryMinutes"]))
+    # Every new link gets a fresh expiry window from `now`; regenerating an
+    # order must not reuse the previous link's `link_expires_at` (which may
+    # already be in the past and would be rejected by the gateway).
+    expires_at = link_expiry(now, int(policy["paymentLinkExpiryMinutes"]))
     link = call_gateway(
         lambda: gateway.create_payment_link(
             PaymentLinkRequest(

@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { useAuth } from "@/hooks/use-auth";
 import { useNotificationSound } from "@/hooks/use-notification-sound";
+import { ESCALATIONS_CHANGED_EVENT } from "@/lib/events";
 
 export interface MemberNotification {
   id: number;
@@ -75,20 +76,42 @@ export function useNotifications() {
     let poll: number | null = null;
     let cursor = 0;
     let initialLoaded = false;
+    const knownEscalations = new Map<number, string>();
 
-    const addIncoming = (incoming: MemberNotification[], playSound: boolean) => {
+    const rememberEscalations = (incoming: MemberNotification[]) => {
+      for (const item of incoming) {
+        if (item.kind === "escalation") {
+          knownEscalations.set(item.id, item.escalationStatus ?? "");
+        }
+      }
+    };
+
+    const applyIncoming = (incoming: MemberNotification[], playSound: boolean) => {
+      if (incoming.length === 0) return;
       const fresh = incoming.filter((item) => item.id > cursor);
-      if (fresh.length === 0) return;
-      cursor = Math.max(cursor, ...fresh.map((item) => item.id));
+      let escalationsChanged = false;
+      for (const item of incoming) {
+        if (item.kind !== "escalation") continue;
+        const status = item.escalationStatus ?? "";
+        const previous = knownEscalations.get(item.id);
+        if (previous === undefined || previous !== status) escalationsChanged = true;
+        knownEscalations.set(item.id, status);
+      }
+      cursor = Math.max(cursor, ...incoming.map((item) => item.id));
       setItems((prev) => {
-        const merged = [...fresh, ...prev].filter((item, index, all) => all.findIndex((other) => other.id === item.id) === index);
-        return merged.slice(0, 50);
+        const byId = new Map(prev.map((item) => [item.id, item]));
+        for (const item of incoming) byId.set(item.id, item);
+        return [...byId.values()].sort((a, b) => b.id - a.id).slice(0, 50);
       });
+      if (escalationsChanged) window.dispatchEvent(new Event(ESCALATIONS_CHANGED_EVENT));
       if (playSound && sound) fresh.forEach(() => playAlert());
     };
 
     const pollNotifications = () => {
-      void fetch(`/api/admin/notifications?after=${cursor}&_=${Date.now()}`, { cache: "no-store" })
+      // Fetch the full recent inbox, not only rows after the cursor, so
+      // read state and escalation status changes (e.g. resolved by email or
+      // another teammate) update existing notifications automatically.
+      void fetch(`/api/admin/notifications?_=${Date.now()}`, { cache: "no-store" })
         .then((response) => response.ok ? response.json() : null)
         .then((body) => {
           if (!active || !body) return;
@@ -96,26 +119,33 @@ export function useNotifications() {
           if (!initialLoaded) {
             initialLoaded = true;
             cursor = Math.max(0, ...incoming.map((item) => item.id));
+            rememberEscalations(incoming);
             setItems(incoming);
             return;
           }
-          addIncoming(incoming, true);
+          applyIncoming(incoming, true);
         })
         .catch(() => undefined);
     };
 
     pollNotifications();
     poll = window.setInterval(pollNotifications, 2500);
+    const onVisible = () => {
+      if (document.visibilityState === "visible") pollNotifications();
+    };
+    window.addEventListener("focus", onVisible);
+    document.addEventListener("visibilitychange", onVisible);
     void fetch(`/api/admin/notifications?_=${Date.now()}`, { cache: "no-store" }).then((r) => r.json()).then((inbox) => {
       if (!active) return;
       const initial = (inbox.notifications ?? []) as MemberNotification[];
       initialLoaded = true;
+      cursor = Math.max(cursor, ...initial.map((item) => item.id));
+      rememberEscalations(initial);
       setItems(initial);
-      cursor = Math.max(0, ...initial.map((item) => item.id));
       stream = new EventSource(`/api/admin/notifications/stream?after=${cursor}`, { withCredentials: true });
       stream.onmessage = (event) => {
         try {
-          addIncoming([JSON.parse(event.data) as MemberNotification], true);
+          applyIncoming([JSON.parse(event.data) as MemberNotification], true);
         } catch {
           // Ignore malformed keepalive data and let the polling fallback recover.
         }
@@ -125,6 +155,8 @@ export function useNotifications() {
       active = false;
       stream?.close();
       if (poll !== null) window.clearInterval(poll);
+      window.removeEventListener("focus", onVisible);
+      document.removeEventListener("visibilitychange", onVisible);
     };
   }, [user?.id, sound]);
 
@@ -140,7 +172,10 @@ export function useNotifications() {
     if (!item.subjectId) return false;
     const response = await fetch(`/api/admin/escalations/${item.subjectId}/pickup`, { method: "POST" });
     // Reading back the notification picks up the new status (picked_up).
-    if (response.ok) await read(item);
+    if (response.ok) {
+      window.dispatchEvent(new Event(ESCALATIONS_CHANGED_EVENT));
+      await read(item);
+    }
     return response.ok;
   }
 
@@ -148,7 +183,10 @@ export function useNotifications() {
     if (!item.subjectId) return false;
     const response = await fetch(`/api/admin/escalations/${item.subjectId}/resolve`, { method: "POST" });
     // Resolving also marks the notification read and frees the member's load.
-    if (response.ok) await read(item);
+    if (response.ok) {
+      window.dispatchEvent(new Event(ESCALATIONS_CHANGED_EVENT));
+      await read(item);
+    }
     return response.ok;
   }
 

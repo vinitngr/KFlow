@@ -639,6 +639,32 @@ def test_regenerate_link_respects_policy_and_old_reference_still_pays(
     assert capped.status_code == 409
 
 
+def test_regenerate_link_uses_fresh_expiry_from_now(admin_client: TestClient) -> None:
+    transport = use_gateway(admin_client)
+    course = create_course(admin_client, publish=True)
+    order = enroll(admin_client, course)["order"]
+
+    # Simulate an order whose previous payment link has already expired.
+    with admin_client.app.state.session_factory() as db:
+        row = db.get(Order, order["id"])
+        assert row is not None
+        row.link_expires_at = utcnow() - timedelta(hours=2)
+        db.commit()
+
+    before = int(time.time())
+    regen = admin_client.post(f"/api/admin/enrollments/{order['id']}/payment-link")
+    after = int(time.time())
+    assert regen.status_code == 200, regen.text
+    updated = regen.json()["order"]
+    assert updated["linkRegenerations"] == 1
+
+    expire_by = transport.calls[-1]["json"]["expire_by"]
+    expected_minutes = 1440 * 60
+    assert before + expected_minutes <= expire_by <= after + expected_minutes
+    assert expire_by >= after + 15 * 60
+    assert updated["linkExpiresAt"] is not None
+
+
 def test_manual_mark_paid_respects_policy(admin_client: TestClient) -> None:
     use_gateway(admin_client)
     course = create_course(admin_client, publish=True)
