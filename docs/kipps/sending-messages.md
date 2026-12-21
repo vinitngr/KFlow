@@ -4,9 +4,9 @@
 >
 > The template send wire contract is recorded in
 > [`discovery-log.md`](./discovery-log.md) and implemented in
-> `packages/kipps-client` as `client.messages.send_template(...)`. This file
-> still defines **our** send flow and **our** internal endpoint; that endpoint
-> is not wired to the client yet. Do not invent Kipps' request or response JSON
+> `packages/kipps-client` as `client.messages.send_template(...)`. Course launch
+> notifications use that verified method through `send_course_launch(...)`.
+> The generic internal endpoint below is still a proposed contract. Do not invent Kipps' request or response JSON
 > for text or media.
 
 ## Who sends
@@ -55,6 +55,20 @@ use the agent endpoint with JSON, explicit `whatsapp_number`, and Meta-formatted
 
 See [`client-api.md`](./client-api.md#verified-send-template-2026-12-21) for the
 client call and model details.
+
+## Course launch from demand
+
+An admin may select verified demand learners when publishing a course or later
+from its demand topic. `POST /api/admin/courses/{course_id}/launch` takes
+`idempotencyKey`, `entryIds` and `earlyBirdUntil`. The API fills the five body variables of the
+approved `course_launch` template with the learner name, requested topic,
+course title, current price, and early-bird date. Its image header uses the
+uploaded course banner at `KFLOW_API_PUBLIC_URL`; that URL must be public HTTPS.
+
+Each selected entry is claimed in `course_launch_deliveries` before the Kipps
+call. Accepted requests are skipped on subsequent clicks. A network error has
+unknown delivery state and is shown as `uncertain` for manual review. Sends
+run synchronously for the selected recipients; no campaign queue is involved.
 
 ## Text or template?
 

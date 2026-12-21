@@ -74,3 +74,21 @@ class DemandEntry(Base):
     interest_level: Mapped[str] = mapped_column(String(20), nullable=False, default="casual")
     created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=utcnow, onupdate=utcnow)
+
+
+class CourseLaunchDelivery(Base):
+    """One accepted launch template per course and demand learner."""
+
+    __tablename__ = "course_launch_deliveries"
+    __table_args__ = (UniqueConstraint("course_id", "entry_id", name="uq_launch_course_entry"),)
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid4()))
+    org_id: Mapped[int] = mapped_column(
+        ForeignKey("organizations.id"), nullable=False, default=DEFAULT_ORG_ID, index=True
+    )
+    course_id: Mapped[str] = mapped_column(ForeignKey("courses.id", ondelete="CASCADE"), nullable=False, index=True)
+    entry_id: Mapped[str] = mapped_column(ForeignKey("demand_entries.id", ondelete="CASCADE"), nullable=False, index=True)
+    request_key: Mapped[str] = mapped_column(String(100), nullable=False)
+    status: Mapped[str] = mapped_column(String(20), nullable=False, default="sending")
+    created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=utcnow, onupdate=utcnow)

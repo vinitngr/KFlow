@@ -20,7 +20,8 @@ export function ModalHost() {
         role="dialog"
         aria-modal="true"
         className={cn(
-          "w-full max-h-[92vh] max-w-[600px] overflow-auto animate-[pop_.15s_ease-out] rounded-xl bg-card shadow-modal",
+          "w-full max-h-[92vh] overflow-auto animate-[pop_.15s_ease-out] rounded-xl bg-card shadow-modal",
+          modal.k === "demand" ? "max-w-[760px]" : "max-w-[600px]",
         )}
       >
         {modal.k === "refund" ? <RefundModal id={modal.id} /> : null}

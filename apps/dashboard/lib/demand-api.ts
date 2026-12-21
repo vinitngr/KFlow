@@ -27,6 +27,7 @@ interface ApiEntry {
   conversationId: string | null;
   askCount: number;
   interestLevel: "casual" | "warm" | "high";
+  tags?: string[];
   createdAt: string;
   updatedAt: string;
 }
@@ -142,4 +143,36 @@ export async function updateDemandStatus(id: string, status: DemandStatus): Prom
 
 export async function deleteDemand(id: string): Promise<void> {
   await request<{ removedId: string }>(`/${id}`, { method: "DELETE" });
+}
+
+export interface LaunchResult {
+  idempotencyKey: string;
+  accepted: number;
+  alreadySent: number;
+  uncertain: number;
+  recipients: { entryId: string; status: string }[];
+}
+
+async function courseLaunchRequest<T>(courseId: string, init?: RequestInit): Promise<T> {
+  const response = await fetch(`/api/admin/courses/${encodeURIComponent(courseId)}/launch`, {
+    ...init,
+    cache: "no-store",
+    headers: init?.body ? { "content-type": "application/json" } : undefined,
+  });
+  if (!response.ok) throw new Error(await apiErrorMessage(response, "Could not reach the course launch API."));
+  return (await response.json()) as T;
+}
+
+export async function launchStatus(courseId: string): Promise<Record<string, string>> {
+  const body = await courseLaunchRequest<{ recipients: { entryId: string; status: string }[] }>(courseId);
+  return Object.fromEntries(body.recipients.map((row) => [row.entryId, row.status]));
+}
+
+export async function sendCourseLaunch(
+  courseId: string, entryIds: string[], earlyBirdUntil: string,
+): Promise<LaunchResult> {
+  return courseLaunchRequest<LaunchResult>(courseId, {
+    method: "POST",
+    body: JSON.stringify({ idempotencyKey: crypto.randomUUID(), entryIds, earlyBirdUntil }),
+  });
 }

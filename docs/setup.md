@@ -85,6 +85,9 @@ file regardless of the working directory. Most defaults work for a local demo.
 - `KIPPS_API_TOKEN` — optional; enables the best-effort Kipps contacts/tags
   mirror (verified contacts API). Empty disables mirroring; local writes still
   succeed.
+- `KIPPS_AGENT_UUID` and `KIPPS_WHATSAPP_NUMBER` — required with the token for
+  the demand course launch template. Set `KFLOW_API_PUBLIC_URL` to the public
+  HTTPS address of the API so Kipps can fetch the uploaded course banner.
 - `KFLOW_BREVO_API_KEY` — optional fallback email key; Settings → Email key
   takes precedence. Unset = console sender (logs only).
 - **Razorpay test keys are not env vars** — set them in Dashboard → Settings →

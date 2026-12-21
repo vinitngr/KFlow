@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { useKFlow } from "@/hooks/use-kflow";
+import { sendCourseLaunch } from "@/lib/demand-api";
 import { addWeeks, todayISO } from "@/lib/course-schedule";
 import type {
   CourseBatchInput,
@@ -32,7 +33,7 @@ function makeDefaultBatch(today: string, durationWeeks: number, index: number): 
 
 export function useNewCourseForm(demandId: string | null) {
   const router = useRouter();
-  const { dById, courseActions } = useKFlow();
+  const { dById, courseActions, toast } = useKFlow();
   const demand = demandId ? dById(demandId) : undefined;
   const today = todayISO();
 
@@ -69,6 +70,9 @@ export function useNewCourseForm(demandId: string | null) {
     { name: "Course-syllabus.pdf", kind: "PDF" },
   ]);
   const [submitting, setSubmitting] = useState(false);
+  const [notifyOnPublish, setNotifyOnPublish] = useState(false);
+  const [selectedRecipients, setSelectedRecipients] = useState<string[]>([]);
+  const [earlyBirdUntil, setEarlyBirdUntil] = useState("");
 
   function addBatch() {
     setBatches((prev) => [...prev, makeDefaultBatch(today, durationWeeks, prev.length)]);
@@ -128,6 +132,10 @@ export function useNewCourseForm(demandId: string | null) {
 
   async function submit(publish: boolean) {
     if (submitting) return;
+    if (publish && notifyOnPublish && (!bannerFile || !earlyBirdUntil || selectedRecipients.length === 0)) {
+      toast("Complete launch details", "Choose learners, a banner image and an early-bird end date.");
+      return;
+    }
     const payload: CourseCreatePayload = {
       title: title.trim() || "Untitled course",
       category,
@@ -161,6 +169,14 @@ export function useNewCourseForm(demandId: string | null) {
             // uploadBanner already surfaced the error.
           }
         }
+        if (publish && demand && notifyOnPublish && selectedRecipients.length) {
+          try {
+            const result = await sendCourseLaunch(created.id, selectedRecipients, earlyBirdUntil);
+            toast("Course launch sent", `${result.accepted} accepted · ${result.uncertain} need review`);
+          } catch (error) {
+            toast("Course published; notifications need attention", error instanceof Error ? error.message : "Open its demand topic to send later.");
+          }
+        }
         router.push(`/courses/${created.id}`);
       }
     } finally {
@@ -171,6 +187,9 @@ export function useNewCourseForm(demandId: string | null) {
   return {
     demand,
     submitting,
+    notifyOnPublish, setNotifyOnPublish,
+    selectedRecipients, setSelectedRecipients,
+    earlyBirdUntil, setEarlyBirdUntil,
     title, setTitle,
     bannerFile, setBannerFile,
     category, setCategory,

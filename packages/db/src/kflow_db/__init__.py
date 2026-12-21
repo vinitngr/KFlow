@@ -11,7 +11,7 @@ from .courses import (
     DemoJoiner,
     Enrollment,
 )
-from .demand import DemandEntry, DemandTopic
+from .demand import CourseLaunchDelivery, DemandEntry, DemandTopic
 from .escalations import Escalation, MemberNotification
 from .orders import Order, PaymentEvent
 from .refunds import RefundCommand, RefundRequest
@@ -31,6 +31,7 @@ __all__ = [
     "Base",
     "BootstrapState",
     "Contact",
+    "CourseLaunchDelivery",
     "DemandEntry",
     "DemandTopic",
     "Escalation",

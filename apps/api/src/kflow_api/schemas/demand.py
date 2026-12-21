@@ -62,6 +62,7 @@ class DemandEntryOut(BaseModel):
     conversationId: str | None = None
     askCount: int = 1
     interestLevel: str = "casual"
+    tags: list[str] = Field(default_factory=list)
     createdAt: str
     updatedAt: str
 

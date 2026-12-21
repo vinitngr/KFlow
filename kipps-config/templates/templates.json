@@ -272,27 +272,37 @@
       },
       {
         "type": "BODY",
-        "text": "Hi {{1}}, seats are now open for our new {{2}} cohort starting {{3}}! Learn live with hands-on projects and mentor support. Reply below to book a free demo or reserve your spot.",
+        "text": "Hi {{1}}, you asked us about {{2}}. Good news: {{3}} is now open for enrolment at ₹{{4}}. Waitlist members get early-bird pricing until {{5}}. Tap below to reserve your seat or see details.",
         "example": {
           "body_text": [
             [
               "Rohan",
+              "Applied AI",
               "Applied AI & Agents",
-              "22 Dec 2026"
+              "4,999",
+              "31 Dec 2026"
             ]
           ]
         }
+      },
+      {
+        "type": "FOOTER",
+        "text": "Reply STOP to opt out"
       },
       {
         "type": "BUTTONS",
         "buttons": [
           {
             "type": "QUICK_REPLY",
-            "text": "Book free demo"
+            "text": "Reserve my seat"
           },
           {
             "type": "QUICK_REPLY",
-            "text": "View syllabus"
+            "text": "Show details"
+          },
+          {
+            "type": "QUICK_REPLY",
+            "text": "Not interested"
           }
         ]
       }

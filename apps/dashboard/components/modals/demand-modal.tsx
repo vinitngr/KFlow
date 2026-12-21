@@ -1,10 +1,14 @@
 "use client";
 
 import { ContactDetail } from "@/components/ui/contact-detail";
-
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useKFlow } from "@/hooks/use-kflow";
+import { useAuth } from "@/hooks/use-auth";
 import { useConfirm } from "@/hooks/use-confirm";
+import { launchStatus, sendCourseLaunch } from "@/lib/demand-api";
+import { canManageTeam } from "@/lib/roles";
+import { LaunchRecipientPicker } from "@/components/course/launch-recipient-picker";
 import { DSTATE, DSTEPS } from "@/lib/mock-data";
 import { Spark } from "@/components/charts";
 import { Button, Lozenge, Pill, type Tone } from "@/components/ui/primitives";
@@ -70,10 +74,42 @@ function EntryRow({ entry }: { entry: DemandEntry }) {
 
 export function DemandModal({ id }: { id: string }) {
   const router = useRouter();
-  const { dById, cById, dStatus, dDismiss, courseActions } = useKFlow();
+  const { user } = useAuth();
+  const { dById, cById, dStatus, dDismiss, courseActions, toast } = useKFlow();
   const { confirm, dialog } = useConfirm();
   const d = dById(id);
+  const [selected, setSelected] = useState<string[]>([]);
+  const [statuses, setStatuses] = useState<Record<string, string>>({});
+  const [earlyBirdUntil, setEarlyBirdUntil] = useState("");
+  const [sending, setSending] = useState(false);
+  const [statusError, setStatusError] = useState("");
+  useEffect(() => {
+    if (!d?.course || d.status !== "live") return;
+    let active = true;
+    launchStatus(d.course).then((next) => {
+      if (!active) return;
+      setStatuses(next);
+      setSelected([]);
+    }).catch((error) => { if (active) setStatusError(error instanceof Error ? error.message : "Could not load delivery status"); });
+    return () => { active = false; };
+  }, [d?.course, d?.status, d?.entries]);
   if (!d) return null;
+
+  async function handleSend() {
+    if (!d?.course || !selected.length || !earlyBirdUntil || sending) return;
+    setSending(true);
+    try {
+      const result = await sendCourseLaunch(d.course, selected, earlyBirdUntil);
+      const next = await launchStatus(d.course);
+      setStatuses(next);
+      setSelected([]);
+      toast("Launch requests submitted", `${result.accepted} accepted · ${result.uncertain} need review`);
+    } catch (error) {
+      toast("Could not send launch", error instanceof Error ? error.message : "Please try again.");
+    } finally {
+      setSending(false);
+    }
+  }
 
   async function handleDismiss() {
     if (!d) return;
@@ -139,19 +175,38 @@ export function DemandModal({ id }: { id: string }) {
           <div><dt className="text-[11px] font-medium text-mute">Timeline</dt><dd className="text-[13px] font-medium">{when(firstAsk)} → {when(d.updatedAt)}</dd></div>
         </dl>
 
-        <div className="mb-2 flex justify-between text-[11px] font-semibold tracking-[0.07em] text-mute uppercase">
-          <span>Demand entries · {d.entries.length}</span>
-          <span className="font-normal normal-case tracking-normal">name resolves from contacts by phone</span>
-        </div>
-        {d.entries.map((entry) => <EntryRow key={entry.id} entry={entry} />)}
-        {d.entries.length === 0 ? (
-          <div className="rounded-md border border-dashed border-line-2 px-3 py-2.5 text-xs text-mute">No entries yet.</div>
+        {d.status !== "live" ? (
+          <div className="mb-5">
+            <div className="mb-2 flex justify-between text-[11px] font-semibold tracking-[0.07em] text-mute uppercase">
+              <span>Demand entries · {d.entries.length}</span>
+              <span className="font-normal normal-case tracking-normal">name resolves from contacts by phone</span>
+            </div>
+            {d.entries.map((entry) => <EntryRow key={entry.id} entry={entry} />)}
+            {d.entries.length === 0 ? (
+              <div className="rounded-md border border-dashed border-line-2 px-3 py-2.5 text-xs text-mute">No entries yet.</div>
+            ) : null}
+          </div>
         ) : null}
-        <div className="h-3.5" />
 
-        <div className="mb-[18px] rounded-lg border border-dashed border-line-2 px-3 py-2.5 text-xs text-mute">
-          <b className="font-semibold text-ink-2">When you publish</b> · the backend sends a WhatsApp and email to everyone on the waitlist and adds the course to the chat bot’s answers.
-        </div>
+        {d.status === "live" && d.course ? (
+          <div className="mb-5 space-y-4">
+            <div>
+              <h3 className="text-[15px] font-semibold">Launch announcement</h3>
+              <p className="mt-1 text-[12px] text-mute">Choose the learners to invite. Previously attempted sends stay out of the list.</p>
+            </div>
+            {statusError ? <p className="text-xs text-warn">{statusError}</p> : (
+              <LaunchRecipientPicker entries={d.entries} selected={selected} onChange={setSelected} statuses={statuses} />
+            )}
+            <div className="flex flex-wrap items-end justify-between gap-4 rounded-lg bg-col/50 p-4">
+              <label className="block min-w-[200px] text-[12px] font-medium text-ink-2">Early-bird price ends
+                <input type="date" value={earlyBirdUntil} min={new Date().toISOString().slice(0, 10)} onChange={(event) => setEarlyBirdUntil(event.target.value)} className="mt-1.5 block h-[34px] w-full rounded-md border border-line-2 bg-card px-2.5 text-[12.5px] text-ink focus:border-brand" />
+              </label>
+              {user && canManageTeam(user.role) ? <Button variant="pri" disabled={sending || !!statusError || !selected.length || !earlyBirdUntil} onClick={() => void handleSend()}>{sending ? "Sending…" : `Send to ${selected.length} selected`}</Button> : null}
+              <p className="w-full text-[11.5px] leading-relaxed text-mute">The template uses the course banner, current price, and each learner’s requested topic.</p>
+            </div>
+            {Object.values(statuses).length ? <p className="text-[12px] text-mute">{Object.values(statuses).filter((s) => s === "accepted").length} accepted by Kipps · {Object.values(statuses).filter((s) => s !== "accepted").length} need review</p> : null}
+          </div>
+        ) : null}
       </ModalBody>
 
       <ModalFooter>
@@ -172,11 +227,11 @@ export function DemandModal({ id }: { id: string }) {
             <span className="mr-auto text-xs text-mute">{course ? `${course.title} is a draft` : d.course ? "Draft course linked" : "Draft course"}</span>
             {d.course ? <Button onClick={() => router.push(`/courses/${d.course}`)}>Open draft</Button> : null}
             {d.course ? (
-              <Button variant="pri" onClick={() => void courseActions.publishCourse(d.course!)}>Publish and notify {d.wait}</Button>
+              <Button variant="pri" onClick={() => void courseActions.publishCourse(d.course!)}>Publish course</Button>
             ) : null}
           </>
         ) : (
-          <span className="mr-auto font-medium text-success">Launched, waitlist notified</span>
+          <span className="mr-auto font-medium text-success">Course live · notifications available above</span>
         )}
       </ModalFooter>
       {dialog}

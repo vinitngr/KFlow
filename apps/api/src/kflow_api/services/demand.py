@@ -131,6 +131,7 @@ def _entry_out(db: Session, entry: DemandEntry) -> DemandEntryOut:
         conversationId=entry.conversation_id,
         askCount=_ask_weight(entry),
         interestLevel=entry.interest_level or "casual",
+        tags=[tag.name for tag in tag_service.contact_tags_for(db, contact.id) if tag.type != "wishlist"] if contact else [],
         createdAt=entry.created_at.isoformat(),
         updatedAt=entry.updated_at.isoformat(),
     )

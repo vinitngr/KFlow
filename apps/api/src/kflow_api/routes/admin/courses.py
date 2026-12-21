@@ -19,12 +19,37 @@ from kflow_api.schemas.course_outputs import (
     CourseDetailResponse,
     CourseListResponse,
 )
+from kflow_api.schemas.course_launch import CourseLaunchOut, CourseLaunchRequest, CourseLaunchStatusOut
 from kflow_api.services import courses as course_service
+from kflow_api.services import course_launch
 from kflow_api.services.activity import actor_from_user
 from kflow_api.services.auth import AuthenticatedUser
 from kflow_api.services.course_serializers import course_detail_out, course_out
 
 router = APIRouter(tags=["courses"])
+
+
+@router.get("/courses/{course_id}/launch", response_model=CourseLaunchStatusOut)
+def get_course_launch(
+    course_id: str,
+    viewer: AuthenticatedUser = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> CourseLaunchStatusOut:
+    return course_launch.launch_status(db, course_service.course_or_404(db, course_id))
+
+
+@router.post("/courses/{course_id}/launch", response_model=CourseLaunchOut)
+def send_course_launch(
+    course_id: str,
+    payload: CourseLaunchRequest,
+    actor: AuthenticatedUser = Depends(require_admin),
+    db: Session = Depends(get_db),
+    config: Settings = Depends(get_settings),
+) -> CourseLaunchOut:
+    return course_launch.send_launch(
+        db, course_service.course_or_404(db, course_id), payload.entryIds,
+        payload.earlyBirdUntil, payload.idempotencyKey, config,
+    )
 
 MAX_BANNER_BYTES = 2 * 1024 * 1024
 

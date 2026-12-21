@@ -60,3 +60,22 @@ class MessagesResource:
             json=payload.model_dump(mode="json", exclude_none=True),
         )
         return self._client.parse(TemplateSendResponse, data)
+
+    def send_course_launch(
+        self, *, agent_uuid: str, whatsapp_number: str, to: str,
+        image_url: str, learner_name: str, requested_topic: str,
+        course_title: str, price: str, early_bird_until: str,
+    ) -> TemplateSendResponse:
+        """Fill the verified five-variable course_launch image template."""
+        components = [
+            {"type": "header", "parameters": [{"type": "image", "image": {"link": image_url}}]},
+            {"type": "body", "parameters": [
+                {"type": "text", "text": value} for value in (
+                    learner_name, requested_topic, course_title, price, early_bird_until
+                )
+            ]},
+        ]
+        return self.send_template(
+            agent_uuid=agent_uuid, whatsapp_number=whatsapp_number, to=to,
+            template_name="course_launch", template_components=components,
+        )

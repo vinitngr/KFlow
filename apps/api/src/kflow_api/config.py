@@ -89,6 +89,8 @@ class Settings(BaseSettings):
             "KIPPS_CONTACT_SYNC_ENABLED", "KFLOW_KIPPS_CONTACT_SYNC_ENABLED"
         ),
     )
+    kipps_agent_uuid: str = Field(default="", validation_alias="KIPPS_AGENT_UUID")
+    kipps_whatsapp_number: str = Field(default="", validation_alias="KIPPS_WHATSAPP_NUMBER")
 
     @property
     def kipps_api_timeout_seconds(self) -> float:

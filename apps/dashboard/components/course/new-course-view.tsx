@@ -8,6 +8,7 @@ import { canManageTeam } from "@/lib/roles";
 import { AdminLabel, AdminPanel, panelInputClass, panelTextareaClass } from "@/components/course/course-ui";
 import { Button, Lozenge, Toggle } from "@/components/ui/primitives";
 import { ALL_WEEKDAYS } from "@/lib/course-schedule";
+import { LaunchRecipientPicker } from "@/components/course/launch-recipient-picker";
 
 const LANGUAGES = ["English", "Hindi", "English + Hindi", "Tamil", "Telugu", "Kannada"];
 const LEVELS = ["Beginner", "Intermediate", "Advanced", "All levels"];
@@ -441,6 +442,27 @@ export function NewCourseView({ demandId }: { demandId: string | null }) {
             </div>
           </AdminPanel>
         </div>
+
+        {form.demand ? (
+          <AdminPanel
+            title="Launch announcement"
+            sub="Invite people who asked for this course when you publish it. You can also send later from Demand."
+            aside={<Toggle aria-label="Send launch announcement on publish" on={form.notifyOnPublish} onClick={() => form.setNotifyOnPublish(!form.notifyOnPublish)} />}
+          >
+            {form.notifyOnPublish ? (
+              <div className="space-y-4">
+                <LaunchRecipientPicker entries={form.demand.entries} selected={form.selectedRecipients} onChange={form.setSelectedRecipients} />
+                <div className="grid gap-3 rounded-lg bg-col/50 p-3 sm:grid-cols-[220px_1fr] sm:items-end">
+                  <label className="block">
+                    <AdminLabel>Early-bird price ends</AdminLabel>
+                    <input type="date" value={form.earlyBirdUntil} min={new Date().toISOString().slice(0, 10)} onChange={(event) => form.setEarlyBirdUntil(event.target.value)} className={`${panelInputClass} w-full`} />
+                  </label>
+                  <p className="text-[12px] leading-relaxed text-mute">The course banner is the image. The template includes each learner’s name and topic, plus the course title and current price.</p>
+                </div>
+              </div>
+            ) : <p className="text-[12px] text-mute">Announcement off. Publishing will only make the course live.</p>}
+          </AdminPanel>
+        ) : null}
 
         <div className="flex flex-wrap items-center justify-end gap-2.5 pt-2">
           <Link href="/courses" className="mr-auto text-[13px] text-mute hover:text-ink">
