@@ -6,6 +6,7 @@ kebab-case and visual assets lightweight.
 
 | Asset | Used for | Notes |
 | --- | --- | --- |
+| [`kflow-logo.svg`](./kflow-logo.svg) | README logo mark (links to the GitHub repo) | Small standalone mark extracted from the banner |
 | [`kflow-banner.svg`](./kflow-banner.svg) | README hero banner | Dark product banner |
 | [`kflow-architecture.svg`](./kflow-architecture.svg) | README “Architecture at a glance” | Polished export; editable Mermaid in [`../../ARCHITECTURE.md`](../../ARCHITECTURE.md) |
 | [`kflow-tools.png`](./kflow-tools.png) | README “Tools Kipps can call” | Mind map of tool inputs → tools → outputs |

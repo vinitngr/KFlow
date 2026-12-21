@@ -15,7 +15,10 @@ quick index.
    values **inside the agent prompt only**, not into headers or tool arguments.
 3. **Tools** — [`tools/`](./tools/) contains one OpenAI-style function JSON per
    tool. [`tools/Tool.md`](./tools/Tool.md) is the index and rules.
-4. **Knowledge base** — [`kb/refund-policy.md`](./kb/refund-policy.md)
+4. **Knowledge base** — [`kb/`](./kb/) holds the KFlow Edu learner KB: 8
+   content docs + [`kb/00-index.md`](./kb/00-index.md) (document map, not
+   required in Kipps). Attach all 8 to separate KB documents in Kipps; if only
+   one KB document is allowed, upload [`kb/kflow-edu-kb.md`](./kb/kflow-edu-kb.md).
 5. **Templates** — [`templates/templates.json`](./templates/templates.json)
 
 ## Rules

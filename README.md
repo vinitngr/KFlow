@@ -1,14 +1,20 @@
 <p align="center">
+  <a href="https://github.com/vinitngr/Kflow"><img src="docs/assets/kflow-logo.svg" alt="KFlow logo" width="84" /></a>
+</p>
+
+<p align="center">
   <img src="docs/assets/kflow-banner.svg" alt="KFlow — the business brain behind WhatsApp-first edtech" width="100%" />
 </p>
 
 <p align="center">
   <a href="docs/README.md"><img alt="Docs" src="https://img.shields.io/badge/docs-index-0c66e4?style=flat-square" /></a>
   <a href="docs/setup.md"><img alt="Setup" src="https://img.shields.io/badge/setup-guide-22c55e?style=flat-square" /></a>
-  <a href="docs/diagrams/"><img alt="Diagrams" src="https://img.shields.io/badge/diagrams-mermaid%20%2B%20excalidraw-eab308?style=flat-square" /></a>
-  <a href="infra/README.md"><img alt="Docker" src="https://img.shields.io/badge/docker-compose-2496ED?style=flat-square&logo=docker&logoColor=white" /></a>
+  <a href="https://excalidraw.com/#json=rpoRsICPfhBDTNddSODY8,RoHX_h0a7eFgPFAWwQiFww"><img alt="Excalidraw board" src="https://img.shields.io/badge/Excalidraw-open%20board-6965db?style=flat-square&logo=excalidraw&logoColor=white" /></a>
+  <a href="https://kflowb.orcn.dev/api/tools/docs"><img alt="Swagger UI" src="https://img.shields.io/badge/Swagger-tool%20API-85ea2d?style=flat-square&logo=swagger&logoColor=black" /></a>
+  <a href="infra/README.md"><img alt="Docker infra" src="https://img.shields.io/badge/infra-Docker%20Compose-2496ED?style=flat-square&logo=docker&logoColor=white" /></a>
   <a href="apps/dashboard/package.json"><img alt="Next.js" src="https://img.shields.io/badge/Next.js-16-000000?style=flat-square&logo=nextdotjs&logoColor=white" /></a>
   <a href="apps/api/pyproject.toml"><img alt="FastAPI" src="https://img.shields.io/badge/FastAPI-Python%203.12-009688?style=flat-square&logo=fastapi&logoColor=white" /></a>
+  <a href="https://github.com/vinitngr/Kflow"><img alt="GitHub" src="https://img.shields.io/badge/GitHub-vinitngr%2FKflow-181717?style=flat-square&logo=github&logoColor=white" /></a>
 </p>
 
 # KFlow

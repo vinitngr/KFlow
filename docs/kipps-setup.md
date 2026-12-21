@@ -19,7 +19,7 @@ The repo folder `kipps-config/` holds the artifacts we own and hand to Kipps.
 | Prompt variables | Documents the `<debug_variables>` block, what each value means, and the fallback rules | `kipps-config/prompt-variables.md` (verified 2026-12-18) |
 | Tool definitions (`tools/`) | OpenAI-style function JSON with descriptions, input schemas, and the KFlow route reference for each tool | Draft: `search_courses.json`, `get_course.json`, `join_waitlist.json`, and the rest of `kipps-config/tools/` |
 | Template texts | Approved WhatsApp templates and their variables | Draft in `templates/templates.json` |
-| KB docs | Knowledge base content Kipps can answer from | `kb/refund-policy.md`; expand as needed |
+| KB docs | Knowledge base content Kipps can answer from | `kipps-config/kb/`: 8 content docs + `00-index.md` (attach all 8; see [`kb/00-index.md`](../kipps-config/kb/00-index.md)) |
 
 Kipps injects these contact/conversation values into the **agent prompt only**:
 

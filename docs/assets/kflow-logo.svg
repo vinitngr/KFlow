@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="120" height="120" viewBox="0 0 120 120" role="img" aria-labelledby="title desc">
+  <title id="title">KFlow logo</title>
+  <desc id="desc">Chat bubble with a graduation cap and a yellow spark.</desc>
+  <rect width="120" height="120" rx="24" fill="#18181b" />
+  <rect x="0.5" y="0.5" width="119" height="119" rx="23.5" fill="none" stroke="#27272a" />
+  <g transform="translate(17, 14) scale(1.38)" color="#fafafa">
+    <path d="M22 11 H42 Q53 11 53 22 V33 Q53 44 42 44 H32 L21 54 V44 Q11 44 11 33 V22 Q11 11 22 11 Z" fill="currentColor" />
+    <polygon points="32,16 46,23 32,30 18,23" fill="#09090b" />
+    <path d="M24 27 V33 Q32 38 40 33 V27 L32 30.5 Z" fill="#09090b" />
+    <path d="M46 23 V32" stroke="#09090b" stroke-width="2" stroke-linecap="round" fill="none" />
+    <circle cx="46" cy="33.5" r="2.2" fill="#06b6d4" />
+    <path d="M28 53 C36 57 46 55 51 48" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" opacity="0.9" />
+    <circle cx="53.5" cy="44.5" r="3.2" fill="#eab308" />
+  </g>
+</svg>

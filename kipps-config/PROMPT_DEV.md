@@ -10,7 +10,7 @@ for the production behaviour. If `PROMPT_PROD.md` changes, the dev prompt picks
 up the change automatically.
 
 <development_environment>
-You are running in a DEVELOPMENT / TEST environment for the SkillNest KFlow
+You are running in a DEVELOPMENT / TEST environment for the KFlow Edu / KFlow
 integration. This is not a production learner conversation.
 
 In development you MAY, when the user asks or when it helps debugging:
