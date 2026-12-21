@@ -47,7 +47,7 @@ Everything below is **not** confirmed unless a row says `verified`.
 | 4 | Workspace | How workspace is identified | TBD |
 | 5 | Sender | How phone number id is identified — learner identity is now available in the agent prompt (`phone_number`); sender/workspace id is still TBD (ping showed no header at all; see `kipps-config/ping-tool.md`) | TBD |
 | 6 | Send text | Method, path, body, response | TBD |
-| 7 | Send template | Name/language/variables/components | TBD |
+| 7 | Send template | Endpoints, request fields, response shape | verified 2026-12-21 from user-provided API docs (required/optional flags not stated) |
 | 8 | Send media | Link vs upload, kinds, limits | TBD |
 | 9 | Idempotency | Header/field and retention | TBD |
 | 10 | Errors | Envelope, codes, retryable set | TBD |
@@ -83,6 +83,12 @@ Everything below is **not** confirmed unless a row says `verified`.
 | 2026-12-16 | Assignees | `GET /api/v1/contacts/contacts/assignees/` | Paginated list of `{id: uuid-string, name}` | user-provided Kipps API reference | `client-api.md` |
 | 2026-12-16 | Custom fields | `GET /api/v1/contacts/custom-fields/` | List custom fields | user-provided Kipps API reference | `client-api.md` |
 | 2026-12-16 | Custom fields | `POST /api/v1/contacts/custom-fields/` | Body `{name, type, options[]}`; returns `201` custom field | user-provided Kipps API reference | `client-api.md` |
+| 2026-12-21 | Send template (external) | `POST /integrations/external/whatsapp/send-template/` | JSON body `agent_uuid`, `to`, `template_name`, `parameters`, `conversation_id`, `template_components`; response `200` JSON object of dynamic string key/value pairs. Swagger types `parameters` and `template_components` as strings and does not state required/optional flags. Known live issue: rejects `application/json` (see [`kipps-config/BUGS.md`](../../kipps-config/BUGS.md)). | user-provided Kipps API docs | `client-api.md`, `sending-messages.md` |
+| 2026-12-21 | Send template (WhatsApp agent) | `POST /integrations/whatsapp-agent/send-template/` | Same body plus `whatsapp_number`. Known working workaround: JSON with explicit `whatsapp_number` and Meta-formatted `template_components` array (see [`kipps-config/BUGS.md`](../../kipps-config/BUGS.md)). Response `200` JSON object of dynamic string key/value pairs. | user-provided Kipps API docs + live findings in repo | `client-api.md`, `sending-messages.md` |
+
+Auth and base URL were not restated in the send-template snippet; the client
+reuses the verified contacts config (`https://backend.kipps.ai`,
+`Authorization: Api-Key <KIPPS_API_TOKEN>`).
 
 ## Live verification notes (2026-12-16 smoke)
 
@@ -109,7 +115,14 @@ contracts. Do not infer endpoint paths or payloads from them.
 
 | Date | Endpoint/event | Field | Meaning | Source | Doc updated |
 | --- | --- | --- | --- | --- | --- |
-| — | — | — | — | — | — |
+| 2026-12-21 | Send template (both) | `agent_uuid` | Agent UUID string | user-provided API docs | `client-api.md` |
+| 2026-12-21 | Send template (both) | `to` | Recipient phone number string | user-provided API docs | `client-api.md` |
+| 2026-12-21 | Send template (both) | `template_name` | WhatsApp template name | user-provided API docs | `client-api.md` |
+| 2026-12-21 | Send template (both) | `parameters` | Documented as string; values for template variables | user-provided API docs | `client-api.md` |
+| 2026-12-21 | Send template (both) | `conversation_id` | Existing conversation UUID string | user-provided API docs | `client-api.md` |
+| 2026-12-21 | Send template (both) | `template_components` | Documented as string; agent workaround passes Meta-formatted component array | user-provided API docs + `kipps-config/BUGS.md` | `client-api.md` |
+| 2026-12-21 | Send template (WhatsApp agent) | `whatsapp_number` | Explicit sender WhatsApp number string | user-provided API docs | `client-api.md` |
+| 2026-12-21 | Send template (response) | dynamic keys | `200` JSON object with dynamic string key/value pairs | user-provided API docs | `client-api.md` |
 
 ## Assumptions currently in docs
 

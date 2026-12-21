@@ -1,11 +1,11 @@
-"""Kipps contact wire models, matched to live API responses (2026-12-16)."""
+"""Kipps outbound wire models (contacts live-verified; send-template verified)."""
 
 from __future__ import annotations
 
 from datetime import datetime
 from typing import Any, Generic, TypeVar
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, RootModel, model_validator
 
 T = TypeVar("T")
 
@@ -92,3 +92,29 @@ class TagCreate(KippsModel):
 
 class TagUpdate(KippsModel):
     name: str = Field(min_length=1)
+
+
+class TemplateSendRequest(KippsModel):
+    """Body for POST /integrations/external/whatsapp/send-template/.
+
+    Swagger types `parameters` and `template_components` as strings and omits
+    required/optional flags. Optional fields are omitted when unset; structured
+    values are allowed for the live agent-endpoint workaround in BUGS.md.
+    """
+
+    agent_uuid: str = Field(min_length=1)
+    to: str = Field(min_length=1)
+    template_name: str = Field(min_length=1)
+    parameters: str | dict[str, Any] | None = None
+    conversation_id: str | None = None
+    template_components: str | list[dict[str, Any]] | None = None
+
+
+class TemplateSendAgentRequest(TemplateSendRequest):
+    """Body for POST /integrations/whatsapp-agent/send-template/."""
+
+    whatsapp_number: str = Field(min_length=1)
+
+
+class TemplateSendResponse(RootModel[dict[str, str]]):
+    """Dynamic key/value response from Kipps; no named fields are documented."""

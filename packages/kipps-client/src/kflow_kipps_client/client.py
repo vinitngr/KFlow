@@ -121,13 +121,15 @@ class KippsClient:
         transport: HttpTransport | None = None,
         sleep: Callable[[float], None] = time.sleep,
     ) -> None:
-        # Imported here to avoid a circular import with ContactsResource.
+        # Imported here to avoid circular imports with resource modules.
         from .contacts import ContactsResource
+        from .messages import MessagesResource
 
         self._config = config
         self._transport = transport or HttpxTransport()
         self._sleep = sleep
         self.contacts = ContactsResource(self, config.endpoints)
+        self.messages = MessagesResource(self, config.endpoints)
 
     @property
     def config(self) -> KippsConfig:

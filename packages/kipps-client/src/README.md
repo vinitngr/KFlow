@@ -1,8 +1,8 @@
 # packages/kipps-client — the only place that talks to Kipps
 
-> **Status: skeleton.** No Kipps endpoint, request body, response field, or
-> error code is verified yet. See [`docs/kipps/client-api.md`](../../docs/kipps/client-api.md)
-> and [`docs/kipps/discovery-log.md`](../../docs/kipps/discovery-log.md).
+> **Status: contacts live-verified; send-template contract verified.**
+> See [`docs/kipps/client-api.md`](../../docs/kipps/client-api.md) and
+> [`docs/kipps/discovery-log.md`](../../docs/kipps/discovery-log.md).
 > Nothing here may invent a shape, and `TBD` means **do not guess**.
 
 This package owns every Kipps-owned payload: what we send to Kipps, what Kipps
@@ -13,14 +13,17 @@ and components never talk to Kipps directly.
 
 ```
 packages/kipps-client/
-└─ schemas/       # Kipps-owned wire models, one module per payload family
+├─ src/kflow_kipps_client/
+│  ├─ client.py      # config, HTTP transport, retries, errors, parsing
+│  ├─ endpoints.py   # default Kipps paths (override via KippsEndpoints)
+│  ├─ contacts.py    # contacts + tags resource
+│  ├─ messages.py    # send_template resource
+│  └─ schemas.py     # Kipps-owned wire models (contacts + templates)
+└─ tests/            # fake-transport tests (no live calls)
 ```
 
-`schemas/` is flat — no subfolders. Files are added only when a shape is
-verified, e.g. `schemas/messages.py` (send text/template/media),
-`schemas/events.py` (webhook payloads), `schemas/common.py` (envelope, auth,
-errors). Python modules with `snake_case` names and Pydantic models; the client
-code (transport, mapping, retries) is added with the first verified endpoint.
+Wire models are added only after a shape is verified. Text/media sends,
+conversations, voice, and event payloads remain `TBD`.
 
 ## Rules
 

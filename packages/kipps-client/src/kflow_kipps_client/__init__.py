@@ -14,7 +14,16 @@ from .client import (
     KippsTransportError,
 )
 from .endpoints import KippsEndpoints
-from .schemas import Contact, ContactCreate, ContactList, ContactUpdate, Tag
+from .schemas import (
+    Contact,
+    ContactCreate,
+    ContactList,
+    ContactUpdate,
+    Tag,
+    TemplateSendAgentRequest,
+    TemplateSendRequest,
+    TemplateSendResponse,
+)
 
 __all__ = [
     "Contact",
@@ -34,4 +43,7 @@ __all__ = [
     "KippsTimeoutError",
     "KippsTransportError",
     "Tag",
+    "TemplateSendAgentRequest",
+    "TemplateSendRequest",
+    "TemplateSendResponse",
 ]

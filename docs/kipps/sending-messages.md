@@ -1,10 +1,13 @@
 # Sending messages (our flow)
 
-> **Kipps' send API is TBD.**
+> **Send template is verified (2026-12-21); text/media are still TBD.**
 >
-> This file defines **our** send flow and **our** internal endpoint. It does not
-> invent Kipps' request or response JSON. The adapter that turns our request into
-> a Kipps call will be written only after Kipps provides the real contract.
+> The template send wire contract is recorded in
+> [`discovery-log.md`](./discovery-log.md) and implemented in
+> `packages/kipps-client` as `client.messages.send_template(...)`. This file
+> still defines **our** send flow and **our** internal endpoint; that endpoint
+> is not wired to the client yet. Do not invent Kipps' request or response JSON
+> for text or media.
 
 ## Who sends
 
@@ -23,10 +26,10 @@ POST /api/kipps/messages          (our endpoint)
 validate + auth + idempotency
         │
         ▼
-KippsClient.sendText / sendTemplate
+KippsClient.send_template (implemented) / send_text (TBD)
         │
         ▼
-Kipps API                          (TBD: method, path, body)
+Kipps API                    (template paths verified; text/media TBD)
         │
         ▼
 WhatsApp
@@ -34,6 +37,24 @@ WhatsApp
 
 The Kipps adapter lives in `packages/kipps-client/` and is called by the FastAPI
 API. No dashboard component and no route may call Kipps directly.
+
+## Verified Kipps template send (2026-12-21)
+
+| Method | Path | Request fields |
+| --- | --- | --- |
+| `POST` | `/integrations/external/whatsapp/send-template/` | `agent_uuid`, `to`, `template_name`, `parameters`, `conversation_id`, `template_components` |
+| `POST` | `/integrations/whatsapp-agent/send-template/` | Same fields plus `whatsapp_number` |
+
+Response: `200 OK` JSON object with dynamic string key/value pairs. Auth and
+base URL reuse the verified Kipps client config (`Authorization: Api-Key`,
+`https://backend.kipps.ai`). Swagger does not state required/optional flags;
+our client requires `agent_uuid`, `to`, `template_name` and omits unset
+optional fields. Per [`../../kipps-config/BUGS.md`](../../kipps-config/BUGS.md),
+use the agent endpoint with JSON, explicit `whatsapp_number`, and Meta-formatted
+`template_components` array until the external endpoint parser is fixed.
+
+See [`client-api.md`](./client-api.md#verified-send-template-2026-12-21) for the
+client call and model details.
 
 ## Text or template?
 
@@ -136,9 +157,11 @@ mean delivered. Delivery status comes from Kipps events (shape TBD).
 
 Record the answers in [`discovery-log.md`](./discovery-log.md).
 
-1. Send endpoint: method and full path.
+1. Send endpoint: method and full path for text/media.
 2. Text message body and response.
-3. Template message body: template name, language, variable/component mapping.
+3. Canonical template `parameters`/`template_components` encoding, required vs
+   optional flags, and a real response example (endpoint paths/fields are
+   verified; live `template_components` array workaround is in `BUGS.md`).
 4. Whether templates are managed in Kipps, Meta, or both.
 5. How the workspace and sender phone number are identified.
 6. Required/optional headers.
@@ -151,8 +174,10 @@ Record the answers in [`discovery-log.md`](./discovery-log.md).
 
 ## Until Kipps confirms
 
-- Do not write an adapter with guessed paths or payloads.
-- The endpoint can exist behind a feature flag and return
+- Do not write an adapter with guessed paths or payloads for text/media.
+- The template adapter now exists in `packages/kipps-client`; do not wire it
+  into our send endpoint until the internal contract is ready.
+- The send endpoint can exist behind a feature flag and return
   `CONFIG_ERROR` / "not configured" for outbound calls.
 - Tests use a fake transport, not invented Kipps JSON.
 - UI copy should say "Kipps integration pending" rather than pretending a send

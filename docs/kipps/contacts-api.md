@@ -123,5 +123,6 @@ client.contacts.delete_tag(tag.id)
 
 ## Still TBD (other outbound APIs)
 
-Sending messages/templates/media, conversations, voice, and events remain
-`TBD` — see [`client-api.md`](./client-api.md).
+Sending text/media, conversations, voice, and events remain `TBD`; template
+sending is implemented via `client.messages.send_template` — see
+[`client-api.md`](./client-api.md).

@@ -55,13 +55,14 @@ verify the key before parsing business input and are phone-locked per learner.
 | --- | --- | --- |
 | Contacts, tags, assignees, custom fields | Verified Kipps contacts API | implemented in `packages/kipps-client`; best-effort tag mirror |
 | Send a message | `TBD` | waiting for Kipps API docs |
-| Send a template | `TBD` | waiting for Kipps API docs |
+| Send a template | Verified Kipps send-template API (2026-12-21) | implemented in `packages/kipps-client` (`client.messages.send_template`); not wired into KFlow routes yet |
 | Read conversations | `TBD` | waiting for Kipps API docs |
 | Place a voice call | `TBD` | waiting for Kipps API docs |
 
 We have a **Kipps API token** (`KIPPS_API_TOKEN`, server-only) and call the
-verified contacts API from `packages/kipps-client`. Messaging, conversation
-read, voice, and event payload shapes are **not verified yet** and stay `TBD` in
+verified contacts and template-send endpoints from `packages/kipps-client`.
+Send text/media, conversation read, voice, and event payload shapes are **not
+verified yet** and stay `TBD` in
 [`discovery-log.md`](./discovery-log.md).
 
 ## What is ours vs theirs
@@ -72,9 +73,9 @@ read, voice, and event payload shapes are **not verified yet** and stay `TBD` in
 | Tool auth header/HMAC scheme | KFlow server | defined; Kipps side TBD |
 | Event receiver endpoint | KFlow | defined |
 | Event payload shape from Kipps | Kipps | **TBD** |
-| Outbound Kipps base URL/paths | Kipps | **TBD** |
-| Outbound request/response JSON | Kipps | **TBD** |
-| WhatsApp templates | Kipps/Meta | **TBD** |
+| Outbound Kipps base URL/paths | Kipps | contacts + send-template verified |
+| Outbound request/response JSON | Kipps | template verified; send text/media/events **TBD** |
+| WhatsApp templates | Kipps/Meta | send contract verified; approval flow **TBD** |
 | Voice call API | Kipps | **TBD** |
 
 ## Where the code lives
@@ -89,7 +90,7 @@ The Next.js dashboard is UI only.
 | Event receiver | `apps/api/src/kflow_api/routes/` | design only (Kipps payload TBD) |
 | Jobs (reminders, sweeper, polling) | — | not started |
 | Inbound auth, logging, errors | `apps/api/src/kflow_api/plugins/` | implemented (hashed API keys, request id, redaction) |
-| Outbound Kipps client | `packages/kipps-client/` | contacts/tags SDK implemented; messaging/voice/events TBD |
+| Outbound Kipps client | `packages/kipps-client/` | contacts/tags + send-template SDK implemented; text/media/voice/events TBD |
 | Pure business rules | `packages/core/` | implemented |
 | Persistence | `packages/db/` | SQLAlchemy models + SQLite (dev migrations at boot) |
 | Shared wire contracts | `packages/shared/` + API Pydantic schemas | API schemas are source of truth; minimal shared TS types |
@@ -126,7 +127,8 @@ KFLOW_API_PUBLIC_URL=http://localhost:8000
 | Tool auth | Implemented: hashed API keys, seeded from `KIPPS_TOOL_KEY` on first boot |
 | Event receiver | Design only; payloads TBD from Kipps |
 | Outbound contacts/tags mirror | Implemented with read-merge-PATCH + failure tolerance |
-| Outbound send/template/conversation/voice | TBD from Kipps — not implemented |
+| Outbound send-template | Implemented in `packages/kipps-client` (not wired into KFlow routes yet) |
+| Outbound send text/media, conversation, voice | TBD from Kipps — not implemented |
 | Dashboard | Working against real APIs for most domains |
 
 ## Documents
@@ -151,7 +153,8 @@ KFLOW_API_PUBLIC_URL=http://localhost:8000
 2. API versioning scheme.
 3. Auth: token type, header format, scopes, rotation.
 4. How the workspace/phone number is identified.
-5. Send-message endpoint: method, path, text payload, template payload, media.
+5. Send-message endpoint for text/media; template endpoint/fields are verified
+   (see `client-api.md`).
 6. Send response: id/status fields, error shape.
 7. Idempotency support.
 8. Conversation read/list/mark-read endpoints.

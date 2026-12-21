@@ -85,8 +85,9 @@ flowchart LR
 
 - **Dashboard is UI only** — calls the KFlow API, never Kipps, never sees secrets.
 - **Inbound tool contracts** are ours and implemented under `/api/tools/*`.
-- **Kipps outbound** (send/templates/conversations/voice/events) is **TBD** —
-  only verified contacts/tags are mirrored. No invented endpoints.
+- **Kipps outbound** — contacts/tags are mirrored live and the send-template
+  client wrapper is implemented; send text/media/conversations/voice/events
+  remain **TBD**. No invented endpoints.
 - **Single org** — one deployment serves one team; no `tenantId` / `workspaceId`
   anywhere in requests or data models.
 
@@ -161,7 +162,7 @@ sequenceDiagram
 | **Activity & settings** | ✅ Live | Audit feed, policies, email, Razorpay test keys, API keys, account/sessions |
 | **Overview** | ✅ Mixed | Live refunds/requests/enrollments/team/activity; some demo panels remain |
 | **Notify / broadcast** | 🚧 UI shell | Tag-pool audience builder; sending blocked on Kipps send API |
-| **Kipps outbound** | 🚫 Blocked | Send/templates/conversations/voice/events waiting on Kipps' real API |
+| **Kipps outbound** | 🚧 Partial | Contacts mirror live; send-template client implemented; text/media/conversations/voice/events waiting on Kipps |
 
 ## Product tour
 
@@ -300,7 +301,8 @@ stateDiagram-v2
 
 | ✅ Verified | ❌ Still TBD (do not invent) |
 | --- | --- |
-| Contacts, tags, assignees, custom fields API | Send text / template / media |
+| Contacts, tags, assignees, custom fields API | Send text / media / conversations list-get-mark-read |
+| Send-template API (implemented in `packages/kipps-client`; route wiring pending) | Voice calls + event webhook payloads |
 | Prompt variables (`phone_number`, name, email, source, tags) | Conversations list/get/mark-read |
 | Kipps calls our tools as intermediate AI layer | Voice calls + event webhook payloads |
 | Inbound hashed API-key auth | Sender/workspace headers |
@@ -334,7 +336,7 @@ kflow/
 | **Now / polish** | Wire demand view to live API · replace remaining demo overview panels · trim mock data |
 | **Next** | Broadcast send once Kipps API is verified · missed-webhook reconciliation · email send log |
 | **Design-dependent** | Refund wishlist tag hook · Meet attendance import · knowledge-base chunking · Alembic migrations |
-| **Blocked on Kipps** | Send/template/media, conversations, voice, event webhook payloads |
+| **Blocked on Kipps** | Send text/media, template route wiring, conversations, voice, event webhook payloads |
 | **Blocked on external** | Razorpay live mode after KYC · Google Meet auto-import |
 
 ## Documentation map

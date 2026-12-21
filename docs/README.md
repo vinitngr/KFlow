@@ -64,9 +64,10 @@ quick start. This folder has two audiences — keep the tracks separate.
 - [`kipps/tools-api.md`](./kipps/tools-api.md) — the tool API Kipps calls on
   KFlow (request/response contracts and tool catalog).
 - [`kipps/sending-messages.md`](./kipps/sending-messages.md) — our send flow and
-  internal endpoint; Kipps request/response **TBD**.
+  internal endpoint; Kipps template send verified, text/media **TBD**.
 - [`kipps/client-api.md`](./kipps/client-api.md) — outbound Kipps integration;
-  contacts API verified, messaging/events **TBD**.
+  contacts live-verified, send-template contract verified and implemented in
+  the client; text/media/conversations/events **TBD**.
 - [`kipps/contacts-api.md`](./kipps/contacts-api.md) — verified Kipps contacts,
   tags, assignees, custom-fields API and SDK surface.
 - [`kipps/events-api.md`](./kipps/events-api.md) — our inbound event receiver;
