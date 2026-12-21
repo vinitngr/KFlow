@@ -1,5 +1,6 @@
 "use client";
 
+import { ContactDetail } from "@/components/ui/contact-detail";
 import { useMemo, useState } from "react";
 import { cn } from "@/lib/cn";
 import { Button, Panel, PanelTitle, Pill, SearchInput } from "@/components/ui/primitives";
@@ -120,8 +121,8 @@ export function RecipientsPanel({
                         <b className={cn("text-[13px] font-medium", ignored && "text-mute")}>{contact.name}</b>
                         {ignored ? <Pill tone="warn">Ignored</Pill> : null}
                       </div>
-                      <div className="font-mono text-[11px] text-mute">{contact.phone}</div>
-                      {contact.email ? <div className="text-[11px] text-mute">{contact.email}</div> : null}
+                      <div className="font-mono text-[11px] text-mute"><ContactDetail value={contact.phone} kind="phone" /></div>
+                      {contact.email ? <div className="text-[11px] text-mute"><ContactDetail value={contact.email} kind="email" /></div> : null}
                       <div className="text-[11px] text-mute capitalize">Source: {contact.source}</div>
                     </td>
                     <td className="px-3 py-2.5">

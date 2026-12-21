@@ -41,6 +41,8 @@ class WorkspacePatchIn(BaseModel):
     workspaceName: str | None = Field(None, min_length=1, max_length=120)
     supportEmail: EmailStr | None = None
     tags: list[str] | None = None
+    maskPhoneNumbers: bool | None = None
+    maskEmailAddresses: bool | None = None
     email: EmailSettingsIn | None = None
     refundPolicy: RefundPolicyIn | None = None
     enrollmentPolicy: EnrollmentPolicySettings | None = None
@@ -105,6 +107,8 @@ class AdminSettingsOut(BaseModel):
     workspaceName: str
     supportEmail: str | None = None
     tags: list[str]
+    maskPhoneNumbers: bool
+    maskEmailAddresses: bool
     email: EmailSettingsOut
     refundPolicy: RefundPolicyOut
     enrollmentPolicy: EnrollmentPolicySettings

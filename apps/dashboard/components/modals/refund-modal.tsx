@@ -1,4 +1,5 @@
 "use client";
+import { ContactDetail } from "@/components/ui/contact-detail";
 import { useEffect, useState } from "react";
 import { useAuth } from "@/hooks/use-auth";
 import { useRefunds } from "@/hooks/use-refunds";
@@ -85,8 +86,8 @@ export function RefundModal({ id }: { id: string }) {
         </p>
       )}
       <dl className="my-4 grid grid-cols-2 gap-3 rounded-lg bg-col p-3 text-xs">
-        <div><dt className="text-mute">Kipps contact</dt><dd>{row.contactName ? `${row.contactName} · ` : ""}{row.conversationPhone}</dd></div>
-        <div><dt className="text-mute">Purchase phone</dt><dd>{row.phone}</dd></div>
+        <div><dt className="text-mute">Kipps contact</dt><dd>{row.contactName ? `${row.contactName} · ` : ""}<ContactDetail value={row.conversationPhone} kind="phone" /></dd></div>
+        <div><dt className="text-mute">Purchase phone</dt><dd><ContactDetail value={row.phone} kind="phone" /></dd></div>
         <div><dt className="text-mute">Order</dt><dd className="break-all">{row.orderId || row.submittedOrder || "Not matched"}</dd></div>
         <div><dt className="text-mute">Course progress</dt><dd>{row.progress === null ? "Unknown" : `${row.progress}%`}</dd></div>
         <div><dt className="text-mute">Kipps contact</dt><dd>{row.contactMatch === "matched" ? "Found; ownership unverified" : row.contactMatch.replaceAll("_", " ")}</dd></div>

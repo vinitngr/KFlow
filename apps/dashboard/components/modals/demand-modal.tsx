@@ -1,5 +1,7 @@
 "use client";
 
+import { ContactDetail } from "@/components/ui/contact-detail";
+
 import { useRouter } from "next/navigation";
 import { useKFlow } from "@/hooks/use-kflow";
 import { useConfirm } from "@/hooks/use-confirm";
@@ -48,19 +50,19 @@ function EntryRow({ entry }: { entry: DemandEntry }) {
         <span className="flex min-w-0 items-center gap-1.5">
           {verified ? (
             <>
-              <b className="truncate font-semibold text-ink">{name || entry.phone || "Contact"}</b>
-              {name && entry.phone ? <span className="font-mono text-[11px] text-mute">{entry.phone}</span> : null}
+              <b className="truncate font-semibold text-ink">{name || (entry.phone ? <ContactDetail value={entry.phone} kind="phone" /> : "Contact")}</b>
+              {name && entry.phone ? <span className="font-mono text-[11px] text-mute"><ContactDetail value={entry.phone} kind="phone" /></span> : null}
               <Lozenge tone="success">verified</Lozenge>
             </>
           ) : (
-            <b className="truncate font-semibold text-mute">{entry.phone || "Learner"}</b>
+            <b className="truncate font-semibold text-mute">{entry.phone ? <ContactDetail value={entry.phone} kind="phone" /> : "Learner"}</b>
           )}
           {entry.askCount > 1 ? <Lozenge tone="brand">{entry.askCount}× asked</Lozenge> : null}
           <Lozenge tone={INTEREST_TONE[entry.interestLevel] ?? "neutral"}>{entry.interestLevel} interest</Lozenge>
         </span>
         <span className="shrink-0 text-[11px] text-mute">{when(entry.createdAt)}</span>
       </div>
-      {verified && entry.email ? <div className="mt-0.5 text-[11px] text-mute">{entry.email}</div> : null}
+      {verified && entry.email ? <div className="mt-0.5 text-[11px] text-mute"><ContactDetail value={entry.email} kind="email" /></div> : null}
       <div className="mt-0.5 text-xs text-mute">{entryDetail(entry) || "No extra details provided"}</div>
     </div>
   );

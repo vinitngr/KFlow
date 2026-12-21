@@ -1,5 +1,6 @@
 "use client";
 
+import { ContactDetail } from "@/components/ui/contact-detail";
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
@@ -193,7 +194,7 @@ function ProfileMenu() {
 
           <div className="border-t border-line px-3.5 py-2.5">
             {user ? (
-              <span className="block truncate font-mono text-[11.5px] text-mute" title={user.email}>{user.email}</span>
+              <span className="block truncate font-mono text-[11.5px] text-mute"><ContactDetail value={user.email} kind="email" /></span>
             ) : (
               <span className="text-[11.5px] text-mute">Not signed in — admin pages are locked.</span>
             )}

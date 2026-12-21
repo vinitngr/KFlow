@@ -1,5 +1,6 @@
 "use client";
 
+import { ContactDetail } from "@/components/ui/contact-detail";
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/hooks/use-auth";
@@ -155,7 +156,7 @@ export function AccountTab() {
               <Pill tone={canManageTeam(user.role) ? "brand" : "neutral"}>{user.role}</Pill>
               <Pill tone={user.isActive === false ? "warn" : "success"}>{user.isActive === false ? "Inactive" : "Active"}</Pill>
             </div>
-            <small className="block truncate text-[12px] text-mute">{user.email}</small>
+            <small className="block truncate text-[12px] text-mute"><ContactDetail value={user.email} kind="email" /></small>
           </div>
           <dl className="ml-auto grid grid-cols-2 gap-x-6 gap-y-1 text-[11.5px] sm:text-[12px]">
             <dt className="text-mute">Member since</dt>

@@ -246,6 +246,8 @@ export function SettingsView() {
                     onNameChange={(value) => settings.update("workspaceName", value)}
                     onEmailChange={(value) => settings.update("supportEmail", value.trim() ? value.trim() : null)}
                     onTagsChange={(value) => settings.update("tags", value)}
+                    onPhonePrivacyChange={(value) => settings.update("maskPhoneNumbers", value)}
+                    onEmailPrivacyChange={(value) => settings.update("maskEmailAddresses", value)}
                   />
                 ) : null}
                 {active === "email" ? (

@@ -45,6 +45,7 @@ export interface DemandEntry {
   conversationId: string | null;
   askCount: number;
   interestLevel: DemandInterest;
+  tags?: string[];
   createdAt: string;
   updatedAt: string;
 }
@@ -524,6 +525,8 @@ export interface AdminSettingsDoc {
   supportEmail: string | null;
   /** Workspace-wide tag vocabulary. */
   tags: string[];
+  maskPhoneNumbers: boolean;
+  maskEmailAddresses: boolean;
   email: EmailSettingsSection;
   refundPolicy: RefundPolicySection;
   enrollmentPolicy: EnrollmentPolicySection;

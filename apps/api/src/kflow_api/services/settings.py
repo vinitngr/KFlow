@@ -194,6 +194,8 @@ def admin_settings_response(
             workspaceName=ws.workspace_name,
             supportEmail=ws.support_email,
             tags=tags_of(ws),
+            maskPhoneNumbers=bool((ws.extra or {}).get("maskPhoneNumbers", True)),
+            maskEmailAddresses=bool((ws.extra or {}).get("maskEmailAddresses", True)),
             email=EmailSettingsOut(
                 provider=ws.email_provider,
                 fromName=ws.email_from_name,
@@ -277,6 +279,11 @@ def apply_patch(
 
     if "supportEmail" in provided:
         ws.support_email = patch.supportEmail
+
+    for field in ("maskPhoneNumbers", "maskEmailAddresses"):
+        value = getattr(patch, field)
+        if value is not None:
+            ws.extra = {**(ws.extra or {}), field: value}
 
     if patch.tags is not None:
         cleaned: list[str] = []

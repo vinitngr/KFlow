@@ -6,7 +6,7 @@ import { useKFlow } from "@/hooks/use-kflow";
 import { useConfirm } from "@/hooks/use-confirm";
 import type { AdminSettingsDoc } from "@/lib/types";
 import { apiErrorMessage } from "@/lib/api-error";
-import { Button } from "@/components/ui/primitives";
+import { Button, Toggle } from "@/components/ui/primitives";
 import { Segmented, SettingRow, SettingsBody, SettingsCard, SettingsHead, Field, settingsInput } from "@/components/ui/settings";
 import { KFlowLogo } from "@/components/ui/kflow-logo";
 import { cn } from "@/lib/cn";
@@ -85,12 +85,16 @@ export function GeneralTab({
   onNameChange,
   onEmailChange,
   onTagsChange,
+  onPhonePrivacyChange,
+  onEmailPrivacyChange,
 }: {
   doc: AdminSettingsDoc;
   canEdit: boolean;
   onNameChange: (value: string) => void;
   onEmailChange: (value: string) => void;
   onTagsChange: (value: string[]) => void;
+  onPhonePrivacyChange: (value: boolean) => void;
+  onEmailPrivacyChange: (value: boolean) => void;
 }) {
   const { workspace, refresh } = useAuth();
   const { data, setSetting, toast } = useKFlow();
@@ -211,6 +215,18 @@ export function GeneralTab({
             />
           </Field>
         </div>
+      </SettingsCard>
+
+      <SettingsCard>
+        <SettingsHead title="Contact privacy" desc="Control what appears in lists and details across the dashboard." />
+        <SettingsBody>
+          <SettingRow title="Mask phone numbers" desc="Show the start and last four digits. Hover or focus to reveal the full number.">
+            <Toggle on={doc.maskPhoneNumbers} disabled={!canEdit} aria-label="Mask phone numbers" onClick={() => onPhonePrivacyChange(!doc.maskPhoneNumbers)} />
+          </SettingRow>
+          <SettingRow title="Mask email addresses" desc="Show a few letters and the domain. Hover or focus to reveal the full address.">
+            <Toggle on={doc.maskEmailAddresses} disabled={!canEdit} aria-label="Mask email addresses" onClick={() => onEmailPrivacyChange(!doc.maskEmailAddresses)} />
+          </SettingRow>
+        </SettingsBody>
       </SettingsCard>
 
       <SettingsCard>

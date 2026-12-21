@@ -1,5 +1,6 @@
 "use client";
 
+import { ContactDetail } from "@/components/ui/contact-detail";
 import { useState } from "react";
 import { useAuth } from "@/hooks/use-auth";
 import { useKFlow } from "@/hooks/use-kflow";
@@ -345,9 +346,9 @@ export function TagsView() {
                           <tr key={contact.id} className="border-t border-line align-top">
                             <td className="px-3 py-2.5 text-[13px]">
                               <b className="block truncate font-semibold">{contact.name}</b>
-                              <span className="text-xs text-mute">{contact.phone}</span>
+                              <span className="text-xs text-mute"><ContactDetail value={contact.phone} kind="phone" /></span>
                               {contact.email ? (
-                                <span className="block truncate text-xs text-mute">{contact.email}</span>
+                                <span className="block truncate text-xs text-mute"><ContactDetail value={contact.email} kind="email" /></span>
                               ) : null}
                               <span className="text-[11px] text-mute capitalize">Source: {contact.source}</span>
                             </td>

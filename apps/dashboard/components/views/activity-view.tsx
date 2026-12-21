@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { ContactDetail } from "@/components/ui/contact-detail";
 import { useSearchParams } from "next/navigation";
 import { useActivity } from "@/hooks/use-activity";
 import { Avatar, Chip, Lozenge, Pill } from "@/components/ui/primitives";
@@ -103,7 +104,7 @@ export function ActivityView() {
               <option value="">All team members</option>
               {actors.map((actor) => actor.id ? (
                 <option key={actor.id} value={actor.id}>
-                  {actor.name || actor.email || actor.id}{actor.role ? ` · ${actor.role}` : ""}
+                  {actor.name || (actor.email ? <ContactDetail value={actor.email} kind="email" /> : actor.id)}{actor.role ? ` · ${actor.role}` : ""}
                 </option>
               ) : null)}
             </select>

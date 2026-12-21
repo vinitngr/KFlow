@@ -29,7 +29,7 @@ interface SettingsResponse {
 function sliceOf(doc: AdminSettingsDoc, section: SettingsSection): object {
   switch (section) {
     case "general":
-      return { workspaceName: doc.workspaceName, supportEmail: doc.supportEmail, tags: doc.tags };
+      return { workspaceName: doc.workspaceName, supportEmail: doc.supportEmail, tags: doc.tags, maskPhoneNumbers: doc.maskPhoneNumbers, maskEmailAddresses: doc.maskEmailAddresses };
     case "email":
       return doc.email;
     case "refundPolicy":
@@ -139,7 +139,7 @@ export function useSettings() {
       const normalized = normalize(doc);
       const payload: Record<string, unknown> =
         section === "general"
-          ? { workspaceName: normalized.workspaceName, supportEmail: normalized.supportEmail, tags: normalized.tags }
+          ? { workspaceName: normalized.workspaceName, supportEmail: normalized.supportEmail, tags: normalized.tags, maskPhoneNumbers: normalized.maskPhoneNumbers, maskEmailAddresses: normalized.maskEmailAddresses }
           // The gateway secrets live on the raw doc; normalize() blanks them
           // for display, so read them before that to actually send them.
           : section === "paymentGateway"
@@ -163,6 +163,7 @@ export function useSettings() {
         const body = (await response.json()) as SettingsResponse;
         setDoc(normalize(body.settings));
         savedRef.current = normalize(body.settings);
+        window.dispatchEvent(new CustomEvent("kflow:contact-privacy", { detail: { phone: body.settings.maskPhoneNumbers, email: body.settings.maskEmailAddresses } }));
         setServer(body.server);
         setError(null);
         return true;
@@ -186,6 +187,8 @@ export function useSettings() {
             workspaceName: savedRef.current.workspaceName,
             supportEmail: savedRef.current.supportEmail,
             tags: savedRef.current.tags,
+            maskPhoneNumbers: savedRef.current.maskPhoneNumbers,
+            maskEmailAddresses: savedRef.current.maskEmailAddresses,
           };
         case "email":
           return { ...prev, email: savedRef.current.email };

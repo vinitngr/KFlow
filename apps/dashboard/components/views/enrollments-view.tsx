@@ -1,5 +1,6 @@
 "use client";
 
+import { ContactDetail } from "@/components/ui/contact-detail";
 import { useMemo, useState } from "react";
 import Link from "next/link";
 import { useKFlow } from "@/hooks/use-kflow";
@@ -177,8 +178,8 @@ export function EnrollmentsView() {
                   <td className="px-3 py-2.5">
                     <div className="text-[12.5px] font-semibold text-ink">{row.name}</div>
                     <div className="text-[11px] text-mute">
-                      {row.phone}
-                      {row.email ? ` · ${row.email}` : ""}
+                      <ContactDetail value={row.phone} kind="phone" />
+                      {row.email ? <> · <ContactDetail value={row.email} kind="email" /></> : ""}
                     </div>
                     <div className="mt-0.5 font-mono text-[10px] text-mute/70">{row.id}</div>
                   </td>
@@ -306,8 +307,8 @@ function DemoPendingPanel() {
             <td className="px-3 py-2.5">
               <div className="text-[12.5px] font-semibold text-ink">{item.name}</div>
               <div className="text-[11px] text-mute">
-                {item.phone}
-                {item.email ? ` · ${item.email}` : ""}
+                <ContactDetail value={item.phone} kind="phone" />
+                {item.email ? <> · <ContactDetail value={item.email} kind="email" /></> : ""}
               </div>
             </td>
             <td className="px-3 py-2.5 text-[12.5px] text-ink-2">{item.courseTitle}</td>

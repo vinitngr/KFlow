@@ -1,5 +1,6 @@
 "use client";
 
+import { ContactDetail } from "@/components/ui/contact-detail";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Button, Chip, Lozenge, buttonClass } from "@/components/ui/primitives";
 import { Icon } from "@/components/ui/icons";
@@ -213,8 +214,8 @@ export function RequestsView() {
                         {row.learnerName || "Learner"}
                       </div>
                       <div className="mt-0.5 font-mono text-[11px] text-mute">
-                        {row.phone}
-                        {row.email ? ` · ${row.email}` : ""}
+                        <ContactDetail value={row.phone} kind="phone" />
+                        {row.email ? <> · <ContactDetail value={row.email} kind="email" /></> : ""}
                         {` · ${row.id}`}
                         {row.conversationId ? ` · ${row.conversationId}` : ""}
                       </div>

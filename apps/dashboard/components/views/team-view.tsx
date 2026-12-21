@@ -1,5 +1,6 @@
 "use client";
 
+import { ContactDetail } from "@/components/ui/contact-detail";
 import { useMemo, useState } from "react";
 import { useAuth } from "@/hooks/use-auth";
 import { useKFlow } from "@/hooks/use-kflow";
@@ -261,7 +262,7 @@ export function TeamView() {
                             {m.name}
                             {self ? <Pill tone="neutral">You</Pill> : null}
                           </b>
-                          <small className="text-xs text-mute">{m.email}</small>
+                          <small className="text-xs text-mute"><ContactDetail value={m.email} kind="email" /></small>
                         </span>
                       </div>
                     </td>

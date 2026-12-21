@@ -1,5 +1,6 @@
 "use client";
 
+import { ContactDetail } from "@/components/ui/contact-detail";
 import { useState } from "react";
 import { useKFlow } from "@/hooks/use-kflow";
 import { useConfirm } from "@/hooks/use-confirm";
@@ -151,7 +152,7 @@ export function DemoTab({ detail }: { detail: CourseDetailModel }) {
                       </Pill>
                     </div>
                     <div className="mt-1 text-[11.5px] text-mute">
-                      {joiner.phone} · {joiner.email} · {joiner.source} · Requested {formatDateTime(joiner.requestedAt)}
+                      <ContactDetail value={joiner.phone} kind="phone" /> · <ContactDetail value={joiner.email} kind="email" /> · {joiner.source} · Requested {formatDateTime(joiner.requestedAt)}
                     </div>
                     <p className="mt-1.5 text-[12px] text-ink-2">{joiner.note}</p>
                     {atLimit ? (
