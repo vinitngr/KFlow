@@ -2,7 +2,7 @@
 
 Verified against the live Kipps host on 2026-12-16 with the smoke script.
 Known Kipps-side mismatches from the original reference are listed in
-[`../../BUGS.md`](../../BUGS.md). Wire models live in
+[`../../kipps-config/BUGS.md`](../../kipps-config/BUGS.md). Wire models live in
 `packages/kipps-client/src/kflow_kipps_client/schemas.py`; default paths live in
 `endpoints.py` and can be overridden via `KippsConfig(endpoints=KippsEndpoints(...))`.
 

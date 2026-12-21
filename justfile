@@ -98,3 +98,23 @@ web-build:
 
 # Everything CI runs, locally.
 ci: api-test email-test web-check web-build
+
+# ---------------------------------------------------------------------------
+# Docker (infra/) — dashboard :3000, API :8000
+# ---------------------------------------------------------------------------
+
+# Build and start the local Docker Compose stack.
+docker-up:
+    docker compose -f infra/docker-compose.yml up --build
+
+# Stop the stack (keeps the SQLite volume).
+docker-down:
+    docker compose -f infra/docker-compose.yml down
+
+# Stop the stack and wipe the SQLite volume.
+docker-reset:
+    docker compose -f infra/docker-compose.yml down -v
+
+# Follow API + dashboard logs.
+docker-logs:
+    docker compose -f infra/docker-compose.yml logs -f api dashboard

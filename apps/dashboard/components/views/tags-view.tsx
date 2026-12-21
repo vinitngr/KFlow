@@ -8,7 +8,7 @@ import { useTags } from "@/hooks/use-tags";
 import { canManageTeam } from "@/lib/roles";
 import type { Contact, Tag } from "@/lib/types";
 import { AdminPanel, EmptyState, panelInputClass, panelSelectSmClass } from "@/components/course/course-ui";
-import { Button, Lozenge, SearchInput } from "@/components/ui/primitives";
+import { Button, Chip, Lozenge, SearchInput } from "@/components/ui/primitives";
 
 const TAG_TYPE_LABELS: Record<string, string> = {
   manual: "Manual",
@@ -51,6 +51,7 @@ export function TagsView() {
   } = useTags();
 
   const canEdit = canManageTeam(user?.role ?? "");
+  const [tab, setTab] = useState<"tags" | "contacts">("tags");
   const [newTagName, setNewTagName] = useState("");
   const [search, setSearch] = useState("");
   const [busy, setBusy] = useState<string | null>(null);
@@ -203,7 +204,17 @@ export function TagsView() {
             Loading tags and contacts…
           </div>
         ) : (
-          <div className="grid gap-[18px]">
+          <div>
+            <div className="mb-3.5 flex flex-wrap gap-1.5">
+              <Chip active={tab === "tags"} onClick={() => setTab("tags")}>
+                Tags
+              </Chip>
+              <Chip active={tab === "contacts"} onClick={() => setTab("contacts")}>
+                Contacts · {total}
+              </Chip>
+            </div>
+            <div className="grid gap-[18px]">
+            {tab === "tags" ? (
             <AdminPanel
               title="Tag catalog"
               sub="Manual tags can be assigned to contacts. Enrollment and unpaid/payment tags follow each learner's records."
@@ -212,7 +223,7 @@ export function TagsView() {
                   {canEdit ? (
                     <form onSubmit={handleCreateTag} className="flex items-center gap-2">
                       <input
-                        className={`${panelInputClass} w-44`}
+                        className={`${panelInputClass} w-64`}
                         value={newTagName}
                         placeholder="New tag name"
                         onChange={(event) => setNewTagName(event.target.value)}
@@ -233,58 +244,62 @@ export function TagsView() {
               {tags.length === 0 ? (
                 <EmptyState>No tags yet. Add a manual tag above; enrollment tags appear automatically.</EmptyState>
               ) : (
-                <table className="w-full border-collapse overflow-hidden rounded-lg border border-line">
-                  <thead>
-                    <tr>
-                      {["Tag", "Slug", "Type", "Kipps", ...(canEdit ? [""] : [])].map((heading, index) => (
-                        <th
-                          key={index}
-                          className="bg-col px-3 py-2 text-left text-[11px] font-semibold tracking-[0.06em] text-mute uppercase"
-                        >
-                          {heading}
-                        </th>
-                      ))}
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {tags.map((tag) => {
-                      const deletable = canEdit && (tag.type === "manual" || tag.type === "kipps");
-                      return (
-                        <tr key={tag.id} className="border-t border-line">
-                          <td className="px-3 py-2 text-[13px] font-medium">{tag.name}</td>
-                          <td className="px-3 py-2 font-mono text-xs text-mute">{tag.slug}</td>
-                          <td className="px-3 py-2">
-                            <Lozenge tone={tag.type === "manual" ? "brand" : tag.type === "kipps" ? "accent" : "neutral"}>
-                              {TAG_TYPE_LABELS[tag.type] ?? tag.type}
-                            </Lozenge>
-                          </td>
-                          <td className="px-3 py-2">
-                            <Lozenge tone={tag.kippsTagId ? "success" : "neutral"}>
-                              {tag.kippsTagId ? "Synced" : "Local"}
-                            </Lozenge>
-                          </td>
-                          {canEdit ? (
-                            <td className="px-3 py-2 text-right">
-                              {deletable ? (
-                                <Button
-                                  size="sm"
-                                  variant="ghost"
-                                  disabled={busy !== null}
-                                  onClick={() => void handleDeleteTag(tag)}
-                                >
-                                  Delete
-                                </Button>
-                              ) : null}
+                <div className="max-h-[calc(100vh-320px)] overflow-auto rounded-lg border border-line">
+                  <table className="w-full border-collapse">
+                    <thead className="sticky top-0 z-10">
+                      <tr>
+                        {["Tag", "Slug", "Type", "Kipps", ...(canEdit ? [""] : [])].map((heading, index) => (
+                          <th
+                            key={index}
+                            className="bg-col px-3 py-2 text-left text-[11px] font-semibold tracking-[0.06em] text-mute uppercase"
+                          >
+                            {heading}
+                          </th>
+                        ))}
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {tags.map((tag) => {
+                        const deletable = canEdit && (tag.type === "manual" || tag.type === "kipps");
+                        return (
+                          <tr key={tag.id} className="border-t border-line">
+                            <td className="px-3 py-2 text-[13px] font-medium">{tag.name}</td>
+                            <td className="px-3 py-2 font-mono text-xs text-mute">{tag.slug}</td>
+                            <td className="px-3 py-2">
+                              <Lozenge tone={tag.type === "manual" ? "brand" : tag.type === "kipps" ? "accent" : "neutral"}>
+                                {TAG_TYPE_LABELS[tag.type] ?? tag.type}
+                              </Lozenge>
                             </td>
-                          ) : null}
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
+                            <td className="px-3 py-2">
+                              <Lozenge tone={tag.kippsTagId ? "success" : "neutral"}>
+                                {tag.kippsTagId ? "Synced" : "Local"}
+                              </Lozenge>
+                            </td>
+                            {canEdit ? (
+                              <td className="px-3 py-2 text-right">
+                                {deletable ? (
+                                  <Button
+                                    size="sm"
+                                    variant="ghost"
+                                    disabled={busy !== null}
+                                    onClick={() => void handleDeleteTag(tag)}
+                                  >
+                                    Delete
+                                  </Button>
+                                ) : null}
+                              </td>
+                            ) : null}
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
               )}
             </AdminPanel>
+            ) : null}
 
+            {tab === "contacts" ? (
             <AdminPanel
               title={`Contacts · ${total}`}
               sub="Assign manual tags here; enrollment and unpaid tags update from their source records."
@@ -306,9 +321,9 @@ export function TagsView() {
                   {search.trim() ? "No contacts match that search." : "No contacts yet."}
                 </EmptyState>
               ) : (
-                <div className="overflow-x-auto rounded-lg border border-line">
+                <div className="max-h-[calc(100vh-320px)] overflow-auto rounded-lg border border-line">
                   <table className="w-full table-fixed border-collapse">
-                    <thead>
+                    <thead className="sticky top-0 z-10">
                       <tr>
                         {["Contact", "Tags", "Kipps"].map((heading) => (
                           <th
@@ -410,6 +425,8 @@ export function TagsView() {
                 </div>
               )}
             </AdminPanel>
+            ) : null}
+            </div>
           </div>
         )}
       </div>

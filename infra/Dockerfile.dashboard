@@ -1,0 +1,34 @@
+# KFlow dashboard (Next.js 16) image.
+# Build context: repository root. Dockerfile: infra/Dockerfile.dashboard.
+# Example: docker build -f infra/Dockerfile.dashboard -t kflow-dashboard .
+
+FROM oven/bun:1.2.10 AS builder
+
+WORKDIR /app
+
+ENV NEXT_TELEMETRY_DISABLED=1
+
+COPY apps/dashboard/package.json apps/dashboard/bun.lock ./
+RUN bun install --frozen-lockfile
+
+COPY apps/dashboard/ ./
+
+# Server-side proxy target used by next.config.ts rewrites and proxy.ts.
+# In Docker Compose this is the `api` service on the shared network.
+ARG KFLOW_API_URL=http://api:8000
+ENV KFLOW_API_URL=$KFLOW_API_URL
+
+RUN bun run build
+
+FROM oven/bun:1.2.10 AS runner
+
+WORKDIR /app
+
+ENV NODE_ENV=production \
+    NEXT_TELEMETRY_DISABLED=1
+
+COPY --from=builder /app ./
+
+EXPOSE 3000
+
+CMD ["bun", "run", "start", "--", "-H", "0.0.0.0", "-p", "3000"]

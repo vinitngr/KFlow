@@ -1,0 +1,70 @@
+# Local Docker Compose stack for KFlow.
+#
+# Usage (from repo root):
+#   docker compose -f infra/docker-compose.yml up --build
+#
+# Dashboard: http://localhost:3000
+# API docs:  http://localhost:8000/api/docs
+#
+# Optional credentials can be exported in your shell or placed in infra/.env:
+#   KIPPS_API_TOKEN=...  KIPPS_TOOL_KEY=...  KFLOW_BREVO_API_KEY=...
+# Razorpay test keys are configured in Dashboard → Settings → Payments.
+
+name: kflow
+
+services:
+  api:
+    build:
+      context: ..
+      dockerfile: infra/Dockerfile.api
+    environment:
+      KFLOW_ENV: ${KFLOW_ENV:-development}
+      KFLOW_DATABASE_URL: sqlite:////app/data/kflow.db
+      KFLOW_AUTO_CREATE_TABLES: "true"
+      KFLOW_PUBLIC_URL: ${KFLOW_PUBLIC_URL:-http://localhost:3000}
+      KFLOW_API_PUBLIC_URL: ${KFLOW_API_PUBLIC_URL:-http://localhost:8000}
+      KFLOW_SESSION_COOKIE_NAME: ${KFLOW_SESSION_COOKIE_NAME:-kflow_session}
+      KFLOW_COOKIE_SECURE: ${KFLOW_COOKIE_SECURE:-false}
+      KFLOW_EXPOSE_PASSWORD_LINKS: ${KFLOW_EXPOSE_PASSWORD_LINKS:-true}
+      KFLOW_CORS_ORIGINS: ${KFLOW_CORS_ORIGINS:-}
+      KFLOW_LOG_LEVEL: ${KFLOW_LOG_LEVEL:-INFO}
+      KFLOW_LOG_FORMAT: ${KFLOW_LOG_FORMAT:-}
+      KFLOW_BOOTSTRAP_TOKEN: ${KFLOW_BOOTSTRAP_TOKEN:-}
+      KFLOW_WORKSPACE_NAME: ${KFLOW_WORKSPACE_NAME:-Kipps.ai}
+      KFLOW_SUPPORT_EMAIL: ${KFLOW_SUPPORT_EMAIL:-}
+      KFLOW_EMAIL_FROM_NAME: ${KFLOW_EMAIL_FROM_NAME:-Kipps Support}
+      KFLOW_EMAIL_FROM_ADDRESS: ${KFLOW_EMAIL_FROM_ADDRESS:-}
+      KFLOW_BREVO_API_KEY: ${KFLOW_BREVO_API_KEY:-}
+      KFLOW_EMAIL_LINK_SECRET: ${KFLOW_EMAIL_LINK_SECRET:-}
+      KFLOW_EMAIL_LINK_TTL_HOURS: ${KFLOW_EMAIL_LINK_TTL_HOURS:-72}
+      KFLOW_KIPPS_INBOX_URL: ${KFLOW_KIPPS_INBOX_URL:-https://app.kipps.ai/whatsapp-logs?phone=number}
+      KIPPS_API_TOKEN: ${KIPPS_API_TOKEN:-}
+      KIPPS_API_BASE_URL: ${KIPPS_API_BASE_URL:-https://backend.kipps.ai}
+      KIPPS_API_TIMEOUT_MS: ${KIPPS_API_TIMEOUT_MS:-10000}
+      KIPPS_API_MAX_RETRIES: ${KIPPS_API_MAX_RETRIES:-2}
+      KIPPS_CONTACT_SYNC_ENABLED: ${KIPPS_CONTACT_SYNC_ENABLED:-true}
+      KIPPS_TOOL_KEY: ${KIPPS_TOOL_KEY:-}
+    ports:
+      - "8000:8000"
+    volumes:
+      - kflow-data:/app/data
+    restart: unless-stopped
+
+  dashboard:
+    build:
+      context: ..
+      dockerfile: infra/Dockerfile.dashboard
+      args:
+        KFLOW_API_URL: http://api:8000
+    environment:
+      KFLOW_API_URL: http://api:8000
+      KFLOW_SESSION_COOKIE_NAME: ${KFLOW_SESSION_COOKIE_NAME:-kflow_session}
+    ports:
+      - "3000:3000"
+    depends_on:
+      api:
+        condition: service_healthy
+    restart: unless-stopped
+
+volumes:
+  kflow-data:

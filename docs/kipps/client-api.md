@@ -5,7 +5,7 @@
 > **Contacts, tags, assignees, and custom fields** were verified live against
 > `https://backend.kipps.ai` on 2026-12-16. Live behaviour and known Kipps-side
 > mismatches are in [`contacts-api.md`](./contacts-api.md) and
-> [`../../BUGS.md`](../../BUGS.md). They are implemented in
+> [`../../kipps-config/BUGS.md`](../../kipps-config/BUGS.md). They are implemented in
 > `packages/kipps-client/`.
 >
 > **Messaging, templates, conversations, voice, and events** are still **TBD**:

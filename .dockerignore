@@ -1,0 +1,20 @@
+# Build context is the repository root (see infra/docker-compose.yml).
+.git
+.gitignore
+.github
+.dev
+.env
+.env.*
+**/__pycache__
+**/*.py[cod]
+**/.pytest_cache
+**/*.egg-info
+**/.venv
+**/node_modules
+**/.next
+**/*.tsbuildinfo
+next-env.d.ts
+data
+docs
+scripts
+kipps-config

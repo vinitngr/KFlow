@@ -9,6 +9,9 @@
 
 ## Setup
 
+> Quick-start version (local + Docker, first-run claim, troubleshooting):
+> [`setup.md`](./setup.md).
+
 ### Dashboard (`apps/dashboard`)
 
 ```bash
@@ -50,8 +53,11 @@ python3 -m venv .venv
 > notification SSE stream stays open, and uvicorn otherwise waits on that
 > connection forever during a reload. Browsers reconnect automatically.
 
-The API runs at <http://localhost:8000>. Copy `.env.example` values into
-`apps/api/.env` and the dashboard's `.env.local`. Never commit real values.
+The API runs at <http://localhost:8000>. Copy the repo-root `.env.example` to
+`.env` (`cp .env.example .env`); FastAPI loads that file regardless of CWD. The
+dashboard reads `KFLOW_API_URL` / `KFLOW_SESSION_COOKIE_NAME` from
+`apps/dashboard/.env.local` if present (optional locally; defaults match the
+dev servers). Never commit real values.
 
 The dashboard proxies `/api/*` to `KFLOW_API_URL` (default
 `http://localhost:8000`) and validates the session cookie in `proxy.ts` before
@@ -60,7 +66,9 @@ rendering app pages.
 ## Commands
 
 Or use the justfile from the repo root: `just` lists everything, and `just ci`
-runs what CI runs. Run `just api` / `just web` for the dev servers.
+runs what CI runs. Run `just api` / `just web` for the dev servers, and
+`just docker-up` / `just docker-down` / `just docker-reset` for the Docker
+Compose stack in [`../infra/`](../infra/README.md).
 
 ### Dashboard
 
@@ -91,32 +99,38 @@ dashboard. See `.env.example`.
 
 | Variable | Required for | Notes |
 | --- | --- | --- |
-| `KIPPS_API_BASE_URL` | outbound | **TBD** — value from Kipps |
-| `KIPPS_API_TOKEN` | outbound | We have a token; exact header/usage **TBD** |
-| `KIPPS_WORKSPACE_ID` | outbound | Only if Kipps requires it (**TBD**) |
-| `KIPPS_PHONE_NUMBER_ID` | outbound | Only if Kipps requires it (**TBD**) |
-| `KIPPS_TOOL_KEY` | inbound | Shared key for tool calls; also HMAC secret |
-| `KIPPS_WEBHOOK_SECRET` | inbound | HMAC secret for events |
-| `KIPPS_API_TIMEOUT_MS` | outbound | Ours; default 10000 |
-| `KIPPS_API_MAX_RETRIES` | outbound | Ours; default 2 |
-| `KIPPS_ALLOW_INSECURE_DEV_AUTH` | local only | Ignored in production |
-| `KFLOW_PUBLIC_URL` | links | Public base URL used in setup/reset links |
-| `KFLOW_API_URL` | dashboard | Next.js rewrite/proxy target; default `http://localhost:8000` |
+| `KFLOW_ENV` | API | `development` (default) or `production`; production forces secure cookies + JSON logs |
 | `KFLOW_DATABASE_URL` | API | SQLAlchemy URL; default `sqlite:///./data/kflow.db` anchored at the repo root |
+| `KFLOW_AUTO_CREATE_TABLES` | API | Create missing tables at boot; default `true` |
+| `KFLOW_PUBLIC_URL` | links | Public dashboard base URL used in claim/invite/reset links |
+| `KFLOW_API_PUBLIC_URL` | webhooks | Public API base URL; Razorpay webhook URL in Settings derives from it |
+| `KFLOW_LOG_LEVEL` / `KFLOW_LOG_FORMAT` | API | Log level + `dev` / `json` / empty auto |
+| `KFLOW_CORS_ORIGINS` | API | Comma-separated extra origins; same-origin proxying needs none |
+| `KFLOW_BOOTSTRAP_TOKEN` | API | Optional fixed first-run claim token; unset = random per fresh DB |
 | `KFLOW_SESSION_COOKIE_NAME` | API + dashboard | Cookie name; default `kflow_session` |
 | `KFLOW_SESSION_TTL_HOURS` | API | Session lifetime; default 168 (7 days) |
 | `KFLOW_COOKIE_SECURE` | API | Force Secure cookies; defaults to on in production |
 | `KFLOW_PASSWORD_TOKEN_TTL_MINUTES` | API | Setup/reset link lifetime; default 60 |
 | `KFLOW_EXPOSE_PASSWORD_LINKS` | API | Dev only; returns setup/reset URLs in responses. Forced off in production |
-| `KFLOW_BOOTSTRAP_TOKEN` | API | Optional fixed first-run claim token; unset = random per fresh DB |
-| `KFLOW_CORS_ORIGINS` | API | Comma-separated extra origins; same-origin proxying needs none |
 | `KFLOW_WORKSPACE_NAME` / `KFLOW_SUPPORT_EMAIL` | API | Seed the settings row on first boot; the DB takes over afterwards |
 | `KFLOW_EMAIL_FROM_NAME` / `KFLOW_EMAIL_FROM_ADDRESS` | API | Seed values for the email sender identity |
-| `KFLOW_BREVO_API_KEY` | API | Brevo transactional email key; unset = console sender (logs only) |
+| `KFLOW_BREVO_API_KEY` | API | Fallback Brevo key; Settings → Email key takes precedence. Unset = console sender |
 | `KFLOW_EMAIL_LINK_SECRET` | API | HMAC secret for signed escalation email action links. Required in production; dev uses a stable fallback |
 | `KFLOW_EMAIL_LINK_TTL_HOURS` | API | Expiry for escalation email action links; default 72 |
-| `KFLOW_API_PUBLIC_URL` | API | Public API base URL; webhook URL in Settings derives from it |
-| `KFLOW_KIPPS_INBOX_URL` | API | Kipps WhatsApp chat URL template shown (read-only) in Settings |
+| `KFLOW_KIPPS_INBOX_URL` | API | Kipps WhatsApp chat URL template shown read-only in Settings |
+| `KFLOW_API_URL` | dashboard | Next.js rewrite/proxy target; default `http://localhost:8000` |
+| `KIPPS_API_TOKEN` | outbound | Kipps contacts/tags mirror token; empty disables mirroring (local writes still succeed) |
+| `KIPPS_API_BASE_URL` | outbound | Verified Kipps API base; default `https://backend.kipps.ai` |
+| `KIPPS_API_TIMEOUT_MS` / `KIPPS_API_MAX_RETRIES` | outbound | Client timeout/retry settings; defaults 10000 / 2 |
+| `KIPPS_CONTACT_SYNC_ENABLED` | outbound | Toggle best-effort contact/tag mirroring; default `true` |
+| `KIPPS_TOOL_KEY` | inbound | Seeds the first hashed API key on boot when no key exists yet; then DB keys win |
+
+Razorpay test keys are **not** env vars — set them in Dashboard → Settings →
+Payments (write-only, stored in workspace settings).
+
+Unused design-era variables (`KIPPS_WORKSPACE_ID`, `KIPPS_PHONE_NUMBER_ID`,
+`KIPPS_WEBHOOK_SECRET`, `KIPPS_ALLOW_INSECURE_DEV_AUTH`) were removed from
+`.env.example`; none are read by the current code.
 
 Do not fill in Kipps' API shape from memory or from WhatsApp Cloud API docs.
 Unknown outbound details stay `TBD` in `docs/kipps/discovery-log.md`.
@@ -308,31 +322,33 @@ strict CSP so inline scripts can never run.
 
 ## Testing strategy
 
-The API test runner is **pytest**; run `pytest` from `apps/api`. Existing
-coverage:
+The API and Python packages use **pytest**. Tests never touch the network:
+Razorpay and Kipps clients inject fake transports.
 
+```bash
+just api-test        # API suite (in-memory SQLite fixtures)
+just email-test      # packages/email
+
+# Extra package suites (run with the API virtualenv)
+cd apps/api
+.venv/bin/python -m pytest ../../packages/core/tests -q
+.venv/bin/python -m pytest ../../packages/kipps-client/tests -q
+.venv/bin/python -m pytest ../../packages/payments/tests -q
 ```
-tests/
-  conftest.py                 # app/client fixtures (in-memory SQLite)
-  test_auth_routes.py         # admin 401, login/me/logout, token-at-rest
-  test_password_flows.py      # invite→setup, forgot→reset, single-use tokens
-  test_http_conventions.py    # error envelope, request id, security headers
-  test_services_auth.py       # hashing, sessions, tokens (service level)
-  test_bootstrap.py           # app factory, bootstrap user idempotency
-  test_config.py              # KFLOW_* settings behaviour
-  test_logging.py             # JSON formatter + redaction
-```
 
-Planned coverage as features land:
+Coverage highlights (38 API test modules):
 
-1. Refund policy boundaries (window, progress, amount gate).
-2. Routing score and skip rules.
-3. Kipps tool auth: valid key, invalid key, stale HMAC, bad signature.
-4. Tool schema validation and error envelopes.
-5. Kipps client retries/timeout with a fake transport.
-6. Idempotency and duplicate refund prevention.
+- **Auth/team/settings:** login, sessions, Owner claim bootstrap, invite →
+  setup, forgot → reset, roles, settings, branding.
+- **Courses/contacts/tags:** catalog CRUD, batches/calendar, learners/demo,
+  contact identity/dedupe, tag rules + Kipps mirror sync.
+- **Payments/refunds/demand:** order state machine, Razorpay adapter + webhook
+  signature/replay, refund policy + tools, demand dedupe + tags.
+- **Tools/HTTP contracts:** API-key auth, tool schemas/envelopes, learner
+  context, escalations, SSE notifications, logging redaction, error envelopes.
 
-Dashboard UI tests are not set up yet.
+Dashboard: TypeScript check + production build run in CI; UI tests are not set
+up yet.
 
 ## CI
 
@@ -340,7 +356,7 @@ Dashboard UI tests are not set up yet.
 
 | Job | Steps |
 | --- | --- |
-| `api` | Python 3.12, `pip install -r apps/api/requirements.txt`, `pytest` |
+| `api` | Python 3.12, `pip install -r apps/api/requirements.txt`, API `pytest`, email tests, core tests |
 | `dashboard` | Bun 1.2.10, `bun install --frozen-lockfile`, `tsc --noEmit`, `next build` |
 
 Update this file when new surfaces land (lint for the dashboard once the demo

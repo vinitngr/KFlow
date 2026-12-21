@@ -11,40 +11,52 @@ full request/response contracts live in
 
 ## Endpoints
 
+Live tool routes are served by FastAPI under `/api/tools/*` (one route per
+tool). See [`tools-catalog.md`](./tools-catalog.md) for the route table and
+[`diagrams/tool-call-flow.md`](./diagrams/tool-call-flow.md) for the request
+flow.
+
 | Method | Path | Purpose |
 | --- | --- | --- |
-| `GET` | `/api/kipps/tools` | Tool manifest |
-| `POST` | `/api/kipps/tools` | Execute a tool |
-| `POST` | `/api/kipps/events` | Receive Kipps events (payload TBD) |
-| `GET` | `/api/kipps/health` | Config/health presence |
+| `POST` | `/api/tools/<tool>` | Execute one tool (API key required) |
+| `GET` | `/api/tools/openapi.json` | Tools-only OpenAPI schema |
+| `GET` | `/api/tools/docs` | Tools Swagger UI |
+| `GET` | `/health` | Liveness (`/api/admin/health` is the authenticated health check) |
 
-Served by the FastAPI app in `apps/api`. Auth is defined in
-[`kipps/authentication.md`](./kipps/authentication.md).
+Auth is defined in [`kipps/authentication.md`](./kipps/authentication.md):
+`Authorization: Bearer <api key>` or `X-API-Key: <api key>`. The legacy design
+path `/api/kipps/tools` is not exposed; use the live routes above.
+
+> **Events:** `POST /api/kipps/events` is still a design contract; the receiver
+> is not wired because Kipps' event payload shape is **TBD**.
 
 ## Tools
 
-| Tool | Purpose | Contract | Backing rule |
+| Tool | Route | Contract | Backing rule |
 | --- | --- | --- | --- |
-| `get_learner_context` | Find records for the conversation phone | [`tools-api.md`](./kipps/tools-api.md#get_learner_context) | Read-only phone-scoped service |
-| `request_demo` | Register a demo prospect | [`tools-api.md`](./kipps/tools-api.md#request_demo) | `packages/core` (demo admission) |
-| `lookup_order` | Find an order by phone/order id | [`tools-api.md`](./kipps/tools-api.md#lookup_order) | `packages/core` (order lookup) |
-| `get_refund_status` | Check a refund claim | [`tools-api.md`](./kipps/tools-api.md#get_refund_status) | `packages/core` (refund state) |
-| `create_refund_request` | Open a refund claim for the team | [`tools-api.md`](./kipps/tools-api.md#create_refund_request) | `packages/core` (refund policy) |
-| `search_courses` | Find courses by topic/level | [`tools-api.md`](./kipps/tools-api.md#search_courses) | `packages/core` (course search) |
-| `join_waitlist` | Record unmet-course demand | [`tools-api.md`](./kipps/tools-api.md#join_waitlist) | `packages/core` (demand dedupe) |
-| `escalate_conversation` | Route a conversation to a person | [`tools-api.md`](./kipps/tools-api.md#escalate_conversation) | `packages/core` (routing) |
-| `send_whatsapp_message` | Send text/template via Kipps | [`tools-api.md`](./kipps/tools-api.md#send_whatsapp_message) | `packages/kipps-client` (**blocked on Kipps**) |
-
-Refund intake and phone-locked status tools are implemented in FastAPI. Other
-tools in this index remain contract designs unless their implementation is
-listed in the project state table.
+| `ping` | `/api/tools/ping` | [tools-api.md](./kipps/tools-api.md) | Connectivity + discovery |
+| `search_courses` | `/api/tools/courses/search` | [tools-api.md](./kipps/tools-api.md#search_courses) | `packages/core` course search |
+| `get_course` | `/api/tools/courses/get` | [tools-api.md](./kipps/tools-api.md#get_course) | Live-course serializer |
+| `get_learner_context` | `/api/tools/get_learner_context` | [tools-api.md](./kipps/tools-api.md#get_learner_context) | Phone-scoped read service |
+| `request_demo` | `/api/tools/request_demo` | [tools-api.md](./kipps/tools-api.md#request_demo) | `packages/core` demo admission |
+| `enroll_learner` | `/api/tools/enroll_learner` | [tools-api.md](./kipps/tools-api.md) | `packages/core` enrollment + payments |
+| `create_order` | `/api/tools/create_order` | [tools-api.md](./kipps/tools-api.md) | `packages/core` order rules |
+| `check_payment_status` | `/api/tools/check_payment_status` | [tools-api.md](./kipps/tools-api.md) | Order state + webhook truth |
+| `regenerate_payment_link` | `/api/tools/regenerate_payment_link` | [tools-api.md](./kipps/tools-api.md) | Gateway + regeneration policy |
+| `join_waitlist` | `/api/tools/waitlist` | [tools-api.md](./kipps/tools-api.md#join_waitlist) | `packages/core` demand dedupe |
+| `create_refund_request` | `/api/tools/create_refund_request` | [tools-api.md](./kipps/tools-api.md#create_refund_request) | `packages/core` refund policy |
+| `get_refund_status` | `/api/tools/refund_status` | [tools-api.md](./kipps/tools-api.md#get_refund_status) | Refund state machine |
+| `request_team_help` | `/api/tools/team_help` | [tools-api.md](./kipps/tools-api.md) | Team request service |
+| `escalate_conversation` | `/api/tools/escalate_conversation` | [tools-api.md](./kipps/tools-api.md#escalate_conversation) | `packages/core` routing |
+| `send_whatsapp_message` | — | [tools-api.md](./kipps/tools-api.md#send_whatsapp_message) | **Blocked on Kipps outbound** |
 
 ## Adding a tool
 
-1. Add the contract to `kipps/tools-api.md` and a row here.
+1. Add the contract to `kipps/tools-api.md` and a row here + in
+   `tools-catalog.md`.
 2. Add the pure rule to `packages/core/` if needed.
 3. Add `apps/api/routes/tools/<tool_name>.py` and register it.
-4. Add tests.
+4. Add tests + agent-facing JSON in `kipps-config/tools/`.
 5. Update the manifest and docs.
 
 See [`development.md`](./development.md#how-to-add-a-business-tool).

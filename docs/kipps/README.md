@@ -39,28 +39,30 @@ with WhatsApp Cloud API shapes.
 
 | Method | Path | Purpose | Doc |
 | --- | --- | --- | --- |
-| `GET` | `/api/kipps/tools` | Tool manifest | [`tools-api.md`](./tools-api.md) |
-| `POST` | `/api/kipps/tools` | Execute a tool | [`tools-api.md`](./tools-api.md) |
-| `POST` | `/api/kipps/events` | Receive events (planned; Kipps delivery TBD) | [`events-api.md`](./events-api.md) |
-| `GET` | `/api/kipps/health` | Health/config presence | this file |
+| `POST` | `/api/tools/<tool>` | Execute one tool (one route per tool) | [`../tools-catalog.md`](../tools-catalog.md) · [`tools-api.md`](./tools-api.md) |
+| `GET` | `/api/tools/openapi.json` | Tools-only OpenAPI schema | [`tools-api.md`](./tools-api.md) |
+| `GET` | `/api/tools/docs` | Tools Swagger UI | [`tools-api.md`](./tools-api.md) |
+| `POST` | `/api/kipps/events` | Receive events (design only; Kipps delivery TBD) | [`events-api.md`](./events-api.md) |
+| `GET` | `/health` | Liveness; authenticated config check at `/api/admin/health` | this file |
 
-Auth: our header/signature scheme, documented in
-[`authentication.md`](./authentication.md). The exact credential Kipps will
-send is a joint decision; the server side is ours.
+Auth: hashed KFlow API keys (`Authorization: Bearer <key>` or `X-API-Key:
+<key>`), documented in [`authentication.md`](./authentication.md). Tool routes
+verify the key before parsing business input and are phone-locked per learner.
 
-### Outbound — KFlow → Kipps (Kipps' API, not yet known)
+### Outbound — KFlow → Kipps (Kipps' API)
 
 | Capability | Endpoint | Status |
 | --- | --- | --- |
+| Contacts, tags, assignees, custom fields | Verified Kipps contacts API | implemented in `packages/kipps-client`; best-effort tag mirror |
 | Send a message | `TBD` | waiting for Kipps API docs |
 | Send a template | `TBD` | waiting for Kipps API docs |
 | Read conversations | `TBD` | waiting for Kipps API docs |
 | Place a voice call | `TBD` | waiting for Kipps API docs |
 
-What we know for sure: we have a **Kipps API token** and will call Kipps from
-the server. The base URL, paths, auth header, payloads, responses, and error
-codes are **not documented yet**. See [`client-api.md`](./client-api.md) for the
-information we need and the internal interface we will implement once known.
+We have a **Kipps API token** (`KIPPS_API_TOKEN`, server-only) and call the
+verified contacts API from `packages/kipps-client`. Messaging, conversation
+read, voice, and event payload shapes are **not verified yet** and stay `TBD` in
+[`discovery-log.md`](./discovery-log.md).
 
 ## What is ours vs theirs
 
@@ -77,58 +79,55 @@ information we need and the internal interface we will implement once known.
 
 ## Where the code lives
 
-The public HTTP paths (`/api/kipps/...`) are unchanged. They are served by the
-FastAPI app, not the Next.js dashboard.
+The FastAPI app serves both the dashboard admin API and the Kipps tool API.
+The Next.js dashboard is UI only.
 
 | Concern | Location | Status |
 | --- | --- | --- |
-| Tool routes + manifest | `apps/api/routes/tools/` | planned, not built |
-| Admin API for the dashboard | `apps/api/routes/admin/` | planned, not built |
-| Event receiver | `apps/api/routes/` (file TBD) | planned, not built |
-| Jobs (reminders, sweeper, polling) | `apps/api/jobs/` | planned, not built |
-| Inbound auth, logging, errors | `apps/api/plugins/` | planned, not built |
-| Outbound Kipps client | `packages/kipps-client/` | not built; Kipps API TBD |
-| Pure business rules | `packages/core/` | planned, not built |
-| Persistence | `packages/db/` | planned; DB tooling TBD |
-| Shared wire contracts | `packages/shared/` | planned; schema strategy TBD |
-| Dashboard | `apps/dashboard/` | working demo, UI only |
+| Tool routes | `apps/api/src/kflow_api/routes/tools/` | implemented (see [`../tools-catalog.md`](../tools-catalog.md)) |
+| Admin API for the dashboard | `apps/api/src/kflow_api/routes/admin/` | implemented |
+| Event receiver | `apps/api/src/kflow_api/routes/` | design only (Kipps payload TBD) |
+| Jobs (reminders, sweeper, polling) | — | not started |
+| Inbound auth, logging, errors | `apps/api/src/kflow_api/plugins/` | implemented (hashed API keys, request id, redaction) |
+| Outbound Kipps client | `packages/kipps-client/` | contacts/tags SDK implemented; messaging/voice/events TBD |
+| Pure business rules | `packages/core/` | implemented |
+| Persistence | `packages/db/` | SQLAlchemy models + SQLite (dev migrations at boot) |
+| Shared wire contracts | `packages/shared/` + API Pydantic schemas | API schemas are source of truth; minimal shared TS types |
+| Dashboard | `apps/dashboard/` | working; live on most domains, some demo panels remain |
 
 No dashboard component may call Kipps. All outbound traffic goes through
 `packages/kipps-client` inside the API.
 
-## Environment (planned)
+## Environment (server-only, repo-root `.env`)
 
-Server-only. Values marked TBD depend on Kipps' docs.
+See [`../../.env.example`](../../.env.example) for the complete list.
 
 ```bash
-# Outbound — we have a token; exact usage TBD
-KIPPS_API_TOKEN=...
-KIPPS_API_BASE_URL=            # TBD: Kipps base URL
-KIPPS_WORKSPACE_ID=            # if Kipps requires it
-KIPPS_PHONE_NUMBER_ID=         # if Kipps requires it
-
-# Inbound — ours
-KIPPS_TOOL_KEY=...             # Kipps -> KFlow tool calls
-KIPPS_WEBHOOK_SECRET=...       # Kipps -> KFlow events
-
-# Client behaviour (ours)
+# Outbound — contacts/tags mirror (verified API)
+KIPPS_API_TOKEN=
+KIPPS_API_BASE_URL=https://backend.kipps.ai
 KIPPS_API_TIMEOUT_MS=10000
 KIPPS_API_MAX_RETRIES=2
-KIPPS_ALLOW_INSECURE_DEV_AUTH=false
+KIPPS_CONTACT_SYNC_ENABLED=true
+
+# Inbound — Kipps -> KFlow tools (hashed API keys in DB; env seeds first key)
+KIPPS_TOOL_KEY=
+
+# Public URLs
 KFLOW_PUBLIC_URL=http://localhost:3000
+KFLOW_API_PUBLIC_URL=http://localhost:8000
 ```
 
 ## Status
 
 | Area | Status |
 | --- | --- |
-| Tool API contract | Designed (our side) |
-| Tool auth | Designed (our side) |
-| Event receiver | Designed (our side) |
-| Event payloads | TBD from Kipps |
-| Outbound client | Not started; waiting for Kipps API |
-| Sending messages | Our flow designed; Kipps call TBD |
-| Voice | TBD from Kipps |
+| Tool API routes | Implemented under `/api/tools/*` (courses, payments, demand, refunds, demo, learner context, team help, escalations, ping) |
+| Tool auth | Implemented: hashed API keys, seeded from `KIPPS_TOOL_KEY` on first boot |
+| Event receiver | Design only; payloads TBD from Kipps |
+| Outbound contacts/tags mirror | Implemented with read-merge-PATCH + failure tolerance |
+| Outbound send/template/conversation/voice | TBD from Kipps — not implemented |
+| Dashboard | Working against real APIs for most domains |
 
 ## Documents
 

@@ -11,21 +11,29 @@ This is **our** API. Kipps calls it when the AI needs a business action.
 > Kipps' outbound API is confirmed; see
 > [`discovery-log.md`](./discovery-log.md).
 
-## Endpoints
+## Live endpoints
+
+Tool routes are implemented as one endpoint per tool under `/api/tools/*`.
+Each route takes that tool's input model directly as the JSON request body and
+returns a typed result (`{ ok: true, summary, ... }` or the standard error
+envelope). See [`../tools-catalog.md`](../tools-catalog.md) for the live route
+table and OpenAPI at `GET /api/tools/openapi.json` / `GET /api/tools/docs`.
 
 | Method | Path | Purpose |
 | --- | --- | --- |
-| `GET` | `/api/kipps/tools` | Tool manifest (names, descriptions, input schemas) |
-| `POST` | `/api/kipps/tools` | Execute one tool |
+| `POST` | `/api/tools/<tool route>` | Execute one tool (see catalog) |
+| `GET` | `/api/tools/openapi.json` | Tools-only OpenAPI schema |
+| `GET` | `/api/tools/docs` | Tools Swagger UI |
 
-The paths are the public contract. They are served by the FastAPI app in
-`apps/api`; each tool gets a file under `apps/api/routes/tools/`, and pure rules
-live in `packages/core/`. The Next.js dashboard does not serve these routes.
+Auth: `Authorization: Bearer <kflow_live_…>` or `X-API-Key: <key>` — hashed
+keys in DB, seeded once from `KIPPS_TOOL_KEY` if no key exists. See
+[`authentication.md`](./authentication.md).
 
-Auth: every request needs `x-kipps-tool-key`, a bearer key, or an HMAC
-signature. See [`authentication.md`](./authentication.md).
+> **Design reference below.** The envelope/manifest examples in the rest of
+> this file describe our original single-endpoint design. The live API uses the
+> per-tool routes above; use the catalog + OpenAPI for current inputs.
 
-## Execute request
+## Execute request (original envelope design)
 
 Preferred envelope:
 

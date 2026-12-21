@@ -87,7 +87,7 @@ Everything below is **not** confirmed unless a row says `verified`.
 ## Live verification notes (2026-12-16 smoke)
 
 Live host differed from the reference in several places; details are in
-[`../../BUGS.md`](../../BUGS.md) and [`contacts-api.md`](./contacts-api.md).
+[`../../kipps-config/BUGS.md`](../../kipps-config/BUGS.md) and [`contacts-api.md`](./contacts-api.md).
 Key facts: UUID string ids, `PATCH` contact `tags` takes **tag names** (full
 replacement; unknown names auto-create tags), `view-details` is sparse with
 tag-name strings and returns `200` with an all-null `id` for unknown phones

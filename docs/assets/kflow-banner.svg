@@ -1,0 +1,66 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="320" viewBox="0 0 1200 320" role="img" aria-labelledby="title desc">
+  <title id="title">KFlow — the business brain behind WhatsApp-first edtech</title>
+  <desc id="desc">Kipps.ai handles WhatsApp conversations; KFlow runs courses, payments, refunds, demand, and team operations.</desc>
+
+  <rect width="1200" height="320" rx="16" fill="#09090b" />
+  <rect x="0.5" y="0.5" width="1199" height="319" rx="15.5" fill="none" stroke="#27272a" />
+
+  <defs>
+    <pattern id="dots" width="24" height="24" patternUnits="userSpaceOnUse">
+      <circle cx="1" cy="1" r="1" fill="#27272a" />
+    </pattern>
+  </defs>
+  <rect width="1200" height="320" rx="16" fill="url(#dots)" opacity="0.55" />
+
+  <g transform="translate(64, 68)" font-family="Inter, ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif">
+    <g transform="translate(0, 0)">
+      <rect width="120" height="120" rx="24" fill="#18181b" stroke="#27272a" />
+      <g transform="translate(17, 14) scale(1.38)" color="#fafafa">
+        <path d="M22 11 H42 Q53 11 53 22 V33 Q53 44 42 44 H32 L21 54 V44 Q11 44 11 33 V22 Q11 11 22 11 Z" fill="currentColor" />
+        <polygon points="32,16 46,23 32,30 18,23" fill="#09090b" />
+        <path d="M24 27 V33 Q32 38 40 33 V27 L32 30.5 Z" fill="#09090b" />
+        <path d="M46 23 V32" stroke="#09090b" stroke-width="2" stroke-linecap="round" fill="none" />
+        <circle cx="46" cy="33.5" r="2.2" fill="#06b6d4" />
+        <path d="M28 53 C36 57 46 55 51 48" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" opacity="0.9" />
+        <circle cx="53.5" cy="44.5" r="3.2" fill="#eab308" />
+      </g>
+    </g>
+
+    <text x="148" y="54" fill="#fafafa" font-size="52" font-weight="700" letter-spacing="-1.6">KFlow</text>
+    <text x="148" y="88" fill="#a1a1aa" font-size="18" font-weight="500" letter-spacing="-0.2">WhatsApp-first edtech operations</text>
+
+    <text x="0" y="156" fill="#e4e4e7" font-size="20" font-weight="500" letter-spacing="-0.3">The business brain behind WhatsApp-first edtech.</text>
+    <text x="0" y="186" fill="#a1a1aa" font-size="15">Kipps.ai owns the conversation. KFlow runs enrollments, payments,</text>
+    <text x="0" y="208" fill="#a1a1aa" font-size="15">refunds, learner demand, and your team workspace.</text>
+  </g>
+
+  <line x1="696" y1="48" x2="696" y2="272" stroke="#27272a" stroke-dasharray="4 4" />
+
+  <g transform="translate(736, 56)" font-family="Inter, ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif">
+    <text x="0" y="12" fill="#71717a" font-size="11" font-weight="600" letter-spacing="1.2">WHAT KFLOW RUNS</text>
+
+    <rect x="0" y="28" width="192" height="82" rx="10" fill="#18181b" stroke="#27272a" />
+    <circle cx="22" cy="52" r="4" fill="#22c55e" />
+    <text x="36" y="56" fill="#fafafa" font-size="14" font-weight="600">Enrollments</text>
+    <text x="20" y="80" fill="#a1a1aa" font-size="12">Courses, batches,</text>
+    <text x="20" y="96" fill="#a1a1aa" font-size="12">and waitlists</text>
+
+    <rect x="208" y="28" width="192" height="82" rx="10" fill="#18181b" stroke="#27272a" />
+    <circle cx="230" cy="52" r="4" fill="#06b6d4" />
+    <text x="244" y="56" fill="#fafafa" font-size="14" font-weight="600">Payments</text>
+    <text x="228" y="80" fill="#a1a1aa" font-size="12">Instant links, receipts,</text>
+    <text x="228" y="96" fill="#a1a1aa" font-size="12">and refund tracking</text>
+
+    <rect x="0" y="126" width="192" height="82" rx="10" fill="#18181b" stroke="#27272a" />
+    <circle cx="22" cy="150" r="4" fill="#eab308" />
+    <text x="36" y="154" fill="#fafafa" font-size="14" font-weight="600">Demand Pooling</text>
+    <text x="20" y="178" fill="#a1a1aa" font-size="12">Spot trending topics</text>
+    <text x="20" y="194" fill="#a1a1aa" font-size="12">and launch faster</text>
+
+    <rect x="208" y="126" width="192" height="82" rx="10" fill="#fafafa" />
+    <circle cx="230" cy="150" r="4" fill="#09090b" />
+    <text x="244" y="154" fill="#09090b" font-size="14" font-weight="700">Team Workspace</text>
+    <text x="228" y="178" fill="#52525b" font-size="12">Escalations, handoffs,</text>
+    <text x="228" y="194" fill="#52525b" font-size="12">and learner support</text>
+  </g>
+</svg>

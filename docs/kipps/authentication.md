@@ -5,27 +5,29 @@ us.
 
 | Direction | Credential | Status |
 | --- | --- | --- |
-| Kipps → KFlow tools | `KIPPS_TOOL_KEY` | our side, designed |
-| Kipps → KFlow events | `KIPPS_WEBHOOK_SECRET` | our side, designed |
-| KFlow → Kipps | `KIPPS_API_TOKEN` | token exists; exact usage **TBD** |
+| Kipps → KFlow tools | hashed KFlow API key (`kflow_live_…`) | implemented (`Authorization: Bearer` or `X-API-Key`) |
+| Kipps → KFlow events | `KIPPS_WEBHOOK_SECRET` (design proposal) | event receiver not wired; payload/signature TBD |
+| KFlow → Kipps | `KIPPS_API_TOKEN` | contacts/tags mirror implemented; outbound send auth **TBD** |
 
 ## Inbound: Kipps → KFlow (our side)
 
-Every tool/event request is authenticated **before** the body is treated as
-business input.
+Every tool request is authenticated **before** the body is treated as business
+input. The live implementation uses **hashed API keys** created in Settings →
+Integrations (`kflow_live_…`, stored as SHA-256; `KIPPS_TOOL_KEY` seeds the
+first key on boot when no key exists yet).
 
-### Option A — shared key
+### Option A — shared API key (live)
 
 ```http
-POST /api/kipps/tools
-x-kipps-tool-key: <KIPPS_TOOL_KEY>
+POST /api/tools/ping
+Authorization: Bearer <kflow_live_...>
 content-type: application/json
 ```
 
-`Authorization: Bearer <KIPPS_TOOL_KEY>` may also be accepted. Comparison must
-be constant-time.
+`X-API-Key: <key>` is accepted as an alternative. Comparison is constant-time
+via hash lookup against active keys.
 
-### Option B — HMAC signature (recommended)
+### Option B — HMAC signature (design proposal, not the active verifier)
 
 ```http
 POST /api/kipps/tools
@@ -76,9 +78,10 @@ to copy ours blindly.
 
 ### Local development only
 
-`KIPPS_ALLOW_INSECURE_DEV_AUTH=true` allows requests with no credentials when
-the **API** is not running in production (the production flag name is TBD). It
-must never be enabled in production.
+The current API does not read a Kipps key-less auth flag; create a key in
+Settings → Integrations (or set `KIPPS_TOOL_KEY` before first boot) and send
+it as `Authorization: Bearer <key>` or `X-API-Key: <key>`. Never ship a
+production deployment without inbound auth.
 
 ## Outbound: KFlow → Kipps (Kipps side, TBD)
 

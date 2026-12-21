@@ -26,9 +26,10 @@ KFlow is a **single-org edtech operations layer** that sits on top of **Kipps.ai
   - `apps/dashboard/` — Next.js. **UI only**, no business logic, no Kipps calls.
   - `apps/api/` — **FastAPI (Python)**. Owns the tool API, admin API, jobs, and
     the Kipps integration.
-- The dashboard is currently a **client-side demo** backed by mock data. The
-  server integration (FastAPI tools API, Kipps client, persistence) is the next
-  phase.
+- The dashboard is mostly wired to the FastAPI API (auth, courses, enrollments,
+  refunds, requests, tags/contacts, team, activity, settings); some panels
+  (demand view, parts of overview, broadcast composer) still use demo data or
+  await Kipps' verified send API. See `docs/TODO.md` for what remains.
 
 The one-line mental model:
 
@@ -36,7 +37,9 @@ The one-line mental model:
 
 ## Hard rule: never invent Kipps' API
 
-We **do not know** Kipps' real outbound API yet. The user will provide it.
+We do **not know** most of Kipps' outbound API yet (only contacts/tags/
+assignees/custom-fields and prompt variables are verified; send, templates,
+conversations, voice, events remain unconfirmed).
 
 - **Our contracts** (what Kipps calls on us) may define JSON: request envelope,
   tool input/output, error envelope, event endpoint, auth headers. That is our
@@ -55,15 +58,15 @@ We **do not know** Kipps' real outbound API yet. The user will provide it.
 
 | Area | Status |
 | --- | --- |
-| Next.js dashboard (`apps/dashboard`) | Working; courses read/write the API, other domains still demo data |
+| Next.js dashboard (`apps/dashboard`) | Working; live on auth/team/settings/courses/enrollments/refunds/requests/tags-contacts/activity; demand view + some overview panels still demo; broadcast composer pending Kipps send |
 | Admin/team pages | Working against the real API |
-| Course admin + contacts API | Implemented: `/api/admin/courses*`, `/api/admin/contacts` (session auth, admin-only mutations) |
-| FastAPI API (`apps/api`) | Email/password auth, sessions, invite + reset flows, courses, structured logging, tests |
-| Kipps tool API | Course lookup tools implemented (`/api/tools/courses*`, API key); other tools designed in docs |
-| Kipps REST client | **TBD — waiting for Kipps' real API** |
-| Persistence (`packages/db`) | SQLAlchemy models for auth + courses (SQLite); other dashboard domains in-memory |
-| Tests | API: pytest suite. Dashboard: none yet |
-| CI | `.github/workflows/ci.yml`: API tests + dashboard typecheck/build |
+| FastAPI API (`apps/api`) | Auth, sessions, invites/reset, roles, courses, contacts, tags, enrollments, payments (Razorpay test), refunds, demand, requests/escalations, activity, settings, branding, structured logging |
+| Kipps tool API | Implemented under `/api/tools/*`: ping, courses, payments, waitlist, refunds, team help, demo, learner context, escalations (hashed API keys) |
+| Kipps REST client | Contacts/tags SDK implemented (`packages/kipps-client`); send/messaging/voice/events **TBD** |
+| Persistence (`packages/db`) | SQLAlchemy models + SQLite for all current domains (dev boot migrations) |
+| Visuals / infra | Root README, Mermaid + Excalidraw folder (`docs/diagrams/`), Docker Compose (`infra/`) |
+| Tests | API pytest suite + packages/core, email, payments, kipps-client suites; dashboard has no UI tests (CI runs tsc + build) |
+| CI | `.github/workflows/ci.yml`: API/email/core tests + dashboard typecheck/build |
 | Multi-tenancy | Explicitly out of scope |
 
 **Do not invent Kipps endpoints or response shapes as if they are confirmed.**
@@ -76,8 +79,11 @@ first, then the client.
 Read these before changing the matching area:
 
 - `docs/README.md` — documentation index.
-- `docs/architecture.md` — layers, dependency rules, target folder structure.
-- `docs/diagrams/` — diagrams (empty for now).
+- `docs/setup.md` — local + Docker setup, first-run owner claim, troubleshooting.
+- `docs/architecture.md` — layers, dependency rules, current structure.
+- `docs/diagrams/` — Mermaid diagrams + Excalidraw drop-in folder.
+- `infra/README.md` — Docker Compose stack (API + dashboard + SQLite volume).
+- `docs/tools-catalog.md` — living tool catalog (inputs, policy, status).
 - `docs/tool-contracts.md` — index of tool contracts.
 - `docs/kipps-setup.md` — how to configure the Kipps side.
 - `docs/development.md` — setup, commands, conventions, how to add a tool.

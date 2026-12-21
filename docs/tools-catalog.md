@@ -1,9 +1,9 @@
 # Tools catalog (living file)
 
 One page that lists **every tool Kipps can call on KFlow**, what it takes, and
-who may call it. As we grow, this file grows — add new tools here first, then
-write the full contract in [`kipps/tools-api.md`](./kipps/tools-api.md) when the
-tool is ready to implement.
+who may call it. Full request/response contracts and examples live in
+[`kipps/tools-api.md`](./kipps/tools-api.md); agent-facing function JSON lives
+in [`../kipps-config/tools/`](../kipps-config/tools/).
 
 > **Ownership reminder:** tool contracts are **ours** (envelope, input, output,
 > errors). Kipps' own outbound API is separate and stays **TBD** until verified
@@ -11,8 +11,10 @@ tool is ready to implement.
 
 ## Access policy
 
-- **Auth:** every `/api/tools/*` call must carry the Kipps API key, verified
-  before any business input is parsed. No key → 401, always.
+- **Auth:** every `/api/tools/*` call must carry a KFlow API key
+  (`Authorization: Bearer <key>` or `X-API-Key: <key>`), verified before any
+  business input is parsed. No key → 401, always. Keys are stored hashed; create
+  them in Settings → Integrations (or seed the first one with `KIPPS_TOOL_KEY`).
 - **Read tools are phone-locked.** Learner-info tools only return data for the
   phone number of the conversation in progress. The agent can never enumerate
   people, browse other learners, or query by email/name.
@@ -21,111 +23,59 @@ tool is ready to implement.
   (`phone_number`); the agent passes it as the `phone` tool argument. Kipps does
   not interpolate API Function headers or auto-fill tool arguments. KFlow still
   honours `X-Phone-Number` when present and rejects a header/argument mismatch.
-  Never ask for the number when the prompt already provides it. Write tools
-  still validate server-side. See
-  [`../kipps-config/prompt-variables.md`](../kipps-config/prompt-variables.md).
+  In development a `?phone=` query param or body `phone` is accepted as a
+  fallback. Never ask for the number when the prompt already provides it.
 - **Money is never confirmed by chat.** Payment tools report gateway-webhook
   truth or nothing ("not visible yet").
 - **Human-only actions stay human:** approving a refund, approving a demo
   joiner beyond the cap, marking attendance, broadcasts.
 - **Idempotency:** write tools accept an idempotency key so WhatsApp retries
-  never duplicate enrollments, demos, or orders.
+  never duplicate enrollments, demos, orders, or team requests.
 
-## Status legend
-
-✅ implemented · 📋 designed (contract in tools-api.md) · 🧭 planned (shape agreed here, contract to be written) · 🚫 blocked on Kipps' verified outbound API
+OpenAPI: `GET /api/tools/openapi.json` · Swagger: `GET /api/tools/docs`.
+Full API docs: `GET /api/docs`.
 
 ---
 
-## ✅ Implemented
+## ✅ Implemented (`POST /api/tools/*`)
 
-### `ping` — connectivity + discovery probe
-- **Input:** optional `{ message, source }`. Any other JSON fields are echoed back untouched.
-- **Returns:** whether the API key verified, the organization the key belongs to (resolved from the DB via the key's `org_id` — never a hardcoded org), the conversation identity (phone + where it came from: header / dev query param / dev body field), and the redacted headers + body the caller actually sent.
-- **Live as:** `POST /api/tools/ping`.
-- **Discovery note:** use this to learn what Kipps actually includes on tool calls (custom headers, the learner-phone header name and value). Every finding gets verified in [`kipps/discovery-log.md`](./kipps/discovery-log.md) before it is modelled anywhere.
+| Tool (operation) | Route | Input | Behavior / returns |
+| --- | --- | --- | --- |
+| `ping` (`tool_ping`) | `/ping` | optional `{ message, source }` + any extra fields | Verifies key, echoes redacted headers/body and conversation identity; discovery probe |
+| `search_courses` (`tool_search_courses`) | `/courses/search` | `{ query?, mode?, level?, category? }` | Compact plain text for up to 5 live courses: id, title, mode, level, price, duration, seats, next batch, free-demo hint |
+| `get_course` (`tool_get_course`) | `/courses/get` | `{ courseId, section? }` | One section (`overview` / `batches` / `syllabus` / `demo` / `all`) as compact text; never returns files, learner data, or Meet URLs |
+| `get_learner_context` | `/get_learner_context` | `{ phone? }` (phone-locked) | Phone-scoped learner context across courses/enrollments/payments/refunds/demand |
+| `request_demo` | `/request_demo` | name, phone, email, courseId, batchId?, note? | Idempotent demo registration; reservation/approval/cap policy; returns status + session time |
+| `enroll_learner` | `/enroll_learner` | name, phone?, email, courseId, batchId?, idempotencyKey? | Find-or-create contact, enforce enrollment policy, create/reuse pending order + Razorpay payment link |
+| `create_order` | `/create_order` | phone?, courseId, batchId?, idempotencyKey? | Payment link for an already-enrolled learner; reuses pending/failed order when valid |
+| `check_payment_status` | `/check_payment_status` | phone?, courseId or orderId | Phone-locked order status (`pending`/`paid`/`failed`/`cancelled`), paid amount, expiry, summary; webhook truth only |
+| `regenerate_payment_link` | `/regenerate_payment_link` | phone?, courseId or orderId | Fresh link for an unpaid order within workspace regeneration policy/cap |
+| `join_waitlist` (`tool_join_waitlist`) | `/waitlist` | topic, phone?, preferredMode?, level?, budgetMax?, notes?, interestLevel? | Merges matching demand topic, one entry per learner+topic, bumps ask count, applies wishlist tag; call only when no live course matches |
+| `create_refund_request` | `/create_refund_request` | phone?, orderId/courseId, reason, details?, idempotencyKey? | Opens a refund claim for human review; policy checks (window, progress, amount gate) |
+| `get_refund_status` | `/refund_status` | phone?, courseId/orderId | Phone-locked refund claim status + next step |
+| `request_team_help` | `/team_help` | phone, request, email?, category?, idempotencyKey? | Durable request for a teammate; retries with same key/payload do not duplicate |
+| `escalate_conversation` | `/escalate_conversation` | phone, summary, tags/priority, idempotencyKey? | Routes to the best available teammate; creates notification + signed email action links |
 
-### `search_courses` — course discovery
-- **Input:** optional `{ query, mode, level, category }`. `mode` is a hard filter; `level` and `category` are soft ranking hints.
-- **Returns:** compact plain text for up to 5 live courses: course ID, title, mode, level, price, duration, seats left/total, next batch start, and short description (plus a free-demo line when enabled).
-- **Live as:** `POST /api/tools/courses/search`.
+## 🚧 Contract designed, not implemented
 
-### `get_course` — course detail
-- **Input:** `{ courseId, section? }` where `section` is `overview` (default), `batches`, `syllabus`, `demo`, or `all`.
-- **Returns:** compact plain text for the requested section only. The batches section includes batch IDs for `enroll_learner`; omits files, learner data, and Meet URLs.
-- **Live as:** `POST /api/tools/courses/get`.
-
-### `enroll_learner` — enroll + payment link
-- **Input:** `name`, `phone?` (conversation phone from the agent prompt; `X-Phone-Number` still honoured when present), `email` (required for Google Meet), `courseId`, `batchId?`, `idempotencyKey?`.
-- **Behavior:** find-or-create the contact by phone, enforce the workspace enrollment policy, create (or reuse) the pending order + Razorpay payment link. Never duplicates on retries.
-- **Live as:** `POST /api/tools/enroll_learner`.
-
-### `create_order` — payment link for an existing learner
-- **Input:** `phone?`/header, `courseId`, `batchId?`, `idempotencyKey?`. The learner must exist already.
-- **Live as:** `POST /api/tools/create_order`.
-
-### `check_payment_status` — gateway-webhook truth
-- **Input:** `phone?`/header, `courseId` or `orderId`. Phone-locked: another number's order id → 404.
-- **Returns:** order status (`paid` / `pending` / `failed` / `cancelled`), paid amount, link expiry, summary line.
-- **Live as:** `POST /api/tools/check_payment_status`.
-
-### `request_team_help` — team support inbox
-- **Input:** `phone`, `request`, optional `email`, `category`, and `idempotencyKey`.
-- **Behavior:** stores a durable request for a teammate; retries with the same key and payload do not duplicate it.
-- **Live as:** `POST /api/tools/team_help`.
-
-### `regenerate_payment_link` — fresh link for an unpaid order
-- **Input:** `phone?`/header, `courseId` or `orderId`; capped by the workspace regeneration policy.
-- **Live as:** `POST /api/tools/regenerate_payment_link`.
-
-## 📋 Designed (contract written, not built)
-
-| Tool | Input | Purpose |
-| --- | --- | --- |
-| `join_waitlist` | topic, phone? | Record unmet-course demand |
-| `lookup_order` | phone or orderId | Find an order |
-| `get_refund_status` | phone + courseId/orderId | Check refund claim |
-| `create_refund_request` | phone, order id, reason | Open refund claim for the team (human approves) |
-| `escalate_conversation` | phone, summary, tags, priority, idempotency key | Alert the best available teammate by email and live dashboard notification |
-| `send_whatsapp_message` | recipient, text/template | 🚫 blocked on Kipps outbound |
-
-## 🧭 Planned (from the enrollment/payment design)
-
-### `enroll_learner`
-- **Input:** `name`, `phone` (required), `email?`, `courseId`, `batchId?`, `source` (`order` | `demo` | `manual`), idempotency key.
-- **Behavior:** find-or-create contact by phone → create enrollment (one per contact per course) → seat held. Payment is **not** a precondition.
-- **Returns:** learner id, courseId, batchId, enrollment id.
-
-### `get_learner_status`
-- **Input:** `phone` (conversation phone from the agent prompt).
-- **Returns:** every course the person is in, batch, learner status, progress %. Phone-locked read.
-
-### `get_course_progress`
-- **Input:** `phone`, `courseId`.
-- **Returns:** progress %, current module, attendance rate. Phone-locked read.
-
-### `request_demo` — implemented
-- **Input:** `name`, `phone`, required `email`, `courseId`, optional `batchId`, `note`.
-- **Behavior:** idempotent demo registration, reservation/approval/waitlist policy and attendance cap. No tags or activity entries.
-- **Returns:** plain text status and session time; Meet link only when approved and link sharing is enabled.
-- **Contract:** [request_demo](kipps/tools-api.md#request_demo).
-
-### `check_demo_history`
-- **Input:** `phone` (+ optional `courseId`).
-- **Returns:** demos attended, whether another free demo is allowed.
+| Tool | Status / reason |
+| --- | --- |
+| `lookup_order` | Covered in practice by `check_payment_status` / `get_learner_context`; contract-only in docs |
+| `get_learner_status` / `check_demo_history` | Superseded by `get_learner_context`; contract-only |
+| `send_whatsapp_message` | 🚫 Blocked on Kipps' verified outbound send API — do not invent |
 
 ## Out of scope for tools (by design)
 
 - Rejecting unknown Meet joiners → Google Meet's waiting room.
 - Marking attendance → human (or a future verified Google Meet API import).
 - Broadcast/nudge sending → needs Kipps outbound (🚫 TBD).
+- Approving refunds or over-cap demos → human-only in the dashboard.
 
 ## Adding a new tool
 
 1. Add a section here with input/behavior/policy.
 2. Write the full contract in `kipps/tools-api.md` before implementing.
 3. Implement in `apps/api/routes/tools/<tool_name>.py`, pure rules in
-   `packages/core/`, test in `apps/api/tests/`.
-4. Move it to ✅ in this file.
-
-Implemented learner lookup: [get_learner_context](kipps/tools-api.md#get_learner_context).
+   `packages/core/`, tests in `apps/api/tests/`.
+4. Add the agent-facing function JSON in `kipps-config/tools/`.
+5. Move it to ✅ in this file.

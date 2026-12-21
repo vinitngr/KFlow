@@ -1,40 +1,18 @@
 # Architecture
 
+> Visual versions live in [`diagrams/`](./diagrams/): system context,
+> architecture layers, tool call flow, payments, data model, auth, demand/tags,
+> and deployment. This file is the written reference.
+
 ## System context
 
-```
-                     WhatsApp
-                        │
-                        ▼
-┌───────────────────────────────────────────────┐
-│ Kipps.ai                                      │
-│ • WhatsApp channel + templates                │
-│ • Conversational AI                           │
-│ • Calls KFlow tools when it needs an action   │
-│ • Event/webhook delivery (shape TBD)          │
-└───────────────┬───────────────────────────────┘
-                │  tool calls / events (inbound)
-                │  REST calls (outbound)
-                ▼
-┌───────────────────────────────────────────────┐
-│ KFlow API — FastAPI (single organisation)     │
-│ • Tool endpoints for Kipps                    │
-│ • Admin API for the dashboard                 │
-│ • Jobs: reminders, nudges, sweeper, polling   │
-│ • packages/core rules + packages/db           │
-│ • packages/kipps-client (outbound)            │
-└───────────────┬───────────────────────────────┘
-                │  admin API (JSON over HTTP)
-                ▼
-┌───────────────────────────────────────────────┐
-│ KFlow dashboard — Next.js                     │
-│ • UI only: views, forms, charts               │
-│ • No business rules, no Kipps calls           │
-└───────────────────────────────────────────────┘
-```
-
-The dashboard is a separate app and could be deployed separately. The API is
-the only component with business logic, persistence, and Kipps credentials.
+- **Kipps.ai** owns the WhatsApp channel and conversational AI. It calls KFlow
+  tools when the AI needs a business action.
+- **KFlow API** (FastAPI) owns business rules, persistence, the admin API, the
+  tool API, webhooks, and outbound Kipps contacts/tag mirroring.
+- **KFlow dashboard** (Next.js) is UI only. It calls the KFlow admin API over
+  HTTP and never holds Kipps/gateway secrets.
+- **Single organisation:** one deployment, one workspace. No multi-tenancy.
 
 ### Responsibility split
 
@@ -46,160 +24,140 @@ the only component with business logic, persistence, and Kipps credentials.
 | Orders, courses, progress, refunds, demand | KFlow API |
 | Team routing, escalation, SLA, broadcasts | KFlow API |
 | Admin UI and team access | KFlow dashboard (`apps/dashboard`) |
-| Persistence of business records | `packages/db` |
+| Persistence of business records | `packages/db` (SQLAlchemy + SQLite) |
 
-KFlow never talks to WhatsApp directly. It asks Kipps to send.
+KFlow never talks to WhatsApp directly. Sending messages stays blocked until
+Kipps' outbound API is verified.
 
 ## The two directions of traffic
 
 ### Inbound — Kipps → KFlow
 
-1. **Tool calls** — Kipps posts to `POST /api/kipps/tools` when the AI needs a
-   business action (`lookup_order`, `create_refund_request`, …).
-2. **Events** — Kipps posts to `POST /api/kipps/events` for message/status/call
-   lifecycle updates.
-
-Both are server-to-server, authenticated with the Kipps key or HMAC signature,
-and documented in `docs/kipps/tools-api.md` and `docs/kipps/events-api.md`.
-The HTTP paths are the public contract; they are served by the FastAPI app.
+- **Tool calls:** one route per tool under `POST /api/tools/*`
+  (`ping`, `courses/search`, `courses/get`, `enroll_learner`, `create_order`,
+  `check_payment_status`, `regenerate_payment_link`, `waitlist`,
+  `create_refund_request`, `refund_status`, `team_help`, `request_demo`,
+  `get_learner_context`, `escalate_conversation`). Authenticated with a hashed
+  KFlow API key (`Authorization: Bearer` or `X-API-Key`) before business input
+  is parsed. See [`tools-catalog.md`](./tools-catalog.md) and
+  [`tools-api.md`](./kipps/tools-api.md).
+- **Events:** `POST /api/kipps/events` is a design contract only; the receiver
+  is not wired because Kipps' event payload shape is TBD.
 
 ### Outbound — KFlow → Kipps
 
-> Kipps' outbound API is **not documented yet**. The capability list below is
-> ours; the endpoint paths and payloads stay `TBD` until Kipps confirms them.
-> See `docs/kipps/client-api.md` and `docs/kipps/discovery-log.md`.
+> Only contacts/tags/assignees/custom-fields and prompt variables are
+> **verified** (`docs/kipps/discovery-log.md`). Everything else stays TBD.
 
-1. **Send messages** — text, template, media. Kipps endpoint **TBD**.
-2. **Read conversations** — list/get, mark read. Kipps endpoints **TBD**.
-3. **Voice calls** — place a call via Kipps Voice. Kipps endpoint **TBD**.
-4. **Admin actions** — the dashboard calls the KFlow admin API, which uses
-   `packages/kipps-client`.
-
-Outbound calls are documented in `docs/kipps/client-api.md` and
-`docs/kipps/sending-messages.md`.
+1. **Contacts/tag mirror** — best-effort sync in `packages/kipps-client` using
+   the verified contacts API (read-merge-PATCH preserves foreign tags). Local
+   writes succeed even when Kipps is unavailable or unconfigured.
+2. **Send messages / read conversations / voice calls** — endpoints and payloads
+   **TBD**; do not implement against guesses.
+3. **Admin actions** — dashboard calls KFlow admin API; only the API may call
+   Kipps through `packages/kipps-client`.
 
 ## Layers
 
 | Layer | Location | May import | Must not import |
 | --- | --- | --- | --- |
 | Dashboard pages | `apps/dashboard/app/**` | `components`, `hooks`, `lib` | server secrets, Kipps, Python |
-| Dashboard components | `apps/dashboard/components/` | `hooks`, `lib` | `packages/kipps-client`, API internals |
+| Dashboard components | `apps/dashboard/components/` | `hooks`, `lib`, UI primitives | `packages/kipps-client`, API internals |
 | Dashboard client state | `apps/dashboard/hooks/` | `lib`, pure helpers | server-only config |
-| API routers | `apps/api/src/kflow_api/routes/**` | `packages/core`, `packages/db`, `packages/shared`, `packages/kipps-client`, `plugins` | dashboard code |
-| API jobs | `apps/api/src/kflow_api/jobs/` | `packages/core`, `packages/db`, `packages/kipps-client` | dashboard code |
-| API plugins | `apps/api/src/kflow_api/plugins/` | stdlib, FastAPI, `packages/shared` | business rules |
-| Shared contracts | `packages/shared/` | stdlib only | FastAPI apps, dashboard components |
-| Core rules | `packages/core/` | `packages/shared` (types only) | FastAPI, Kipps, DB, UI |
-| Persistence | `packages/db/` | `packages/core`, `packages/shared` | FastAPI routes, Kipps, UI |
-| Kipps integration | `packages/kipps-client/` | `packages/shared` | `apps/`, `packages/core`, `packages/db` |
+| API routers | `apps/api/src/kflow_api/routes/**` | `plugins`, `schemas`, `services`, `packages/*` | dashboard code |
+| API services | `apps/api/src/kflow_api/services/**` | `packages/core`, `packages/db`, `packages/*`, `schemas` | route handlers |
+| API plugins | `apps/api/src/kflow_api/plugins/` | stdlib, FastAPI, `packages/db` | business rules |
+| Shared contracts | `packages/shared/` | stdlib/types only | FastAPI apps, dashboard components |
+| Core rules | `packages/core/` | stdlib only | FastAPI, Kipps, DB, UI |
+| Persistence | `packages/db/` | SQLAlchemy, `packages/core` | FastAPI routes, Kipps, UI |
+| Kipps integration | `packages/kipps-client/` | httpx + own schemas | `apps/`, `packages/core`, `packages/db` |
 
-Dependency direction always points **inward** toward `packages/core` (rules) and
-`packages/shared` (contracts). The dashboard depends on the API only over HTTP,
-never by importing it.
+Dependency direction always points inward toward `packages/core` (rules).
+The dashboard depends on the API only over HTTP, never by importing it.
 
-## Target folder structure
+## Repository structure (current)
 
-```
+```text
 kflow/
 ├─ apps/
-│  ├─ dashboard/                 # Next.js. UI only.
-│  │  ├─ app/
-│  │  │  ├─ (app)/
-│  │  │  │  ├─ page.tsx
-│  │  │  │  ├─ chats/ refunds/ demand/ courses/ broadcast/
-│  │  │  │  ├─ team/ activity/ settings/ routing/
-│  │  │  │  └─ admin/...
-│  │  │  └─ login/
-│  │  ├─ components/
-│  │  │  └─ shell/ views/ modals/ ui/
-│  │  ├─ hooks/
-│  │  │  ├─ kflow/               # provider + domain slices
-│  │  │  ├─ use-kflow.tsx        # stable re-export
-│  │  │  └─ use-auth.tsx
-│  │  ├─ lib/                    # UI types, helpers, demo data
-│  │  └─ package.json
-│  └─ api/                       # FastAPI (Python, src layout)
+│  ├─ dashboard/              # Next.js UI only (App Router, components, hooks, lib)
+│  └─ api/                    # FastAPI (src layout)
 │     ├─ src/kflow_api/
-│     │  ├─ routes/tools/       # one file per Kipps tool
-│     │  │  ├─ lookup_order.py
-│     │  │  ├─ create_refund_request.py
-│     │  │  ├─ get_refund_status.py
-│     │  │  ├─ search_courses.py
-│     │  │  ├─ join_waitlist.py
-│     │  │  ├─ escalate_conversation.py
-│     │  │  └─ send_whatsapp_message.py
-│     │  ├─ routes/admin/       # dashboard/admin API
-│     │  ├─ routes/kipps.py     # tools manifest/execute + events wiring
-│     │  ├─ jobs/               # reminders, nudges, sweeper, polling
-│     │  ├─ plugins/            # auth, logging, errors
-│     │  └─ schemas/            # Pydantic request/response models
+│     │  ├─ bootstrap.py      # create_app(), middleware, router registration
+│     │  ├─ main.py           # uvicorn entrypoint
+│     │  ├─ config.py         # KFLOW_* / KIPPS_* settings from repo-root .env
+│     │  ├─ routes/auth.py, account.py, branding.py, payments.py,
+│     │  │  escalation_actions.py
+│     │  ├─ routes/admin/     # dashboard/admin API (session auth + roles)
+│     │  ├─ routes/tools/     # one file per Kipps tool (API key auth)
+│     │  ├─ services/         # orchestration + serializers
+│     │  ├─ schemas/          # Pydantic request/response models
+│     │  └─ plugins/          # auth middleware, errors, logging, request context
 │     ├─ tests/
-│     ├─ pyproject.toml
 │     └─ requirements.txt
 ├─ packages/
-│  ├─ kipps-client/              # typed wrapper: send, templates, conversations
-│  ├─ core/                      # PURE rules: policy, state machines,
-│  │                             # matching, 24h window, caps, routing
-│  ├─ db/                        # persistence schema, migrations, seed
-│  └─ shared/                    # wire schemas/types shared by dashboard + api
-├─ docs/
-│  ├─ architecture.md
-│  ├─ diagrams/
-│  ├─ tool-contracts.md
-│  ├─ kipps-setup.md
-│  └─ kipps/
-├─ kipps-config/                 # system prompt, function JSON, templates, KB
-├─ scripts/                      # first-hour API test, demo reset, demo clock
+│  ├─ core/                   # pure rules: refunds, orders, payments, demand,
+│  │                          # enrollment, tags, escalations, phone, progress
+│  ├─ db/                     # SQLAlchemy models + session (SQLite)
+│  ├─ payments/               # provider-neutral gateway + Razorpay test adapter
+│  ├─ email/                  # EmailSender protocol, console + Brevo adapters
+│  ├─ kipps-client/           # only outbound Kipps boundary (contacts/tags SDK)
+│  └─ shared/                 # shared TS wire types
+├─ docs/                      # architecture, diagrams, domain, contracts, setup
+├─ kipps-config/              # prompt, function JSON, templates, KB
+├─ scripts/                   # Kipps smoke/sync + live tool tests
+├─ infra/                     # Dockerfiles + docker-compose.yml
+├─ justfile                   # dev/test/docker recipes
 ├─ .env.example
 └─ README.md
 ```
 
-Folder names for the API are fixed by the project brief; concrete entrypoint
-and module file names are **TBD** until the scaffold is written. Folders that
-are not built yet contain only `.gitkeep`.
+### Resolved stack decisions
 
-### Stack decisions still open
-
-- `packages/db` was proposed with Prisma, but the API is Python/FastAPI. Choose
-  a Python-compatible DB layer (e.g. SQLAlchemy/Alembic) or make a deliberate
-  exception. **Not decided.**
-- `packages/shared` was proposed with Zod, which is TypeScript-only. For a
-  Python API, prefer generating types from the OpenAPI schema or maintaining
-  typed models on both sides. **Not decided.**
-- `packages/kipps-client` follows the API language (Python) unless the team
-  chooses a separate service. **Not decided.**
+- **Persistence:** Python SQLAlchemy + SQLite (`data/kflow.db`), with small
+  idempotent boot-time column patches for dev databases. Alembic is future work.
+- **Shared contracts:** Pydantic models in `apps/api/src/kflow_api/schemas/` are
+  the API source of truth; `packages/shared/` holds minimal shared TypeScript
+  wire types. Wire JSON stays `camelCase`; map snake_case DB columns at the
+  boundary.
+- **Kipps client:** Python package under `packages/kipps-client/`.
+- **Dashboard:** Next.js 16 App Router, React 19, TypeScript strict, Tailwind 4,
+  Bun 1.2.10.
 
 ## Data flow: a refund request raised by the AI
 
-```
+See [`diagrams/tool-call-flow.md`](./diagrams/tool-call-flow.md).
+
+```text
 Learner ──WhatsApp──▶ Kipps AI
                        │
-                       │ POST /api/kipps/tools
-                       │ { tool: "create_refund_request", arguments: {...} }
+                       │ POST /api/tools/create_refund_request
+                       │ Authorization: Bearer <KFlow API key>
+                       │ { phone, courseId/orderId, reason, idempotencyKey? }
                        ▼
-                 FastAPI route (apps/api/routes/tools)
-                  1. plugin: verify key/HMAC
-                  2. validate input schema
-                  3. call packages/core policy
-                  4. persist via packages/db
+                 FastAPI tool route (routes/tools/create_refund_request.py)
+                  1. verify API key + tool identity
+                  2. validate Pydantic input
+                  3. apply packages/core refund policy
+                  4. persist via services + packages/db
                        │
                        ▼
-              { ok: true, result: { refundId, status, nextStep } }
+              { ok: true, result: { summary, data } }
                        │
                        ▼
                  Kipps AI replies to learner
                        │
                        ▼
-              KFlow admin sees the claim
+              KFlow admin sees the claim in the Refunds board
 ```
 
 ## Data flow: the team sends a WhatsApp message
 
-```
+```text
 Dashboard ──POST admin API──▶ FastAPI admin route
-                               1. auth
+                               1. session + role auth
                                2. validate
-                               3. packages/kipps-client.send_text()
+                               3. packages/kipps-client.send_text()   [NOT BUILT]
                                       │
                                       ▼
                                  Kipps API (endpoint TBD)
@@ -208,46 +166,47 @@ Dashboard ──POST admin API──▶ FastAPI admin route
                                     WhatsApp
 ```
 
-The dashboard never holds a Kipps token and never calls Kipps directly.
+The dashboard never holds a Kipps token and never calls Kipps directly. The
+Notify/broadcast screen is an audience builder until Kipps' send API is
+verified.
 
 ## Single-organisation access model
 
-- No tenant resolution anywhere.
-- One Kipps workspace per deployment (`KIPPS_WORKSPACE_ID` is config).
+- No tenant resolution anywhere; no `tenantId`/`workspaceId` on the wire.
+- Every table except `organizations` carries `org_id` (FK to `organizations`)
+  defaulting to the seeded default org (id = 1); new rows always use it.
 - Two kinds of access:
-  1. **People** — team members using the dashboard. Sign-in and roles are an
-     API concern; the demo uses an email-based mock login and the `Member` role
-     field.
-  2. **Systems** — Kipps calling KFlow. Verified with the tool key/HMAC; never
-     with a user session.
-- Roles (`Admin`, `Sales`, `Support`, `Success`, `Billing`) are workspace-wide.
-  There is no per-tenant scoping.
+  1. **People** — team members using the dashboard. Email/password sessions
+     owned by FastAPI, validated server-side in `apps/dashboard/proxy.ts`.
+     Roles: **Owner** (claimed first account, untouchable) > **Admin** >
+     **Manager** > **Member**.
+  2. **Systems** — Kipps calling KFlow tools. Verified with a hashed API key
+     (`kflow_live_…`), never with a user session. Inbound tool calls never have
+     dashboard user sessions.
 
 ## Source of truth
 
-Today there are two data worlds:
-
-1. The demo dashboard uses `apps/dashboard/lib/mock-data.ts` + React state
-   (`apps/dashboard/hooks/use-kflow.tsx`).
-2. The future API needs server-side data in `packages/db`.
-
-Plan: implement the API and a persistence adapter in `packages/db`, then wire
-the dashboard to call the API. Until then, document that dashboard changes are
-demo-only and server tools do not see them.
-
-**One set of policies.** Refund policy and routing logic move to
-`packages/core` and are used by the API. The dashboard renders results; it does
-not re-implement rules.
+- **API-backed:** auth/team/settings/branding, courses, contacts/tags,
+  enrollments/payments, refunds, requests, escalations/notifications, activity,
+  and the admin API for demand (the demand dashboard view still reads demo
+  data).
+- **Mixed/demo:** Overview mixes live requests/enrollments/refunds/team/activity
+  with some demo panels; Notify composer is UI-only pending Kipps send.
+- **Mock data:** `apps/dashboard/lib/mock-data.ts` + `hooks/use-kflow.tsx` for
+  the remaining demo-only areas; remove domain by domain as views are wired.
+- **One set of policies:** domain rules live in `packages/core` and are enforced
+  by the API; the dashboard renders results and never re-implements rules.
 
 ## API conventions
 
-- Success: `2xx` with `{ "ok": true, ... }`.
-- Failure: matching status code with
+- Tool success: `{ "ok": true, "result": ... }`; tool failure:
   `{ "ok": false, "error": { code, message, requestId, details? } }`.
+- Admin API returns typed resource models with standard HTTP status codes and
+  the same error envelope on failure.
 - Stable error codes: `BAD_REQUEST`, `VALIDATION_ERROR`, `UNAUTHORIZED`,
   `FORBIDDEN`, `NOT_FOUND`, `CONFLICT`, `RATE_LIMITED`, `CONFIG_ERROR`,
   `UPSTREAM_ERROR`, `UPSTREAM_TIMEOUT`, `INTERNAL_ERROR`.
-- Include `x-request-id` in responses. Accept inbound `x-request-id` for
+- Include `x-request-id` in responses; accept inbound `x-request-id` for
   correlation.
 - Side-effecting endpoints accept/emit idempotency keys.
 
@@ -256,16 +215,15 @@ not re-implement rules.
 - Target < 300 lines per module; **400 is the hard ceiling**.
 - Split by responsibility, not by line count.
 - One exported concept per file where practical.
-- Large files to split (see `docs/refactor-plan.md`), all in the dashboard:
-  - `apps/dashboard/hooks/use-kflow.tsx`
-  - `apps/dashboard/lib/mock-data.ts`
-  - `apps/dashboard/components/views/settings-view.tsx`
-  - `apps/dashboard/components/modals/course-modal.tsx`
+- Remaining large files to split (see `docs/refactor-plan.md`), in the
+  dashboard: `hooks/use-kflow.tsx`, `lib/mock-data.ts`,
+  `components/views/settings-view.tsx`.
 
 ## Observability
 
-- Structured logs with redaction, implemented in `apps/api/plugins/`.
-- Log request id, tool name, duration, outcome, and upstream status.
+- Structured logs with redaction in `apps/api/src/kflow_api/plugins/logging.py`
+  (dev lines or JSON in production; request path logged without query string).
+- Log request id, method/path, status, duration; tool identity context.
 - Never log tokens, full authorization headers, or raw customer PII payloads.
-- A health endpoint reports whether inbound/outbound Kipps config is present
-  (booleans only, never secret values).
+- `/health` is liveness; `/api/admin/health` reports config presence as booleans
+  (never secret values).
