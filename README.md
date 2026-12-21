@@ -33,6 +33,28 @@ the team workspace.
 | Prompt variables (`phone_number`, name, …) | Refunds, demand radar, team routing |
 | Contact/tag campaign surface | Admin dashboard, activity, settings, contacts/tags |
 
+## Product snapshots
+
+<p align="center">
+  <img src="docs/assets/screenshots/overview.png" alt="KFlow overview dashboard — refunds, requests, demand, and payments" width="100%" />
+</p>
+
+| Enrollments | Refunds |
+| --- | --- |
+| ![Enrollments board](docs/assets/screenshots/enrollments.png) | ![Refund review board](docs/assets/screenshots/refunds.png) |
+| **Enrollments** — pending/paid seats, payment links, drop controls | **Refunds** — AI triage → manual review → in process with checklist + lock |
+| **Demand radar** | **Settings** |
+| ![Demand radar](docs/assets/screenshots/demand.png) | ![Settings payments](docs/assets/screenshots/settings-payments.png) |
+| **Demand** — unmet topics, waitlist signals, potential revenue | **Settings** — one hub for policies, payments, email, integrations |
+
+**Settings at a glance** — not just payments:
+
+| Group | Tabs |
+| --- | --- |
+| **Policies & money** | Refund policy · Enrollment · Payments · Demo classes |
+| **Comms & team** | Email delivery · Notifications · Escalations · Kipps Voice (soon) |
+| **Workspace** | General · Integrations · Activity · Account |
+
 ## Why KFlow exists
 
 WhatsApp-first edtech teams usually run on chat threads, spreadsheets, and
@@ -91,6 +113,40 @@ sequenceDiagram
   Note over Dashboard: A human reviews and approves
 ```
 
+## Architecture at a glance
+
+<p align="center">
+  <img src="docs/assets/kflow-architecture.svg" alt="KFlow architecture — Kipps tools, FastAPI, services, persistence, and integrations" width="100%" />
+</p>
+
+> Editable Mermaid + visual brief: [`ARCHITECTURE.md`](ARCHITECTURE.md) ·
+> full whiteboard (payments, refunds, escalations, demand, tools):
+> [open the Excalidraw board](https://excalidraw.com/#json=rpoRsICPfhBDTNddSODY8,RoHX_h0a7eFgPFAWwQiFww).
+
+| Package | Responsibility |
+| --- | --- |
+| `apps/dashboard` | UI only: App Router pages, components, client hooks, wire helpers |
+| `apps/api` | Auth, admin API, Kipps tools, webhooks, services, Pydantic schemas |
+| `packages/core` | Framework-free rules: refunds, orders, payments, demand, tags, enrollment |
+| `packages/db` | SQLAlchemy models + SQLite (`data/kflow.db`), single-org `org_id` anchor |
+| `packages/payments` | Provider-neutral gateway + Razorpay test adapter |
+| `packages/email` | `EmailSender` protocol, console fallback, Brevo adapter, templates |
+| `packages/kipps-client` | Only outbound Kipps boundary (verified contacts/tags) |
+| `packages/shared` | Shared TypeScript wire types |
+| `kipps-config/` | Prompt, function JSON, templates, KB for Kipps |
+| `infra/` | Dockerfiles + Compose stack |
+
+### Stack
+
+| Layer | Choice |
+| --- | --- |
+| Dashboard | Next.js 16 App Router · React 19 · TypeScript · Tailwind 4 · Bun 1.2.10 |
+| API | FastAPI · Pydantic · SQLAlchemy · SQLite (`data/kflow.db`) |
+| Payments | Razorpay **test mode** adapter behind a provider-neutral gateway |
+| Email | Console fallback + Brevo adapter; provider key configurable in Settings |
+| AI channel | Kipps.ai (WhatsApp + conversational AI + tool calling) |
+| Packaging | `justfile` for dev/test, Docker Compose in `infra/` |
+
 ## What is implemented
 
 | Area | Status | Highlights |
@@ -121,7 +177,7 @@ sequenceDiagram
 | **Team** | Manage roles, invites, skills, capacity, availability |
 | **Tags & contacts** | Maintain tags, derived auto-tags, Kipps contact mirror |
 | **Activity** | Audit feed of team and integration changes |
-| **Settings** | Policies, email, Razorpay test keys, API keys, branding, integrations |
+| **Settings** | Policies, enrollment, payments, demo classes, email, notifications, escalations, integrations, account |
 
 ### 5-minute demo path
 
@@ -137,7 +193,14 @@ sequenceDiagram
 ## Tools Kipps can call
 
 API-key protected · typed `{ ok, result }` envelopes · phone-locked learner data ·
-OpenAPI at `/api/docs` and `/api/tools/docs`.
+Interactive **Swagger UI**: [kflowb.orcn.dev/api/tools/docs](https://kflowb.orcn.dev/api/tools/docs)
+(OpenAPI: [`/api/tools/openapi.json`](https://kflowb.orcn.dev/api/tools/openapi.json), full API: [`/api/docs`](https://kflowb.orcn.dev/api/docs)).
+
+<p align="center">
+  <img src="docs/assets/kflow-tools.png" alt="KFlow tools map — inputs, tool names, and outputs for all 14 Kipps-callable tools" width="100%" />
+</p>
+
+> **Tool map:** inputs → tool → output for all 14 Kipps-callable tools.
 
 | Access rule | Behavior |
 | --- | --- |
@@ -233,54 +296,6 @@ stateDiagram-v2
 | **Failure tolerance** | Local tag writes succeed even when Kipps mirroring is unavailable |
 | **No silent failures** | Typed errors + standard API error envelope + structured logs |
 
-## Architecture at a glance
-
-```mermaid
-flowchart TB
-  subgraph apps["apps/"]
-    Dashboard["apps/dashboard<br/>Next.js 16 · React 19 · TS · Tailwind 4"]
-    API["apps/api<br/>FastAPI · Pydantic · SQLAlchemy"]
-  end
-  subgraph packages["packages/"]
-    Core["core · pure rules"]
-    DB["db · models + session"]
-    Payments["payments · Razorpay adapter"]
-    Email["email · console + Brevo"]
-    KippsClient["kipps-client · contacts/tags SDK"]
-    Shared["shared · TS wire types"]
-  end
-  Dashboard -->|"HTTP /api/*"| API
-  API --> Core
-  API --> DB
-  API --> Payments
-  API --> Email
-  API --> KippsClient
-```
-
-| Package | Responsibility |
-| --- | --- |
-| `apps/dashboard` | UI only: App Router pages, components, client hooks, wire helpers |
-| `apps/api` | Auth, admin API, Kipps tools, webhooks, services, Pydantic schemas |
-| `packages/core` | Framework-free rules: refunds, orders, payments, demand, tags, enrollment |
-| `packages/db` | SQLAlchemy models + SQLite (`data/kflow.db`), single-org `org_id` anchor |
-| `packages/payments` | Provider-neutral gateway + Razorpay test adapter |
-| `packages/email` | `EmailSender` protocol, console fallback, Brevo adapter, templates |
-| `packages/kipps-client` | Only outbound Kipps boundary (verified contacts/tags) |
-| `packages/shared` | Shared TypeScript wire types |
-| `kipps-config/` | Prompt, function JSON, templates, KB for Kipps |
-| `infra/` | Dockerfiles + Compose stack |
-
-### Stack
-
-| Layer | Choice |
-| --- | --- |
-| Dashboard | Next.js 16 App Router · React 19 · TypeScript · Tailwind 4 · Bun 1.2.10 |
-| API | FastAPI · Pydantic · SQLAlchemy · SQLite (`data/kflow.db`) |
-| Payments | Razorpay **test mode** adapter behind a provider-neutral gateway |
-| Email | Console fallback + Brevo adapter; provider key configurable in Settings |
-| AI channel | Kipps.ai (WhatsApp + conversational AI + tool calling) |
-| Packaging | `justfile` for dev/test, Docker Compose in `infra/` |
-
 ## The Kipps boundary
 
 | ✅ Verified | ❌ Still TBD (do not invent) |
@@ -327,7 +342,7 @@ kflow/
 | Start here | What it covers |
 | --- | --- |
 | [`docs/setup.md`](docs/setup.md) | Local + Docker setup, first-run owner claim, env, live checks, troubleshooting |
-| [`docs/diagrams/`](docs/diagrams/) | 8 Mermaid diagrams + **Excalidraw drop-in folder** |
+| [`docs/diagrams/`](docs/diagrams/) | 8 Mermaid diagrams + [live Excalidraw board](https://excalidraw.com/#json=rpoRsICPfhBDTNddSODY8,RoHX_h0a7eFgPFAWwQiFww) + export folder |
 | [`docs/README.md`](docs/README.md) | Full docs index (team + Kipps tracks) |
 | [`docs/architecture.md`](docs/architecture.md) | System context, layers, dependency rules |
 | [`docs/development.md`](docs/development.md) | Commands, env reference, auth, conventions, tests |

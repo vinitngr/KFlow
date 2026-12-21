@@ -32,7 +32,8 @@ in [`../kipps-config/tools/`](../kipps-config/tools/).
 - **Idempotency:** write tools accept an idempotency key so WhatsApp retries
   never duplicate enrollments, demos, orders, or team requests.
 
-OpenAPI: `GET /api/tools/openapi.json` · Swagger: `GET /api/tools/docs`.
+OpenAPI: `GET /api/tools/openapi.json` · Swagger UI:
+<https://kflowb.orcn.dev/api/tools/docs> (`GET /api/tools/docs`).
 Full API docs: `GET /api/docs`.
 
 ---

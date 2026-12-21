@@ -18,12 +18,13 @@ Each route takes that tool's input model directly as the JSON request body and
 returns a typed result (`{ ok: true, summary, ... }` or the standard error
 envelope). See [`../tools-catalog.md`](../tools-catalog.md) for the live route
 table and OpenAPI at `GET /api/tools/openapi.json` / `GET /api/tools/docs`.
+Interactive Swagger UI: <https://kflowb.orcn.dev/api/tools/docs>.
 
 | Method | Path | Purpose |
 | --- | --- | --- |
 | `POST` | `/api/tools/<tool route>` | Execute one tool (see catalog) |
 | `GET` | `/api/tools/openapi.json` | Tools-only OpenAPI schema |
-| `GET` | `/api/tools/docs` | Tools Swagger UI |
+| `GET` | `/api/tools/docs` | [Tools Swagger UI](https://kflowb.orcn.dev/api/tools/docs) |
 
 Auth: `Authorization: Bearer <kflow_live_…>` or `X-API-Key: <key>` — hashed
 keys in DB, seeded once from `KIPPS_TOOL_KEY` if no key exists. See

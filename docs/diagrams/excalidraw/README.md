@@ -1,6 +1,10 @@
 # Excalidraw diagrams
 
-Drop exported Excalidraw diagrams here. Suggested files:
+**Live whiteboard:** [open the full KFlow board in Excalidraw](https://excalidraw.com/#json=rpoRsICPfhBDTNddSODY8,RoHX_h0a7eFgPFAWwQiFww)
+(overview, tool map, payment flow, refund flow, escalation flow, demand flow).
+
+The board is the live editable copy. Exported SVG/PNG files can be dropped in
+this folder later; suggested names:
 
 ```text
 system-overview.svg (+ .excalidraw)
@@ -20,4 +24,5 @@ roadmap.svg
 - [ ] If a share link is useful, add it in the caption as a secondary link,
       never as the only copy.
 
-No files yet — add your exports here before recording the demo.
+No exported files yet — the live board link above is the current source; export
+SVG/PNG into this folder before recording the demo if an offline copy is needed.

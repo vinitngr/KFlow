@@ -15,7 +15,11 @@ quick start. This folder has two audiences — keep the tracks separate.
 - [`diagrams/`](./diagrams/) — Mermaid diagrams for system context,
   architecture, tool calls, payments, data model, auth, demand/tags, and
   deployment. Includes the workflow for adding exported **Excalidraw**
-  diagrams under [`diagrams/excalidraw/`](./diagrams/excalidraw/README.md).
+  diagrams under [`diagrams/excalidraw/`](./diagrams/excalidraw/README.md),
+  plus the [live Excalidraw board](https://excalidraw.com/#json=rpoRsICPfhBDTNddSODY8,RoHX_h0a7eFgPFAWwQiFww).
+- [`assets/`](./assets/README.md) — README media map: banner, architecture
+  export, tool mind map, redacted product screenshots, and naming/redaction
+  rules.
 - [`../infra/README.md`](../infra/README.md) — Dockerfiles and Compose stack
   (dashboard + API + SQLite volume).
 

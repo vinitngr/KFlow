@@ -3,6 +3,12 @@
 Visual explanations of KFlow. Most diagrams are **Mermaid** so they live in
 Markdown, render on GitHub, and change in the same commit as the code.
 
+> Polished architecture export: [`../assets/kflow-architecture.svg`](../assets/kflow-architecture.svg)
+> (embedded in the README). Editable Mermaid source: [`../../ARCHITECTURE.md`](../../ARCHITECTURE.md).
+>
+> **Live Excalidraw whiteboard** (payment, refund, escalation, demand, and tool flows):
+> [open in Excalidraw](https://excalidraw.com/#json=rpoRsICPfhBDTNddSODY8,RoHX_h0a7eFgPFAWwQiFww).
+
 ## Diagram index
 
 | Diagram | What it shows | Source |

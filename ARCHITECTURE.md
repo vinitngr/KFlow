@@ -1,8 +1,10 @@
 # KFlow — Detailed Architecture Diagram
 
+> Polished visual export: [`docs/assets/kflow-architecture.svg`](./docs/assets/kflow-architecture.svg)
+> (embedded in [`README.md`](./README.md#architecture-at-a-glance)).
+>
 > Source-of-truth Mermaid for a polished architecture visual (Claude / Excalidraw
-> / Figma). The high-level README diagram is in [`README.md`](./README.md#architecture-at-a-glance);
-> written reference is in [`docs/architecture.md`](./docs/architecture.md).
+> / Figma). Written reference is in [`docs/architecture.md`](./docs/architecture.md).
 
 ## Diagram
 
@@ -133,16 +135,6 @@ flowchart TB
   KippsClient -.->|"verified · best-effort mirror"| KippsContacts
   KippsClient -.->|"TBD"| KippsTBD
 ```
-
-## Prompt for turning this into a polished visual
-
-> Turn this Mermaid into a polished architecture diagram for a GitHub README.
-> Keep all nodes and connections; do not add invented endpoints. Layout
-> left-to-right: Kipps.ai external → KFlow API auth → 14 tool branches grouped
-> by category → services/core → persistence → integrations. Use the banner
-> palette (`#09090b`, `#18181b`, `#fafafa`, accents `#22c55e`, `#06b6d4`,
-> `#eab308`), small badges for verified/TBD, export wide PNG/SVG
-> (~1600–2000px).
 
 ## Legend
 
