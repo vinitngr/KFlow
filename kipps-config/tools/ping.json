@@ -1,0 +1,30 @@
+{
+  "type": "function",
+  "function": {
+    "name": "ping",
+    "description": "Diagnostic connectivity check for KFlow. Verifies the API key and echoes redacted request details. Use only for setup or debugging, not learner conversations.",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "message": {
+          "type": "string",
+          "description": "Optional message to echo back; defaults to ping."
+        },
+        "source": {
+          "type": "string",
+          "description": "Optional source label; defaults to kipps."
+        }
+      },
+      "additionalProperties": true
+    }
+  },
+  "x-kflow": {
+    "method": "POST",
+    "url": "https://kflowb.orcn.dev/api/tools/ping",
+    "body": "JSON object with optional message/source and any diagnostic fields.",
+    "auth": "Authorization: Bearer <KFLOW_TOOL_API_KEY> (or X-API-Key)",
+    "response": {
+      "shape": "{ \"ok\": true, \"authorized\": true, \"keyName\": \"...\", \"organization\": {...}, \"identity\": {...}, \"observed\": {...}, \"env\": \"...\", \"echo\": \"...\", \"source\": \"...\", \"receivedAt\": \"...\" }"
+    }
+  }
+}

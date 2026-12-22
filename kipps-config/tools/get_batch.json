@@ -2,7 +2,7 @@
   "type": "function",
   "function": {
     "name": "get_batch",
-    "description": "Read one batch (cohort) of a course: its schedule, holidays, seats left, and \u2014 only for enrolled learners \u2014 the Google Meet link. Use it when a learner asks about a specific batch: \"what time is the batch?\", \"which days?\", \"are there seats left?\", \"is there a holiday this week?\", \"give me my class link\".\n\nSections:\n- `overview` (default): batch name, status, mentor, seats, and the next session if any.\n- `schedule`: days, start time, duration, timezone, start/end dates.\n- `holidays`: upcoming leave dates.\n- `seats`: capacity and seats left (without learner names).\n- `access`: Google Meet URL \u2014 ONLY for this section, ONLY when `phone` is given and the learner is enrolled and paid per workspace policy.\n- `all`: all safe sections.\n\nRules:\n- `section: \"access\"` requires the learner's phone. Use the conversation phone from the agent prompt; ask only if it is missing. Never return the Meet URL for a learner who is not enrolled, and never share one learner's link with another.\n- Never expose internal fields (files, admin notes, other learners) in any section.",
+    "description": "Get one course batch: schedule, dates, holidays, seats, and — only for an enrolled learner — the Google Meet link. Use get_course(section=\"batches\") to get the exact batchId. For a class link, call section=\"access\" with the conversation phone; never share a Meet link without this check.",
     "parameters": {
       "type": "object",
       "properties": {

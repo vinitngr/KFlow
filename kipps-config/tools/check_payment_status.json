@@ -1,0 +1,42 @@
+{
+  "type": "function",
+  "function": {
+    "name": "check_payment_status",
+    "description": "Check gateway-confirmed payment status for this conversation's course or order. Use the conversation phone from the prompt and pass either courseId or orderId. Never confirm payment from chat; this tool reports stored order status only. If no order exists, direct the learner to enroll_learner.",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "phone": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 40,
+          "description": "Conversation phone number from the agent prompt. Required; ask only if it is missing."
+        },
+        "courseId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 36,
+          "description": "Course ID when checking the learner's order for a course."
+        },
+        "orderId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "description": "Order ID when known from enroll_learner or get_learner_context."
+        }
+      },
+      "required": ["phone"],
+      "additionalProperties": false
+    }
+  },
+  "x-kflow": {
+    "method": "POST",
+    "url": "https://kflowb.orcn.dev/api/tools/check_payment_status",
+    "body": "JSON object with the tool arguments",
+    "auth": "Authorization: Bearer <KFLOW_TOOL_API_KEY> (or X-API-Key)",
+    "response": {
+      "shape": "{ \"ok\": true, \"tool\": \"check_payment_status\", \"order\": { \"orderId\": \"...\", \"status\": \"pending|paid|failed|cancelled\", \"amount\": 0, \"currency\": \"INR\", \"paid\": false, \"paymentUrl\": \"...\" }, \"summary\": \"...\" }",
+      "format": "Order status and a short next-step summary. paymentUrl is present only while the order is payable. Never claim payment is confirmed unless status is paid."
+    }
+  }
+}

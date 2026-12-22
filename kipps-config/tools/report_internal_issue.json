@@ -2,7 +2,7 @@
   "type": "function",
   "function": {
     "name": "report_internal_issue",
-    "description": "Report a suspected internal problem to the KFlow team while continuing to help the learner. Use this when something looks wrong or broken during a conversation: a course detail seems incorrect, a Google Meet link looks truncated/invalid, a payment link will not open, a batch is missing or inconsistent, or a tool returns unexpected data.\n\nWrite like a helpful human teammate, not a robot:\n- Say what the learner asked.\n- Say what looked wrong.\n- Say what you expected instead.\n- Include the course/batch/phone only when relevant.\n\nDo not use this for normal learner questions, payment confirmation, or general feedback. Do not claim payment is confirmed. You may continue helping the learner after reporting; only mention the internal report if it is useful to set expectations.",
+    "description": "Report a serious internal problem to the KFlow team while continuing to help the learner. Use only when something is actually broken or critical: wrong course/batch data, invalid/truncated Meet link, broken payment link, missing/inconsistent records, or a tool returning unexpected or error data. Do not use for normal questions, payment confirmation, general feedback, or minor issues. issue: what the learner asked, what looked wrong, and expected behavior. category: course_info | meet_link | payment | enrollment | tool_error | other. severity: low | normal | high (high = learner blocked from class/payment). Include courseId/batchId/phone only if relevant; use the prompt phone and never ask the learner for it.",
     "parameters": {
       "type": "object",
       "properties": {

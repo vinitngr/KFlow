@@ -18,11 +18,39 @@
           "maxLength": 500,
           "description": "Short learner-facing reason for the refund, in their words."
         },
-        "refundPhone": { "type": "string", "minLength": 5, "maxLength": 40, "description": "Purchase phone when different from the conversation phone; this is an unverified claim." },
-        "reasonCode": { "type": "string", "enum": ["not_as_described", "schedule_conflict", "access_issue", "duplicate_charge", "financial", "other"] },
-        "courseTitle": { "type": "string", "minLength": 1, "maxLength": 200 },
-        "proof": { "type": "string", "maxLength": 2000, "description": "Learner-provided payment reference or proof description; unverified until staff checks it." },
-        "idempotencyKey": { "type": "string", "minLength": 8, "maxLength": 160, "description": "Stable identifier for this one refund request. Reuse on retries; use a different key for a new request." },
+        "refundPhone": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 40,
+          "description": "Purchase phone when different from the conversation phone; this is an unverified claim."
+        },
+        "reasonCode": {
+          "type": "string",
+          "enum": [
+            "not_as_described",
+            "schedule_conflict",
+            "access_issue",
+            "duplicate_charge",
+            "financial",
+            "other"
+          ]
+        },
+        "courseTitle": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "proof": {
+          "type": "string",
+          "maxLength": 2000,
+          "description": "Learner-provided payment reference or proof description; unverified until staff checks it."
+        },
+        "idempotencyKey": {
+          "type": "string",
+          "minLength": 8,
+          "maxLength": 160,
+          "description": "Stable identifier for this one refund request. Reuse on retries; use a different key for a new request."
+        },
         "courseId": {
           "type": "string",
           "minLength": 1,
@@ -33,7 +61,7 @@
           "type": "string",
           "minLength": 1,
           "maxLength": 36,
-          "description": "Optional order ID when the learner mentions it or it came from get_learner_status."
+          "description": "Optional order ID when the learner mentions it or it came from check_payment_status or get_learner_context."
         }
       },
       "required": [
