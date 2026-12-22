@@ -55,10 +55,9 @@ def test_pending_reservations_fill_capacity(admin_client, waitlist):
     assert admin_client.post(PATH, json=payload, headers=headers).status_code == 200
     payload['phone'] = '+919876543211'
     response = admin_client.post(PATH, json=payload, headers=headers)
-    assert response.status_code == (200 if waitlist else 409), response.text
+    assert response.status_code == 200, response.text
     assert 'meet.google.com' not in response.text
-    if waitlist:
-        assert 'waitlist' in response.json()['result']
+    assert ('waitlist' if waitlist else 'full') in response.json()['result']
 
 
 def test_disabled_draft_and_wrong_batch_are_rejected(admin_client):
@@ -71,7 +70,9 @@ def test_disabled_draft_and_wrong_batch_are_rejected(admin_client):
     assert admin_client.post(PATH, json=payload, headers=headers).status_code == 404
     payload['courseId'] = course['id']
     admin_client.patch(f"/api/admin/courses/{course['id']}/demo", json={'enabled': False})
-    assert admin_client.post(PATH, json=payload, headers=headers).status_code == 409
+    disabled = admin_client.post(PATH, json=payload, headers=headers)
+    assert disabled.status_code == 200, disabled.text
+    assert 'does not currently offer a demo' in disabled.json()['result']
 
 
 def test_auth_identity_and_validation(admin_client):
@@ -99,8 +100,8 @@ def test_attendance_cap_and_rejected_request_are_preserved(admin_client):
         row.history = [{'date': '2026-12-01', 'attended': True}]
         db.commit()
     response = admin_client.post(PATH, json=payload, headers=headers)
-    assert response.status_code == 409
-    assert response.json()['error']['code'] == 'DEMO_LIMIT_REACHED'
+    assert response.status_code == 200, response.text
+    assert 'already used your demo allowance' in response.json()['result']
 
 
 def test_admin_approval_honors_reserved_seats(admin_client):

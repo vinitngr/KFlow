@@ -86,17 +86,28 @@ def _latest_order(db: Session, contact_id: str, course_id: str) -> Order | None:
     )
 
 
-def _already_enrolled_response(enrollment: Enrollment, *, tool: str) -> ToolEnrollResponse:
+def _already_enrolled_response(
+    enrollment: Enrollment, *, tool: str, paid: bool | None = None,
+) -> ToolEnrollResponse:
     status = enrollment.status
-    return ToolEnrollResponse(
-        tool=tool,
-        outcome="already_enrolled",
-        summary=(
-            f"This learner already has a {status} enrollment in {enrollment.course.title}. "
-            "No new enrollment or payment order was created. Do not ask them to pay again; "
-            "use check_payment_status if they ask about payment."
-        ),
-    )
+    title = enrollment.course.title
+    if paid:
+        summary = (
+            f"Already enrolled in {title} ({status}) and payment is confirmed as paid. "
+            "No new enrollment or payment order was created; do not ask the learner to pay again."
+        )
+    elif paid is False:
+        summary = (
+            f"Already has a {status} enrollment in {title}, but payment is not confirmed as paid. "
+            "No new enrollment was created; use check_payment_status to check the order and share the "
+            "payment link, or call enroll_learner if a fresh link is needed."
+        )
+    else:
+        summary = (
+            f"Already has a {status} enrollment in {title}. No new enrollment or payment order was created. "
+            "Do not ask them to pay again; use check_payment_status if they ask about payment."
+        )
+    return ToolEnrollResponse(tool=tool, outcome="already_enrolled", summary=summary)
 
 
 _FRIENDLY_TOOL_ERROR_CODES = {
@@ -135,7 +146,9 @@ def _existing_enrollment_after_conflict(
     )
     if enrollment is None:
         return _friendly_tool_error(db, error, tool=tool)
-    return _already_enrolled_response(enrollment, tool=tool)
+    latest = _latest_order(db, enrollment.contact_id, enrollment.course_id)
+    paid = latest.status == "paid" if latest is not None else False
+    return _already_enrolled_response(enrollment, tool=tool, paid=paid)
 
 
 def phone_locked_order(db: Session, phone: str, payload: ToolOrderRequest) -> Order | None:
@@ -166,6 +179,11 @@ def enroll_learner(
 ) -> ToolEnrollResponse:
     phone = tool_phone(header_phone, payload.phone)
     payload.phone = phone
+    existing = contact_for_phone(db, phone)
+    had_enrollment = (
+        enrollments.existing_active_enrollment(db, existing.id, payload.courseId) is not None
+        if existing is not None else False
+    )
     try:
         order, enrollment = enrollments.enroll_with_payment(
             db, settings, gateway, payload,
@@ -176,17 +194,31 @@ def enroll_learner(
             db, phone, payload.courseId, error, tool="enroll_learner",
         )
     if order.status == "paid" and enrollment is not None:
-        return _already_enrolled_response(enrollment, tool="enroll_learner")
+        return _already_enrolled_response(enrollment, tool="enroll_learner", paid=True)
     course = order.course
+    if order.status == "pending":
+        summary = (
+            f"Already registered for {course.title} — payment is still pending. "
+            "Share the paymentUrl with the learner; do not create another enrollment."
+            if had_enrollment else
+            f"Payment link ready for {course.title} ({order.amount} {order.currency}). "
+            "Share the paymentUrl with the learner."
+        )
+        outcome = "payment_ready"
+    else:
+        summary = (
+            f"Enrollment exists for {course.title}, but the last payment order is {order.status} "
+            "and no fresh payment link could be created right now. Do not say payment is confirmed; "
+            "the team may need to help."
+        )
+        outcome = "not_allowed"
     return ToolEnrollResponse(
         tool="enroll_learner",
+        outcome=outcome,
         orderId=order.id,
         orderStatus=order.status,
         paymentUrl=order.payment_url if order.status == "pending" else None,
-        summary=(
-            f"Payment link ready for {course.title} ({order.amount} {order.currency}). "
-            "Share the paymentUrl with the learner."
-        ),
+        summary=summary,
     )
 
 
@@ -256,21 +288,22 @@ def payment_status(
         return ToolOrderStatusResponse(
             tool="check_payment_status",
             order=None,
-            summary="No payment order yet for this learner and course.",
+            summary="No payment order yet for this learner and course. Use enroll_learner after the learner chooses a course.",
         )
     status = order.status
     summary = {
-        "paid": "Paid — payment received, the learner is enrolled.",
+        "paid": "Paid — payment confirmed; the learner is enrolled.",
         "pending": (
-            "Awaiting payment — share the payment link again."
+            "Already registered — awaiting payment. Share the payment link again."
+            if order.enrollment is not None and order.payment_url
+            else "Awaiting payment — share the payment link again."
             if order.payment_url
-            else "Awaiting a payment link — call regenerate_payment_link."
+            else "Awaiting a payment link — call enroll_learner to get one."
         ),
         "failed": (
-            "The last payment attempt failed — call regenerate_payment_link "
-            "for a fresh link."
+            "The last payment attempt failed — call enroll_learner for a fresh link."
         ),
-        "cancelled": "This order was closed — create a new one with create_order.",
+        "cancelled": "This order was closed — use enroll_learner to start a new enrollment or payment link.",
     }.get(status, f"Order status: {status}.")
     return ToolOrderStatusResponse(
         tool="check_payment_status",
@@ -292,7 +325,7 @@ def regenerate_link(
         return ToolEnrollResponse(
             tool="regenerate_payment_link",
             outcome="not_allowed",
-            summary="No payment order was found for this learner and course. Use create_order or enroll_learner first.",
+            summary="No payment order was found for this learner and course. Use enroll_learner first.",
         )
     try:
         order = enrollments.regenerate_for_order(db, settings, gateway, order)

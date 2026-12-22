@@ -247,10 +247,11 @@ def _reusable_order(db: Session, contact_id: str, course_id: str) -> Order | Non
 
 
 def _refresh_reused_order(db: Session, config: Settings, gateway, order: Order, policy: dict) -> None:
-    """Regenerate an expired link on a reused order when policy allows it."""
+    """Regenerate a fresh link for a reused failed or expired pending order."""
     now = utcnow()
     expired = order.link_expires_at is not None and now > order.link_expires_at
-    if not expired or order.status != "pending":
+    needs_link = order.status == "failed" or (order.status == "pending" and expired)
+    if not needs_link:
         return
     from kflow_core import can_regenerate_link
 
@@ -261,18 +262,9 @@ def _refresh_reused_order(db: Session, config: Settings, gateway, order: Order, 
     )
     if not decision.allowed:
         return
-    create_link_for_order(
-        db,
-        gateway,
-        order,
-        order.course,
-        order.contact,
-        policy,
-        link_number=order.link_regeneration_count + 2,
-    )
-    order.link_regeneration_count += 1
-    db.commit()
-    db.refresh(order)
+    from kflow_api.services.payments import regenerate_link
+
+    regenerate_link(db, gateway, order, policy)
 
 
 def _guard_reenrollment(db: Session, contact_id: str, course_id: str, policy: dict) -> None:

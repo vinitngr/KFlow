@@ -40,7 +40,7 @@ path `/api/kipps/tools` is not exposed; use the live routes above.
 | `get_learner_context` | `/api/tools/get_learner_context` | [tools-api.md](./kipps/tools-api.md#get_learner_context) | Phone-scoped read service |
 | `request_demo` | `/api/tools/request_demo` | [tools-api.md](./kipps/tools-api.md#request_demo) | `packages/core` demo admission |
 | `enroll_learner` | `/api/tools/enroll_learner` | [tools-api.md](./kipps/tools-api.md) | `packages/core` enrollment + payments |
-| `create_order` | `/api/tools/create_order` | [tools-api.md](./kipps/tools-api.md) | `packages/core` order rules |
+| `create_order` | `/api/tools/create_order` | legacy server-only alias — not exposed to Kipps; use `enroll_learner` | `packages/core` order rules |
 | `check_payment_status` | `/api/tools/check_payment_status` | [tools-api.md](./kipps/tools-api.md) | Order state + webhook truth |
 | `regenerate_payment_link` | `/api/tools/regenerate_payment_link` | [tools-api.md](./kipps/tools-api.md) | Gateway + regeneration policy |
 | `join_waitlist` | `/api/tools/waitlist` | [tools-api.md](./kipps/tools-api.md#join_waitlist) | `packages/core` demand dedupe |

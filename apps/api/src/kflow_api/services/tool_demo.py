@@ -17,20 +17,35 @@ from kflow_api.services.tool_payments import tool_phone
 
 
 def _result(course: Course, joiner: DemoJoiner, send_link: bool) -> ToolDemoResponse:
-    messages = {
-        "approved": "Your demo registration is approved.",
-        "pending": "Your demo request is pending team approval.",
-        "waitlisted": "You are on the demo waitlist; a seat is not confirmed.",
-        "rejected": "Your demo request was rejected. Contact the team for help.",
-    }
-    text = f"{course.title}: {messages.get(joiner.status, joiner.status)}"
-    if course.demo_next_session:
-        text += f" Demo session: {course.demo_next_session.isoformat()}."
+    title = course.title
+    session = (
+        f" Demo session: {course.demo_next_session.strftime('%Y-%m-%d %H:%M')}."
+        if course.demo_next_session else ""
+    )
     if joiner.status == "approved":
+        text = (
+            f"Your demo registration for {title} is approved and your seat is confirmed."
+            f"{session}"
+        )
         if send_link and course.demo_meet_url:
             text += f" Join link: {course.demo_meet_url}"
         else:
-            text += " Ask the team for joining details."
+            text += " The team will share the joining details."
+    elif joiner.status == "pending":
+        text = (
+            f"Your demo request for {title} is pending team approval.{session} "
+            "No Meet link is available yet; the team will confirm your seat and share "
+            "joining details."
+        )
+    elif joiner.status == "waitlisted":
+        text = (
+            f"The demo for {title} is currently full, so you are on the waitlist. "
+            "The team will contact you if a seat opens up."
+        )
+    elif joiner.status == "rejected":
+        text = f"Your demo request for {title} was rejected. Contact the team for help."
+    else:
+        text = f"{title}: demo status {joiner.status}.{session}"
     return ToolDemoResponse(result=text)
 
 
@@ -45,7 +60,12 @@ def request_demo(db: Session, settings: Settings, payload: ToolDemoRequest,
     lock_demo_course(db, payload.courseId)
     course = live_course_or_404(db, payload.courseId)
     if not course.demo_enabled:
-        raise ApiError(409, "DEMO_DISABLED", "Demo classes are disabled for this course")
+        return ToolDemoResponse(
+            result=(
+                f"{course.title} does not currently offer a demo class. "
+                "You can share course details or contact the team."
+            ),
+        )
     if payload.batchId:
         batch_or_404(db, course.id, payload.batchId)
     rows = list(db.scalars(select(DemoJoiner).where(
@@ -56,7 +76,12 @@ def request_demo(db: Session, settings: Settings, payload: ToolDemoRequest,
                        if isinstance(item, dict) and item.get("attended") is True)
                    for row in own)
     if demo_allowance_exhausted(attended, course.demo_max_per_learner):
-        raise ApiError(409, "DEMO_LIMIT_REACHED", "Your demo allowance is used. Contact the team for help.")
+        return ToolDemoResponse(
+            result=(
+                f"You have already used your demo allowance for {course.title}. "
+                "Contact the team if you need help."
+            ),
+        )
     if own:
         # Retries never reopen a rejected request or change an approved booking.
         result = _result(course, own[0], bool(policy["sendJoinLink"]))
@@ -69,7 +94,12 @@ def request_demo(db: Session, settings: Settings, payload: ToolDemoRequest,
         waitlist_when_full=bool(policy["waitlistWhenFull"]),
     )
     if status == "full":
-        raise ApiError(409, "DEMO_FULL", "This demo is full and its waitlist is closed")
+        return ToolDemoResponse(
+            result=(
+                f"The demo for {course.title} is full and the waitlist is closed. "
+                "Contact the team for help."
+            ),
+        )
     contact_for_phone(db, name=payload.name, phone=phone,
                       email=str(payload.email), source="demo")
     joiner = DemoJoiner(

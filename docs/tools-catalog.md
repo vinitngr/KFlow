@@ -46,11 +46,11 @@ Full API docs: `GET /api/docs`.
 | `search_courses` (`tool_search_courses`) | `/courses/search` | `{ query?, mode?, level?, category? }` | Compact plain text for up to 5 live courses: id, title, mode, level, price, duration, seats, next batch, free-demo hint |
 | `get_course` (`tool_get_course`) | `/courses/get` | `{ courseId, section? }` | One section (`overview` / `batches` / `syllabus` / `demo` / `all`) as compact text; never returns files, learner data, or Meet URLs |
 | `get_learner_context` | `/get_learner_context` | `{ phone? }` (phone-locked) | Phone-scoped learner context across courses/enrollments/payments/refunds/demand |
-| `request_demo` | `/request_demo` | name, phone, email, courseId, batchId?, note? | Idempotent demo registration; reservation/approval/cap policy; returns status + session time |
-| `enroll_learner` | `/enroll_learner` | name, phone?, email, courseId, batchId?, idempotencyKey? | Find-or-create contact, enforce enrollment policy, create/reuse pending order + Razorpay payment link |
-| `create_order` | `/create_order` | phone?, courseId, batchId?, idempotencyKey? | Payment link for an already-enrolled learner; reuses pending/failed order when valid |
+| `request_demo` | `/request_demo` | name, phone, email, courseId, batchId?, note? | Idempotent demo registration; reservation/approval/cap policy; returns readable status/next-step text (expected refusals as ok result) |
+| `enroll_learner` | `/enroll_learner` | name, phone?, email, courseId, batchId?, idempotencyKey? | Single enrollment write: new learner creates order + link; existing unpaid registration reuses/refreshes the link; already-paid returns `already_enrolled` with payment confirmed |
+| `create_order` | `/create_order` | phone?, courseId, batchId?, idempotencyKey? | Legacy server-only compatibility route — do not expose to Kipps; `enroll_learner` covers it |
 | `check_payment_status` | `/check_payment_status` | phone?, courseId or orderId | Phone-locked order status (`pending`/`paid`/`failed`/`cancelled`), paid amount, expiry, summary; webhook truth only |
-| `regenerate_payment_link` | `/regenerate_payment_link` | phone?, courseId or orderId | Fresh link for an unpaid order within workspace regeneration policy/cap |
+| `regenerate_payment_link` | `/regenerate_payment_link` | phone?, courseId or orderId | Optional server-only helper for a fresh link; not exposed to Kipps — `enroll_learner` already refreshes pending/failed links within policy |
 | `join_waitlist` (`tool_join_waitlist`) | `/waitlist` | topic, phone?, preferredMode?, level?, budgetMax?, notes?, interestLevel? | Merges matching demand topic, one entry per learner+topic, bumps ask count, applies wishlist tag; call only when no live course matches |
 | `create_refund_request` | `/create_refund_request` | phone?, orderId/courseId, reason, details?, idempotencyKey? | Opens a refund claim for human review; policy checks (window, progress, amount gate) |
 | `get_refund_status` | `/refund_status` | phone?, courseId/orderId | Phone-locked refund claim status + next step |

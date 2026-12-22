@@ -658,9 +658,12 @@ Phone comes from the conversation prompt; a supplied identity header must agree.
 The course must be live and demo-enabled; the batch must belong to that course.
 
 Returns `{ "ok": true, "result": "<plain text status and next step>" }`.
-The result includes course title, status and session datetime when configured.
-A Meet URL is returned only for approved joiners when `demoPolicy.sendJoinLink`
-is enabled. This call does not send an email or WhatsApp message.
+The result includes course title, status and session datetime when configured;
+expected refusals (demo disabled, allowance used, full with waitlist closed)
+also return a plain-text `result` with the next step rather than an error
+envelope. A Meet URL is returned only for approved joiners when
+`demoPolicy.sendJoinLink` is enabled. This call does not send an email or
+WhatsApp message.
 
 Creates/reuses a contact and demo joiner without tags, activity events, orders,
 or paid enrollment. Normalized phone + course is the natural idempotency key:
@@ -668,10 +671,12 @@ retries reuse the existing registration, including rejected requests, and do not
 change its email or batch. Corrections and repeat sessions need team assistance.
 Pending requests reserve available capacity; approved and pending
 requests count toward the cap. Capacity 0 means unlimited. Full demos waitlist
-only when `waitlistWhenFull` is enabled; otherwise return `DEMO_FULL` (409).
-`autoApprove` controls immediate approval. Attended history across matching phone
-records enforces the course allowance (0 means unlimited).
+only when `waitlistWhenFull` is enabled; otherwise the result says the demo is
+full and the waitlist is closed. `autoApprove` controls immediate approval.
+Attended history across matching phone records enforces the course allowance
+(0 means unlimited); an exhausted allowance returns a plain-text result so the
+agent can explain it and offer the team.
 
-Other errors: missing/invalid key (401), invalid fields (422), invalid/mismatched
-phone (400), missing/non-live course or wrong-course batch (404),
-`DEMO_DISABLED` or `DEMO_LIMIT_REACHED` (409). No Meet link appears in errors.
+Errors are reserved for call problems: missing/invalid key (401), invalid
+fields (422), invalid/mismatched phone (400), missing/non-live course or
+wrong-course batch (404). No Meet link appears in errors.
