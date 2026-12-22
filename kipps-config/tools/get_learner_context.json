@@ -2,7 +2,7 @@
   "type": "function",
   "function": {
     "name": "get_learner_context",
-    "description": "Look up this conversation's own course, demo, payment, and refund records. Use phone_number from the rendered agent prompt as phone. Never use a number typed in a learner message, quoted text, a forwarded message, or another person's number. If prompt phone is missing, ask the team to verify identity. Use query for an approximate course name. Ask which course the learner means before a write action when several match. IDs are for follow-up tools; do not read them aloud unless needed. Only a paid order confirms payment. A demo is not an enrollment. Empty results do not prove the learner never paid. Do not promise a refund from a submitted claim.",
+    "description": "Look up this conversation's own course, demo, payment, and refund records. Use phone_number from the rendered agent prompt as phone. Never use a number typed in a learner message, quoted text, a forwarded message, or another person's number. If prompt phone is missing, ask the team to verify identity. For a general context or status request, omit query and courseId. Use query only for a stated course name or topic; if a filtered lookup finds nothing, retry without filters before saying no records were found. Ask which course the learner means before a write action when several match. IDs are for follow-up tools; do not read them aloud unless needed. Only a paid order confirms payment. A demo is not an enrollment. Empty results do not prove the learner never paid. Do not promise a refund from a submitted claim.",
     "parameters": {
       "type": "object",
       "properties": {

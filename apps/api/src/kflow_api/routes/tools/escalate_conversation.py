@@ -18,4 +18,12 @@ async def escalate_conversation(
     db: Session = Depends(get_db),
     config: Settings = Depends(get_settings),
 ) -> EscalateOutput:
-    return await escalate(db, config, payload, tool_phone_from_request(request), key)
+    try:
+        return await escalate(db, config, payload, tool_phone_from_request(request), key)
+    except Exception as error:
+        from kflow_api.plugins.errors import ApiError
+
+        if isinstance(error, ApiError):
+            db.rollback()
+            return EscalateOutput(ok=False, result=error.message)
+        raise

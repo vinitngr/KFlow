@@ -44,10 +44,16 @@ def create_refund(db, config, payload, *, actor=None, conversation_phone=None):
     from kflow_api.services.settings import get_workspace_settings
     get_workspace_settings(db, config)
     local, remote_id, match = match_contact(db, config, phone)
+    course_title = (payload.courseTitle or "").strip() or "Unverified course"
+    if payload.courseId and course_title == "Unverified course":
+        from kflow_db import Course
+        course = db.get(Course, payload.courseId)
+        if course is not None:
+            course_title = course.title
     row = RefundRequest(
         phone=phone, conversation_phone=conversation, contact_id=local.id if local else None,
         kipps_contact_id=remote_id, contact_match=match, submitted_order=payload.orderId,
-        course_id=payload.courseId, course_title=payload.courseTitle or "Unverified course",
+        course_id=payload.courseId, course_title=course_title,
         reason_code=payload.reasonCode, reason=payload.reason, proof=payload.proof,
         idempotency_key=key, request_hash=request_hash, intake_key=intake_key,
         created_by=actor.id if actor else None, identity_verified=False, proof_verified=False,

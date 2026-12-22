@@ -2,7 +2,7 @@
   "type": "function",
   "function": {
     "name": "join_waitlist",
-    "description": "Record that a learner wants a course/topic that is not currently available, or asked to join a waitlist. Call ONLY after `search_courses` found no suitable live course, or when the learner explicitly asks to be waitlisted for something.\n\nRules:\n- `topic` is required: the course/topic the learner asked for, as a short clear phrase (e.g. \"System Design for Senior Engineers\"). Use their actual wording/intent, not a greeting. Every call stores what the learner actually asked.\n- Never ask for name, email, or phone. The conversation `phone_number` is already in the prompt: pass it as `phone` automatically. If the prompt has no phone, still call the tool without `phone`; do not block or ask for a number just to join a waitlist.\n- You may ask at most 1-3 brief optional follow-ups (preferred mode, level, budget range) if it feels natural, but MUST still call this tool with `topic` alone if the learner does not answer or declines. Do not interrogate.\n- Only pass `preferredMode`, `level`, `budgetMin`/`budgetMax`, `notes`, or `interestLevel` if the learner actually stated or clearly signalled them. Do not interrogate for interest level.\n- `interestLevel` is `casual`, `warm`, or `high`: infer from tone (casual = just exploring; warm = genuinely wants it; high = very eager). Omit if unclear.\n- Do NOT call if a matching live course exists — offer that course instead. If the tool returns a matched live course, tell the learner a matching course is available and share its title and course ID; no waitlist entry was created.\n- Do not promise automatic notification, a launch date, a discount, or a specific timeline — outbound WhatsApp alerts are not enabled yet. Say the request has been noted for the team.\n- If the same learner asks again for the same topic (even in a new session), call again. The server keeps one entry per learner+topic, increases their ask frequency, and raises interest; do not reject or ask them to use a different number.\n\nOutput: simple plain-text confirmation that the demand is saved (or the matching live course title/ID when matched). Keep it short and human.",
+    "description": "Add a learner to the waitlist for a course/topic that is not currently available. Call ONLY after `search_courses` found no suitable live course and the learner clearly confirms they want to be added.\n\nRules:\n- Ask first: \"Do you want me to add you to the waitlist for <topic>?\" Call only after a clear yes.\n- `topic` is required and must be a clean, display-ready course name (2-6 words), Title Case, based on what the learner asked for. Examples: \"PHP Backend Development\", \"Spoken English for Interviews\", \"Python for Data Analysis\". Do NOT use a single vague keyword like \"PHP\", and do NOT use greetings/sentences like \"i want php course\".\n- Put extra context in `notes` (what they asked for, goal, timeline, \"asked again\"). Keep notes short and factual; do not invent details.\n- Never ask for name, email, or phone. Pass the conversation `phone_number` as `phone` automatically when present. If no phone is in prompt, still call without `phone`.\n- Optional follow-ups (max 1-2, only if natural): preferred mode, level, budget. If learner declines/doesn't answer, still call with `topic` (+ notes) after confirmation. Do not interrogate.\n- Only pass `preferredMode`, `level`, `budgetMin`/`budgetMax`, `interestLevel` when the learner clearly stated them. `interestLevel`: casual/warm/high; omit if unclear.\n- Do NOT call if a matching live course exists — offer that course instead. If tool returns a matched live course, share its title and course ID; no waitlist entry was created.\n- Do not promise alerts, launch date, discount, or timeline. Say the request was noted for the team.\n- Same learner asking again for same topic: call again (server keeps one entry per learner+topic and increases ask frequency).\n\nOutput: short confirmation that the waitlist request was saved (or matched course title/ID when matched).",
     "parameters": {
       "type": "object",
       "properties": {
@@ -10,7 +10,7 @@
           "type": "string",
           "minLength": 2,
           "maxLength": 200,
-          "description": "The course or topic the learner wants, as a concise phrase, e.g. \"System Design for Senior Engineers\". Required; never call without it."
+          "description": "Clean, display-ready course/topic name (2-6 words, Title Case), e.g. \"PHP Backend Development\". Make it specific enough for matching and good to show in admin. Do not use a single vague keyword or a raw user sentence."
         },
         "phone": {
           "type": "string",
@@ -40,7 +40,7 @@
         "notes": {
           "type": "string",
           "maxLength": 1000,
-          "description": "Optional short context the learner volunteered (e.g. goal or timeline). Do not include greetings or invented details."
+          "description": "Optional short factual context: what the learner asked for, goal, timeline, or \"asked again\". Do not include greetings or invented details."
         },
         "interestLevel": {
           "type": "string",

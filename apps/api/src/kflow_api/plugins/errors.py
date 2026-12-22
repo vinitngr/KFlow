@@ -93,6 +93,21 @@ def register_error_handlers(app: FastAPI) -> None:
         for item in exc.errors():
             location = ".".join(str(part) for part in item.get("loc", ()) if part != "body")
             details.append({"path": location or "body", "message": str(item.get("msg", "Invalid value"))})
+        body = None
+        try:
+            body = await request.json()
+        except Exception:
+            body = None
+        logger.warning(
+            "request validation failed",
+            extra={
+                "request_id": request_id_for(request),
+                "method": request.method,
+                "path": request.url.path,
+                "validation_errors": details,
+                "request_body": body,
+            },
+        )
         return error_json_response(
             request,
             status_code=422,

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 
 class ToolDemandRequest(BaseModel):
@@ -21,6 +21,13 @@ class ToolDemandRequest(BaseModel):
     interestLevel: Literal["casual", "warm", "high"] | None = None
     source: str | None = Field(default=None, max_length=120)
     conversationId: str | None = Field(default=None, max_length=120)
+
+    @field_validator("interestLevel", "preferredMode", "level", "notes", "source", "conversationId", "phone", "budgetMin", "budgetMax", mode="before")
+    @classmethod
+    def _empty_to_none(cls, value: object) -> object:
+        if isinstance(value, str) and not value.strip():
+            return None
+        return value
 
 
 class ToolDemandMatchedCourseOut(BaseModel):

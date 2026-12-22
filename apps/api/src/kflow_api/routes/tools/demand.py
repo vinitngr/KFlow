@@ -38,9 +38,23 @@ def join_waitlist(
     db: Session = Depends(get_db),
     config: Settings = Depends(get_settings),
 ) -> ToolDemandResponse:
-    return demand_service.record_demand(
-        db,
-        payload,
-        conversation_phone=tool_phone_from_request(request),
-        config=config,
-    )
+    try:
+        return demand_service.record_demand(
+            db,
+            payload,
+            conversation_phone=tool_phone_from_request(request),
+            config=config,
+        )
+    except Exception as error:
+        # Business-rule failures should be readable by the agent, not masked as a
+        # generic tool failure by the caller.
+        from kflow_api.plugins.errors import ApiError
+
+        if isinstance(error, ApiError):
+            db.rollback()
+            return ToolDemandResponse(
+                action="not_saved",
+                topic=payload.topic,
+                summary=error.message,
+            )
+        raise

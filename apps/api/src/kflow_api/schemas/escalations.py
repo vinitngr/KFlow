@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from datetime import datetime
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 
 class EscalateInput(BaseModel):
@@ -15,10 +15,28 @@ class EscalateInput(BaseModel):
     learnerName: str | None = Field(default=None, max_length=120)
     idempotencyKey: str = Field(min_length=8, max_length=120)
 
+    @field_validator("tags", mode="before")
+    @classmethod
+    def _coerce_tags(cls, value: object) -> object:
+        if isinstance(value, str):
+            return [tag.strip() for tag in value.split(",") if tag.strip()]
+        return value
+
+    @field_validator("learnerName", mode="before")
+    @classmethod
+    def _empty_to_none(cls, value: object) -> object:
+        if isinstance(value, str) and not value.strip():
+            return None
+        return value
+
 
 class EscalateOutput(BaseModel):
     ok: bool = True
     result: str
+    escalationId: str | None = None
+    status: str | None = None
+    assignedTo: str | None = None
+    phone: str | None = None
 
 
 class NotificationOut(BaseModel):

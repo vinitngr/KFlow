@@ -832,6 +832,19 @@ def test_tool_enroll_check_status_and_regenerate(admin_client: TestClient) -> No
     )
     assert retry.json()["orderId"] == body["orderId"]
 
+    wrong_phone_retry = admin_client.post(
+        "/api/tools/enroll_learner",
+        headers=tool_headers(admin_client, "+917777777777"),
+        json={
+            "name": "Other Learner", "email": "other@example.com",
+            "courseId": course["id"], "batchId": batch_id,
+            "idempotencyKey": "wa-enroll-1",
+        },
+    )
+    assert wrong_phone_retry.status_code == 200, wrong_phone_retry.text
+    assert wrong_phone_retry.json()["outcome"] == "not_allowed"
+    assert "different enrollment" in wrong_phone_retry.json()["summary"].lower()
+
     status = admin_client.post(
         "/api/tools/check_payment_status",
         headers=headers,
@@ -876,6 +889,38 @@ def test_tool_enroll_check_status_and_regenerate(admin_client: TestClient) -> No
     )
     assert paid_status.json()["order"]["paid"] is True
     assert paid_status.json()["order"]["status"] == "paid"
+
+    # A paid learner receives a successful explanation, not another payment link.
+    gateway_calls = len(transport.calls)
+    duplicate = admin_client.post(
+        "/api/tools/enroll_learner",
+        headers=headers,
+        json={
+            "name": "Asha Rao", "email": "different@example.com",
+            "courseId": course["id"], "batchId": batch_id,
+            "idempotencyKey": "new-attempt-after-payment",
+        },
+    )
+    assert duplicate.status_code == 200, duplicate.text
+    assert duplicate.json()["outcome"] == "already_enrolled"
+    assert duplicate.json()["paymentUrl"] is None
+    assert "already" in duplicate.json()["summary"].lower()
+    assert len(transport.calls) == gateway_calls
+
+    duplicate_order = admin_client.post(
+        "/api/tools/create_order",
+        headers=headers,
+        json={"courseId": course["id"], "batchId": batch_id},
+    )
+    assert duplicate_order.status_code == 200, duplicate_order.text
+    assert duplicate_order.json()["outcome"] == "already_enrolled"
+    assert duplicate_order.json()["paymentUrl"] is None
+    assert len(transport.calls) == gateway_calls
+
+    with admin_client.app.state.session_factory() as db:
+        contact = db.scalar(select(Contact).where(Contact.phone == phone))
+        assert contact is not None
+        assert contact.email == "asha@example.com"
 
 
 def test_tool_enroll_uses_latest_email_for_google_meet(admin_client: TestClient) -> None:
@@ -958,7 +1003,9 @@ def test_tool_regenerate_link_and_create_order(admin_client: TestClient) -> None
         headers=tool_headers(admin_client, "+916666666666"),
         json={"courseId": course["id"], "batchId": batch_id},
     )
-    assert unknown.status_code == 400
+    assert unknown.status_code == 200, unknown.text
+    assert unknown.json()["outcome"] == "not_allowed"
+    assert "enroll_learner" in unknown.json()["summary"]
 
 
 # --- Existing manual enrollment path honors policy ---------------------------

@@ -48,8 +48,9 @@ def match_order(db: Session, phone: str, order_id: str | None, course_id: str | 
         query = query.where(Order.course_id == course_id, Order.status == "paid")
     else:
         return None
-    rows = list(db.scalars(query.limit(2)))
-    return rows[0] if len(rows) == 1 else None
+    query = query.order_by(Order.created_at.desc(), Order.id.desc())
+    # If multiple paid orders match the same course, use the most recent one.
+    return db.scalar(query.limit(1))
 
 
 def attach_order(db: Session, row: RefundRequest, order: Order) -> None:

@@ -116,6 +116,8 @@ EVENT_SPECS: dict[str, EventSpec] = {
     "escalation.picked_up": EventSpec("operations"),
     "escalation.resolved": EventSpec("operations"),
     "escalation.email_failed": EventSpec("operations", "warning"),
+    # internal reports from the agent (tool/report_internal_issue)
+    "internal.issue_reported": EventSpec("operations", "warning"),
 }
 
 ACTIVITY_SETTING_KEYS = {

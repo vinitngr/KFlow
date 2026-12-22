@@ -9,6 +9,8 @@ are only what a learner can act on.
 
 from __future__ import annotations
 
+from typing import Literal
+
 from pydantic import BaseModel, EmailStr, Field
 
 from kflow_api.schemas.payments import EnrollmentOrderRequest
@@ -26,8 +28,9 @@ class ToolPaymentOrderOut(BaseModel):
 class ToolEnrollResponse(BaseModel):
     ok: bool = True
     tool: str
-    orderId: str
-    orderStatus: str
+    outcome: Literal["payment_ready", "already_enrolled", "not_allowed"] = "payment_ready"
+    orderId: str | None = None
+    orderStatus: str | None = None
     paymentUrl: str | None = None
     # One line telling the agent what to do next (share the link, regenerate, …).
     summary: str

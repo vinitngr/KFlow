@@ -12,7 +12,7 @@ from kflow_api.services.activity import KIPPS_ACTOR
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from kflow_db import Contact, Course, Order
+from kflow_db import Contact, Course, Enrollment, Order
 
 from kflow_api.config import Settings
 from kflow_api.plugins.errors import ApiError
@@ -86,6 +86,58 @@ def _latest_order(db: Session, contact_id: str, course_id: str) -> Order | None:
     )
 
 
+def _already_enrolled_response(enrollment: Enrollment, *, tool: str) -> ToolEnrollResponse:
+    status = enrollment.status
+    return ToolEnrollResponse(
+        tool=tool,
+        outcome="already_enrolled",
+        summary=(
+            f"This learner already has a {status} enrollment in {enrollment.course.title}. "
+            "No new enrollment or payment order was created. Do not ask them to pay again; "
+            "use check_payment_status if they ask about payment."
+        ),
+    )
+
+
+_FRIENDLY_TOOL_ERROR_CODES = {
+    "ALREADY_ENROLLED",
+    "CONFLICT",
+    "NOT_FOUND",
+    "VALIDATION_ERROR",
+    "IDEMPOTENCY_CONFLICT",
+}
+
+
+def _friendly_tool_error(db: Session, error: ApiError, *, tool: str) -> ToolEnrollResponse:
+    """Turn a business-rule refusal into a clear tool result for the agent."""
+    if error.code not in _FRIENDLY_TOOL_ERROR_CODES:
+        raise error
+    # The failed attempt may have flushed contact updates; don't persist them.
+    db.rollback()
+    return ToolEnrollResponse(
+        tool=tool,
+        outcome="not_allowed",
+        summary=error.message,
+    )
+
+
+def _existing_enrollment_after_conflict(
+    db: Session, phone: str, course_id: str, error: ApiError, *, tool: str,
+) -> ToolEnrollResponse:
+    if error.code != "ALREADY_ENROLLED":
+        return _friendly_tool_error(db, error, tool=tool)
+    # The attempted contact update must not be committed when enrollment is refused.
+    db.rollback()
+    contact = contact_for_phone(db, phone)
+    enrollment = (
+        enrollments.existing_active_enrollment(db, contact.id, course_id)
+        if contact else None
+    )
+    if enrollment is None:
+        return _friendly_tool_error(db, error, tool=tool)
+    return _already_enrolled_response(enrollment, tool=tool)
+
+
 def phone_locked_order(db: Session, phone: str, payload: ToolOrderRequest) -> Order | None:
     """Find the order this conversation may see, or None when nothing matches.
 
@@ -114,20 +166,23 @@ def enroll_learner(
 ) -> ToolEnrollResponse:
     phone = tool_phone(header_phone, payload.phone)
     payload.phone = phone
-    order, enrollment = enrollments.enroll_with_payment(
-        db,
-        settings,
-        gateway,
-        payload,
-        idempotency_key=payload.idempotencyKey,
-        actor=KIPPS_ACTOR,
-    )
+    try:
+        order, enrollment = enrollments.enroll_with_payment(
+            db, settings, gateway, payload,
+            idempotency_key=payload.idempotencyKey, actor=KIPPS_ACTOR,
+        )
+    except ApiError as error:
+        return _existing_enrollment_after_conflict(
+            db, phone, payload.courseId, error, tool="enroll_learner",
+        )
+    if order.status == "paid" and enrollment is not None:
+        return _already_enrolled_response(enrollment, tool="enroll_learner")
     course = order.course
     return ToolEnrollResponse(
         tool="enroll_learner",
         orderId=order.id,
         orderStatus=order.status,
-        paymentUrl=order.payment_url,
+        paymentUrl=order.payment_url if order.status == "pending" else None,
         summary=(
             f"Payment link ready for {course.title} ({order.amount} {order.currency}). "
             "Share the paymentUrl with the learner."
@@ -145,10 +200,17 @@ def create_order(
     phone = tool_phone(header_phone, payload.phone)
     course = db.get(Course, payload.courseId or "")
     if course is None:
-        raise ApiError(404, "NOT_FOUND", f"No course with id {payload.courseId}")
+        return _friendly_tool_error(
+            db, ApiError(404, "NOT_FOUND", f"No course with id {payload.courseId}"),
+            tool="create_order",
+        )
     existing_contact = contact_for_phone(db, phone)
     if existing_contact is None:
-        raise ApiError(400, "VALIDATION_ERROR", "Enroll the learner first (enroll_learner)")
+        return _friendly_tool_error(
+            db,
+            ApiError(400, "VALIDATION_ERROR", "No learner found for this phone. Use enroll_learner first."),
+            tool="create_order",
+        )
     from kflow_api.schemas.payments import EnrollmentOrderRequest
 
     request = EnrollmentOrderRequest(
@@ -159,19 +221,22 @@ def create_order(
         batchId=payload.batchId,
         source="order",
     )
-    order, enrollment = enrollments.enroll_with_payment(
-        db,
-        settings,
-        gateway,
-        request,
-        idempotency_key=payload.idempotencyKey,
-        actor=KIPPS_ACTOR,
-    )
+    try:
+        order, enrollment = enrollments.enroll_with_payment(
+            db, settings, gateway, request,
+            idempotency_key=payload.idempotencyKey, actor=KIPPS_ACTOR,
+        )
+    except ApiError as error:
+        return _existing_enrollment_after_conflict(
+            db, phone, request.courseId, error, tool="create_order",
+        )
+    if order.status == "paid" and enrollment is not None:
+        return _already_enrolled_response(enrollment, tool="create_order")
     return ToolEnrollResponse(
         tool="create_order",
         orderId=order.id,
         orderStatus=order.status,
-        paymentUrl=order.payment_url,
+        paymentUrl=order.payment_url if order.status == "pending" else None,
         summary=(
             f"Order {order.id} for {course.title} ({order.amount} {order.currency}). "
             "Share the paymentUrl with the learner."
@@ -224,8 +289,15 @@ def regenerate_link(
     phone = tool_phone(header_phone, payload.phone)
     order = phone_locked_order(db, phone, payload)
     if order is None:
-        raise ApiError(404, "NOT_FOUND", "No payment order for this phone")
-    order = enrollments.regenerate_for_order(db, settings, gateway, order)
+        return ToolEnrollResponse(
+            tool="regenerate_payment_link",
+            outcome="not_allowed",
+            summary="No payment order was found for this learner and course. Use create_order or enroll_learner first.",
+        )
+    try:
+        order = enrollments.regenerate_for_order(db, settings, gateway, order)
+    except ApiError as error:
+        return _friendly_tool_error(db, error, tool="regenerate_payment_link")
     course = order.course
     return ToolEnrollResponse(
         tool="regenerate_payment_link",

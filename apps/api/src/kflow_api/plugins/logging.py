@@ -186,12 +186,20 @@ class RequestLoggingMiddleware(BaseHTTPMiddleware):
 
     async def dispatch(self, request: Request, call_next: Any) -> Response:
         started = time.perf_counter()
+        request_body: Any = None
+        if request.method in {"POST", "PUT", "PATCH"} and request.url.path.startswith("/api/tools/"):
+            try:
+                request_body = await request.json()
+            except Exception:
+                request_body = None
         extras = {
             "event": "http_request",
             "request_id": request_id_for(request),
             "method": request.method,
             "path": request.url.path,  # path only; query strings can carry tokens
         }
+        if request_body is not None:
+            extras["request_body"] = request_body
         try:
             response = await call_next(request)
         except Exception:
@@ -201,7 +209,28 @@ class RequestLoggingMiddleware(BaseHTTPMiddleware):
                 exc_info=True,
             )
             raise
+        response_body: Any = None
+        if request.url.path.startswith("/api/tools/"):
+            try:
+                raw = b""
+                async for chunk in response.body_iterator:
+                    raw += chunk
+                try:
+                    response_body = json.loads(raw)
+                except Exception:
+                    response_body = raw.decode("utf-8", errors="replace")[:2000]
+                response = Response(
+                    content=raw,
+                    status_code=response.status_code,
+                    headers=dict(response.headers),
+                    media_type=response.media_type,
+                    background=response.background,
+                )
+            except Exception:
+                response_body = None
         level = logging.DEBUG if request.url.path in self.NOISY_PATHS else logging.INFO
+        if response_body is not None:
+            extras["response_body"] = response_body
         self.logger.log(
             level,
             "request completed",

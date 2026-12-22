@@ -19,6 +19,7 @@ from kflow_core import (
     evaluate_enrollment,
     grace_ends_at,
     is_overdue,
+    normalize_phone,
     to_subunits,
 )
 from kflow_db import Contact, Course, CourseBatch, Enrollment, Order, utcnow
@@ -160,6 +161,11 @@ def enroll_with_payment(
     if idempotency_key:
         order = db.scalar(select(Order).where(Order.idempotency_key == idempotency_key))
         if order is not None:
+            if (
+                normalize_phone(order.contact.phone) != normalize_phone(payload.phone or "")
+                or order.course_id != payload.courseId
+            ):
+                raise ApiError(409, "IDEMPOTENCY_CONFLICT", "This request key belongs to a different enrollment")
             return order, order.enrollment
 
     contact = contact_for_phone(
@@ -282,7 +288,7 @@ def _guard_reenrollment(db: Session, contact_id: str, course_id: str, policy: di
     )
     if (active or 0) > 0:
         if policy.get("oneActiveEnrollmentPerCourse"):
-            raise ApiError(409, "CONFLICT", "This learner is already enrolled in this course")
+            raise ApiError(409, "ALREADY_ENROLLED", "This learner is already enrolled in this course")
         return  # several concurrent enrollments are allowed by policy
     dropped = db.scalar(
         select(func.count())
@@ -295,6 +301,20 @@ def _guard_reenrollment(db: Session, contact_id: str, course_id: str, policy: di
     )
     if (dropped or 0) > 0 and not policy.get("allowReenrollAfterDrop"):
         raise ApiError(409, "CONFLICT", "Re-enrollment after dropping is disabled for this workspace")
+
+
+def existing_active_enrollment(db: Session, contact_id: str, course_id: str) -> Enrollment | None:
+    """Return the newest enrollment that blocks another seat for this learner."""
+    return db.scalar(
+        select(Enrollment)
+        .where(
+            Enrollment.contact_id == contact_id,
+            Enrollment.course_id == course_id,
+            Enrollment.status.in_(ACTIVE_ENROLLMENT_STATUSES),
+        )
+        .order_by(Enrollment.enrolled_at.desc(), Enrollment.id)
+        .limit(1)
+    )
 
 
 def ensure_paid_enrollment(db: Session, order: Order, actor: ActorRef | None = None) -> Enrollment:

@@ -20,6 +20,13 @@ class RefundCreate(BaseModel):
     proof: str = Field("", max_length=2000)
     idempotencyKey: str = Field(min_length=8, max_length=160)
 
+    @field_validator("refundPhone", "courseId", "courseTitle", "orderId", mode="before")
+    @classmethod
+    def _empty_to_none(cls, value: object) -> object:
+        if isinstance(value, str) and not value.strip():
+            return None
+        return value
+
     @field_validator("phone", "refundPhone")
     @classmethod
     def valid_phone(cls, value: str | None) -> str | None:
@@ -156,3 +163,10 @@ class RefundStatusRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     phone: str = Field(min_length=5, max_length=40)
     requestId: str | None = Field(None, min_length=1, max_length=36)
+
+    @field_validator("requestId", mode="before")
+    @classmethod
+    def _empty_to_none(cls, value: object) -> object:
+        if isinstance(value, str) and not value.strip():
+            return None
+        return value

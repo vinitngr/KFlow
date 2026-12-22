@@ -10,7 +10,7 @@ import {
   resolveTeamRequest,
   type TeamRequest,
 } from "@/lib/requests-api";
-import { ago } from "@/lib/utils";
+import { ago, parseTs } from "@/lib/utils";
 
 type RequestTab = "open" | "resolved";
 
@@ -227,7 +227,7 @@ export function RequestsView() {
                       <Lozenge>{categoryLabel(row.category)}</Lozenge>
                     </td>
                     <td className="whitespace-nowrap px-4 py-3.5 text-xs text-mute">
-                      {ago(Date.parse(row.createdAt))} ago
+                      {ago(parseTs(row.createdAt))} ago
                     </td>
                     {tab === "resolved" && (
                       <td className="px-4 py-3.5 text-xs font-medium text-ink-2">

@@ -25,4 +25,12 @@ def request_team_help(
     key: ApiKey = Depends(require_tool_key),
     db: Session = Depends(get_db),
 ) -> ToolTeamRequestResult:
-    return record_team_request(db, payload, tool_phone_from_request(request))
+    try:
+        return record_team_request(db, payload, tool_phone_from_request(request))
+    except Exception as error:
+        from kflow_api.plugins.errors import ApiError
+
+        if isinstance(error, ApiError):
+            db.rollback()
+            return ToolTeamRequestResult(result=error.message)
+        raise

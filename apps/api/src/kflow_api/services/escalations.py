@@ -71,10 +71,26 @@ def _notify(db: Session, escalation: Escalation, users: list[User], url: str) ->
         ))
 
 
-def _result(escalation: Escalation) -> EscalateOutput:
+def _assigned_name(db: Session, escalation: Escalation) -> str | None:
+    if not escalation.assigned_user_id:
+        return None
+    user = db.get(User, escalation.assigned_user_id)
+    return user.name if user else None
+
+
+def _result(escalation: Escalation, assigned_name: str | None = None) -> EscalateOutput:
     if escalation.assigned_user_id:
-        return EscalateOutput(result="I've alerted a team member. They'll pick up the chat shortly.")
-    return EscalateOutput(result="I've alerted the team. Someone will follow up shortly.")
+        who = assigned_name or "a team member"
+        msg = f"Escalation {escalation.id} created and assigned to {who}. They'll pick up the chat shortly."
+    else:
+        msg = f"Escalation {escalation.id} created (unassigned). The admin team was alerted and will follow up shortly."
+    return EscalateOutput(
+        result=msg,
+        escalationId=escalation.id,
+        status=escalation.status,
+        assignedTo=assigned_name,
+        phone=escalation.phone,
+    )
 
 
 async def escalate(db: Session, config: Settings, payload: EscalateInput, header_phone: str | None, key) -> EscalateOutput:
@@ -87,7 +103,7 @@ async def escalate(db: Session, config: Settings, payload: EscalateInput, header
     if existing:
         if existing.phone != phone:
             raise ApiError(409, "CONFLICT", "This idempotency key belongs to another conversation")
-        return _result(existing)
+        return _result(existing, _assigned_name(db, existing))
 
     url = chat_url(config, phone)
     team = _active_team(db)
@@ -180,7 +196,7 @@ async def escalate(db: Session, config: Settings, payload: EscalateInput, header
                             meta={"recipientCount": len(recipients), "provider": get_workspace_settings(db, config).email_provider,
                                   "contactPhone": phone, "assignedToName": assigned_name or "Admin team"})
         db.commit()
-    return _result(escalation)
+    return _result(escalation, assigned_name)
 
 
 def pick_up(db: Session, escalation_id: str, user) -> str:

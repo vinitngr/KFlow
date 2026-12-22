@@ -15,6 +15,17 @@ class ToolLearnerContextRequest(BaseModel):
     courseId: str | None = Field(default=None, min_length=1, max_length=36)
     limit: int = Field(default=5, ge=1, le=20)
 
+    @model_validator(mode="before")
+    @classmethod
+    def _empty_strings_to_defaults(cls, value: object) -> object:
+        if not isinstance(value, dict):
+            return value
+        data = dict(value)
+        for key in ("section", "query", "courseId", "limit"):
+            if key in data and isinstance(data[key], str) and not data[key].strip():
+                del data[key]  # use model default / None
+        return data
+
     @model_validator(mode="after")
     def one_filter(self):
         if self.query and self.courseId:
