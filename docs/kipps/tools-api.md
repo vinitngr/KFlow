@@ -308,10 +308,19 @@ Errors: `NOT_FOUND` if nothing matches; `VALIDATION_ERROR` if no identifier.
 
 ## `get_refund_status`
 
-Phone-locked status lookup. The current tool accepts `phone` (required) and
-optional `requestId`. Its plain-text result contains matching claim IDs and
-statuses only. It does not expose amounts, decision notes, decline reasons,
-or processing estimates. The agent must not promise or invent those details.
+Implemented at `POST /api/tools/refund_status`. Phone-locked status lookup.
+Accepts `phone` (required) and optional `requestId`; returns `{ ok, result }`
+plain text. A missing claim is a normal result (`ok: true`, "No refund request
+found for this conversation."), not an error.
+
+Each matching claim renders a short block with claim ID, course title, plain
+status label and raw status, submitted time, linked order (or "not matched
+yet"), amount when matched to a paid order (or "not confirmed yet"), the
+learner's reason, the decision reason only for declined claims, the next step,
+and a "Notes for the agent" guardrail section. Proof details, internal review
+notes, contact identifiers, and another conversation's claims are never
+included. A phone that disagrees with the conversation identity returns a
+normal text result explaining the mismatch rather than a 403 error envelope.
 
 ---
 
@@ -361,9 +370,17 @@ payment; KFlow does not issue a payment itself.
 ```json
 {
   "ok": true,
-  "result": "Refund RFD-...: MANUAL_REVIEW. Request received for human review. Do not promise approval, an amount, or a settlement date. Notifications have not been sent."
+  "result": "Refund request RFD-... recorded — Network Engineering\nAs of 22 Dec 2026 10:22 UTC\n\n   status: in review (MANUAL_REVIEW)\n   submitted: 22 Dec 2026 10:22 UTC\n   order: not matched yet\n   amount: not confirmed yet\n   reason given: not as described — A listed module is missing\n   next step: The team is reviewing your request.\n\nNotes for the agent:\n- Request recorded for human review — do not promise approval, an amount, or a settlement date.\n- No automatic WhatsApp confirmation was sent."
 }
 ```
+
+The text distinguishes a new claim, an existing claim in this conversation
+("already has a refund request ... no new request was created"), a claim that
+belongs to a different conversation (ownership verification required; no
+details leaked), and expected input outcomes such as a missing course/order
+reference, phone mismatch, or conflicting key. All of those return
+`{ ok: true, result }` with a clear reason and next step instead of treating
+the business outcome as a tool failure.
 
 ---
 

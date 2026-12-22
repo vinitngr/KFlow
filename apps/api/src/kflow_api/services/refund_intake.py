@@ -1,6 +1,7 @@
 """Persist refund intake, including unmatched claims for human investigation."""
 import hashlib
 import json
+from dataclasses import dataclass
 
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
@@ -17,7 +18,14 @@ def digest(value) -> str:
     return hashlib.sha256(json.dumps(value, sort_keys=True, default=str).encode()).hexdigest()
 
 
-def create_refund(db, config, payload, *, actor=None, conversation_phone=None):
+@dataclass(frozen=True)
+class RefundIntakeResult:
+    """Persisted claim plus whether this call created a new row."""
+    row: RefundRequest
+    created: bool
+
+
+def intake_refund(db, config, payload, *, actor=None, conversation_phone=None) -> RefundIntakeResult:
     conversation = normalize_phone(conversation_phone or payload.phone)
     if conversation_phone and conversation != payload.phone:
         raise ApiError(403, "FORBIDDEN", "Phone does not match conversation context")
@@ -29,7 +37,7 @@ def create_refund(db, config, payload, *, actor=None, conversation_phone=None):
     if previous:
         if previous.request_hash != request_hash:
             raise ApiError(409, "CONFLICT", "Idempotency key was already used for a different request")
-        return previous
+        return RefundIntakeResult(previous, False)
     if not (payload.orderId or payload.courseId or payload.courseTitle):
         raise ApiError(422, "VALIDATION_ERROR", "Provide the course name, course ID, or order reference")
     order = match_order(db, phone, payload.orderId, payload.courseId)
@@ -38,7 +46,7 @@ def create_refund(db, config, payload, *, actor=None, conversation_phone=None):
     if order:
         previous = db.scalar(select(RefundRequest).where(RefundRequest.order_key == order.id)) or previous
     if previous:
-        return previous
+        return RefundIntakeResult(previous, False)
     # Settings may seed and commit on first access; do it before contact lookup
     # so a newly linked contact and its refund remain one transaction.
     from kflow_api.services.settings import get_workspace_settings
@@ -83,7 +91,12 @@ def create_refund(db, config, payload, *, actor=None, conversation_phone=None):
         if existing is None and order:
             existing = db.scalar(select(RefundRequest).where(RefundRequest.order_key == order.id))
         if existing is not None:
-            return existing
+            return RefundIntakeResult(existing, False)
         raise ApiError(409, "CONFLICT", "Concurrent refund request; refresh and retry") from None
     after_refund_commit(db, config, row)
-    return row
+    return RefundIntakeResult(row, True)
+
+
+def create_refund(db, config, payload, *, actor=None, conversation_phone=None):
+    """Existing callers only need the row; tools also need `created`."""
+    return intake_refund(db, config, payload, actor=actor, conversation_phone=conversation_phone).row
