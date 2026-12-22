@@ -463,22 +463,13 @@ export interface DemoPolicySection {
 }
 
 export interface NotificationSettingsSection {
-  enrollmentConfirmed: boolean;
-  paymentLinkCreated: boolean;
   paymentReceived: boolean;
-  paymentReminder: boolean;
-  paymentOverdue: boolean;
-  demoApproved: boolean;
-  demoWaitlisted: boolean;
-  demoRejected: boolean;
-  classStartingSoon: boolean;
-  classStartingMinutes: number;
-  refundStatusUpdated: boolean;
-  coursePublished: boolean;
-  waitlistJoined: boolean;
-  quietHoursEnabled: boolean;
-  quietHoursStart: string;
-  quietHoursEnd: string;
+  paymentFailed: boolean;
+  paymentLinkExpired: boolean;
+  refundReceived: boolean;
+  refundApproved: boolean;
+  refundRejected: boolean;
+  batchSwitchConfirmed: boolean;
 }
 
 export interface EscalationSettingsSection {

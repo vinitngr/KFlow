@@ -13,7 +13,6 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, Field
 
-_TIME_RE = r"^([01]\d|2[0-3]):[0-5]\d$"
 FieldKind = Literal["boolean", "number", "time", "select", "text"]
 
 
@@ -68,23 +67,13 @@ class DemoPolicySettings(BaseModel):
 
 
 class NotificationSettings(BaseModel):
-    enrollmentConfirmed: bool = True
-    paymentLinkCreated: bool = True
     paymentReceived: bool = True
-    paymentReminder: bool = True
-    paymentOverdue: bool = True
-    demoApproved: bool = True
-    demoWaitlisted: bool = True
-    demoRejected: bool = True
-    classStartingSoon: bool = True
-    classStartingMinutes: int = Field(60, ge=5, le=1440)
+    paymentFailed: bool = True
+    paymentLinkExpired: bool = True
     refundReceived: bool = True
-    refundStatusUpdated: bool = True
-    coursePublished: bool = True
-    waitlistJoined: bool = True
-    quietHoursEnabled: bool = False
-    quietHoursStart: str = Field("21:00", pattern=_TIME_RE)
-    quietHoursEnd: str = Field("09:00", pattern=_TIME_RE)
+    refundApproved: bool = True
+    refundRejected: bool = True
+    batchSwitchConfirmed: bool = False
 
 
 class EscalationPolicySettings(BaseModel):
@@ -164,23 +153,13 @@ FIELD_SPECS: dict[str, list[dict[str, Any]]] = {
         _spec("waitlistWhenFull", "boolean", "Waitlist when full", "Put new demo requests on the waitlist when the course demo capacity is reached."),
     ],
     "notifications": [
-        _spec("enrollmentConfirmed", "boolean", "Enrollment confirmed", "Message the learner once their seat is confirmed."),
-        _spec("paymentLinkCreated", "boolean", "Payment link created", "Send the payment link as soon as the order is created."),
-        _spec("paymentReceived", "boolean", "Payment received", "Thank the learner and confirm payment when it arrives."),
-        _spec("paymentReminder", "boolean", "Payment reminder", "Nudge the learner while the payment link is still unused."),
-        _spec("paymentOverdue", "boolean", "Payment overdue", "Notify the learner when the grace period has passed."),
-        _spec("demoApproved", "boolean", "Demo approved", "Tell the prospect their demo seat is confirmed."),
-        _spec("demoWaitlisted", "boolean", "Demo waitlisted", "Tell the prospect they are on the demo waitlist."),
-        _spec("demoRejected", "boolean", "Demo rejected", "Tell the prospect their demo request was declined."),
-        _spec("classStartingSoon", "boolean", "Class starting soon", "Send a reminder before a live session begins."),
-        _spec("classStartingMinutes", "number", "Reminder lead time", "Minutes before the class the reminder is sent.", min=5, max=1440, unit="min"),
-        _spec("refundReceived", "boolean", "Refund received", "Queue acknowledgement intent when a refund is received; delivery integration is pending."),
-        _spec("refundStatusUpdated", "boolean", "Refund status updated", "Record notification intent for refund stage changes; delivery integration is pending."),
-        _spec("coursePublished", "boolean", "Course published", "Notify interested learners when a course goes live."),
-        _spec("waitlistJoined", "boolean", "Waitlist joined", "Confirm a learner joined a course waitlist."),
-        _spec("quietHoursEnabled", "boolean", "Enable quiet hours", "Hold notifications until the quiet window ends."),
-        _spec("quietHoursStart", "time", "Quiet hours start", "Local time when sending pauses, 24-hour format."),
-        _spec("quietHoursEnd", "time", "Quiet hours end", "Local time when sending resumes."),
+        _spec("paymentReceived", "boolean", "Payment received", "Confirm a completed payment."),
+        _spec("paymentFailed", "boolean", "Payment failed", "Help the learner retry a failed payment."),
+        _spec("paymentLinkExpired", "boolean", "New payment link", "Share a replacement when an old payment link expires."),
+        _spec("refundReceived", "boolean", "Refund request received", "Acknowledge a new refund request."),
+        _spec("refundApproved", "boolean", "Refund approved", "Tell the learner when a refund is approved."),
+        _spec("refundRejected", "boolean", "Refund declined", "Share the reason when a refund is declined."),
+        _spec("batchSwitchConfirmed", "boolean", "Batch switch confirmed", "Confirm a learner's new batch."),
     ],
     "escalation": [
         _spec("notifyAssigneeEmail", "boolean", "Notify assignee by email", "Email the assigned teammate with the learner summary and chat link."),

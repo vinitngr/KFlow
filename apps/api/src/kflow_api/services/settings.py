@@ -160,7 +160,13 @@ def demo_policy_of(ws: WorkspaceSettings) -> dict[str, object]:
 
 
 def notifications_of(ws: WorkspaceSettings) -> dict[str, object]:
-    return _section_of(ws, "notifications", DEFAULT_NOTIFICATIONS)
+    stored = (ws.extra or {}).get("notifications")
+    merged = _section_of(ws, "notifications", DEFAULT_NOTIFICATIONS)
+    if isinstance(stored, dict) and "refundStatusUpdated" in stored:
+        for key in ("refundApproved", "refundRejected"):
+            if key not in stored:
+                merged[key] = bool(stored["refundStatusUpdated"])
+    return NotificationSettings(**merged).model_dump()
 
 
 def escalation_policy_of(ws: WorkspaceSettings) -> dict[str, object]:

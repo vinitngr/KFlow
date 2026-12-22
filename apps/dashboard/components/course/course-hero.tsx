@@ -5,6 +5,8 @@ import type { Course } from "@/lib/types";
 import { cn } from "@/lib/cn";
 import { Button, Pill, Track } from "@/components/ui/primitives";
 import { formatCourseMode } from "@/lib/course-schedule";
+import { Select } from "@/components/ui/select";
+import { panelSelectClass } from "./course-ui";
 
 /** Compact course card for the courses list: banner on the left, info on the
  * right, and a batch dropdown with per-batch seat progress below. */
@@ -111,18 +113,13 @@ export function CourseHero({
         onClick={(e) => e.stopPropagation()}
       >
         {course.batches.length > 1 ? (
-          <select
+          <Select
             aria-label="Batch"
             value={activeBatchId ?? ""}
-            onChange={(e) => setActiveBatchId(e.target.value)}
-            className="h-8 rounded-md border border-line-2 bg-card px-2 text-[12.5px] outline-none focus:border-brand"
-          >
-            {course.batches.map((b) => (
-              <option key={b.id} value={b.id}>
-                {b.name}
-              </option>
-            ))}
-          </select>
+            onChange={(value) => setActiveBatchId(value)}
+            className={`${panelSelectClass} h-8 w-auto min-w-[160px] text-[12.5px]`}
+            options={course.batches.map((b) => ({ value: b.id, label: b.name }))}
+          />
         ) : null}
 
         {activeBatch ? (

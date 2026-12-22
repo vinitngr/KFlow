@@ -20,22 +20,24 @@ def options(phone: str, actor: AuthenticatedUser = Depends(get_current_user),
 
 
 @router.get("/refunds", response_model=RefundList)
-def list_all(actor: AuthenticatedUser = Depends(get_current_user), db: Session = Depends(get_db)) -> RefundList:
-    return list_refunds(db)
+def list_all(actor: AuthenticatedUser = Depends(get_current_user), db: Session = Depends(get_db),
+             config: Settings = Depends(get_settings)) -> RefundList:
+    return list_refunds(db, config)
 
 
 @router.get("/refunds/{refund_id}", response_model=RefundOut)
-def detail(refund_id: str, actor: AuthenticatedUser = Depends(get_current_user), db: Session = Depends(get_db)) -> RefundOut:
-    return refund_out(db, refund_or_404(db, refund_id))
+def detail(refund_id: str, actor: AuthenticatedUser = Depends(get_current_user), db: Session = Depends(get_db),
+           config: Settings = Depends(get_settings)) -> RefundOut:
+    return refund_out(db, refund_or_404(db, refund_id), config)
 
 
 @router.post("/refunds", response_model=RefundOut)
 def create(payload: RefundCreate, actor: AuthenticatedUser = Depends(get_current_user),
            db: Session = Depends(get_db), config: Settings = Depends(get_settings)) -> RefundOut:
-    return refund_out(db, create_refund(db, config, payload, actor=actor))
+    return refund_out(db, create_refund(db, config, payload, actor=actor), config)
 
 
 @router.post("/refunds/{refund_id}/actions", response_model=RefundOut)
 def act(refund_id: str, payload: RefundAction, actor: AuthenticatedUser = Depends(get_current_user),
         db: Session = Depends(get_db), config: Settings = Depends(get_settings)) -> RefundOut:
-    return refund_out(db, apply_refund_action(db, config, refund_id, payload, actor))
+    return refund_out(db, apply_refund_action(db, config, refund_id, payload, actor), config)

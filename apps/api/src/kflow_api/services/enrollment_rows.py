@@ -95,7 +95,7 @@ def _row_out(
         status=enrollment.status if enrollment else (order.status if order else "unknown"),
         source=enrollment.source if enrollment else "order",
         order=order_out(order, payment_policy) if order else None,
-        classAccess=class_access_allowed(order, enrollment_policy),
+        classAccess=(enrollment is None or enrollment.status != "dropped") and class_access_allowed(order, enrollment_policy),
         actions=EnrollmentRowActions(
             canRegenerateLink=(
                 order is not None

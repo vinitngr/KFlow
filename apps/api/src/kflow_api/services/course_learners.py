@@ -187,6 +187,8 @@ def assign_batch(
     actor: ActorRef | None = None,
 ) -> Enrollment:
     """Assign, move, or clear (batchId=null) a learner's cohort."""
+    old_batch_id = enrollment.batch_id
+    batch = None
     if batch_id is not None:
         batch = batch_or_404(db, course.id, batch_id)
         if batch.id != enrollment.batch_id:
@@ -209,6 +211,14 @@ def assign_batch(
         from kflow_api.services.tag_sync import push_contact_tags
 
         push_contact_tags(db, config, enrollment.contact_id)
+        if old_batch_id and batch_id and old_batch_id != batch_id and batch and batch.meet_url:
+            from kflow_api.services.learner_messages import send_learner_update
+
+            schedule = ", ".join(part for part in (batch.name, batch.start_time, batch.timezone) if part)
+            send_learner_update(
+                db, config, event="batchSwitchConfirmed", phone=enrollment.contact.phone,
+                values=(enrollment.contact.name, course.title, schedule, batch.meet_url),
+            )
     return enrollment
 
 

@@ -41,8 +41,11 @@ def apply_refund_action(db, config, refund_id, payload, actor):
         _apply(db, config, row, payload, actor)
         row.updated_at = utcnow()
         update_refund_tags(db, row)
-        if row.status != old_status:
-            notification_intent(db, config, row)
+        notification_event = {
+            "approve": "refundApproved", "reject": "refundRejected",
+        }.get(payload.action) if row.status != old_status else None
+        if notification_event:
+            notification_intent(db, config, row, event=notification_event)
         db.add(RefundCommand(refund_id=row.id, idempotency_key=payload.idempotencyKey,
                              request_hash=request_hash, actor_id=actor.id, actor_name=actor.name,
                              action=payload.action, note=payload.note))
@@ -68,7 +71,7 @@ def apply_refund_action(db, config, refund_id, payload, actor):
     except Exception:
         db.rollback()
         raise
-    after_refund_commit(db, config, row)
+    after_refund_commit(db, config, row, notification_event=notification_event)
     return row
 
 
@@ -121,7 +124,6 @@ def _apply(db, config, row, payload, actor):
             raise ApiError(422, "VALIDATION_ERROR", "Partial refunds are disabled, or amount is invalid")
         row.amount, row.status = amount, "IN_PROCESS"
         row.approved_by, row.approved_at = actor.id, utcnow()
-        row.decision_note = payload.note
     elif action == "settle":
         order = settlement_order(db, row)
         if not payload.settlementReference or not payload.note:
@@ -143,6 +145,7 @@ def _apply(db, config, row, payload, actor):
         if not payload.note:
             raise ApiError(422, "VALIDATION_ERROR", "Explain why this refund needs another review")
         row.status = "MANUAL_REVIEW"
+        row.decision_note = payload.note
         row.approved_by, row.approved_at = None, None
         row.identity_verified, row.proof_verified = False, False
         assess(db, config, row)

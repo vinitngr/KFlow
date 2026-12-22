@@ -48,11 +48,12 @@ type Variant = "default" | "pri" | "grn" | "ghost" | "danger";
 type Size = "md" | "sm";
 
 const variants: Record<Variant, string> = {
-  default: "bg-col text-ink hover:bg-hover",
-  pri: "bg-brand text-page hover:bg-brand-dark",
-  grn: "bg-success text-page hover:bg-success-strong",
-  ghost: "bg-transparent text-danger hover:bg-danger-bg",
-  danger: "bg-danger text-page hover:opacity-90",
+  default:
+    "border border-line-2 bg-card text-ink shadow-[0_1px_0_rgba(9,30,66,0.04)] hover:bg-col active:bg-hover",
+  pri: "bg-brand text-page shadow-sm hover:bg-brand-dark active:brightness-95",
+  grn: "bg-success text-page shadow-sm hover:bg-success-strong active:brightness-95",
+  ghost: "border border-transparent bg-transparent text-danger hover:bg-danger-bg",
+  danger: "bg-danger text-page shadow-sm hover:opacity-90 active:brightness-95",
 };
 
 const sizes: Record<Size, string> = {
@@ -62,7 +63,7 @@ const sizes: Record<Size, string> = {
 
 export function buttonClass(variant: Variant = "default", size: Size = "md", className?: string) {
   return cn(
-    "inline-flex items-center gap-[7px] rounded-md font-medium whitespace-nowrap transition-colors disabled:pointer-events-none disabled:opacity-40",
+    "inline-flex items-center justify-center gap-[7px] rounded-lg font-medium whitespace-nowrap transition-[background-color,color,box-shadow,border-color,transform] duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40 focus-visible:ring-offset-2 focus-visible:ring-offset-page active:scale-[0.98] disabled:pointer-events-none disabled:opacity-40",
     variants[variant],
     sizes[size],
     className
@@ -82,8 +83,8 @@ export function Chip({ active, className, ...props }: ButtonHTMLAttributes<HTMLB
   return (
     <button
       className={cn(
-        "h-[30px] rounded-md px-3 text-[12.5px] font-medium transition-colors",
-        active ? "bg-ink text-page" : "bg-col text-ink-2 hover:bg-hover",
+        "h-[30px] rounded-lg border px-3 text-[12.5px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40",
+        active ? "border-ink bg-ink text-page" : "border-transparent bg-col text-ink-2 hover:bg-hover hover:text-ink",
         className
       )}
       {...props}
@@ -109,12 +110,12 @@ export function Toggle({ on, className, ...props }: ButtonHTMLAttributes<HTMLBut
 export function SearchInput({ className, ...props }: InputHTMLAttributes<HTMLInputElement>) {
   return (
     <div className={cn("relative w-60", className)}>
-      <svg className="absolute top-[9px] left-2.5 text-mute" width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round">
+      <svg className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-mute" width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round">
         <circle cx="7" cy="7" r="4.5" />
         <path d="M10.5 10.5L14 14" />
       </svg>
       <input
-        className="h-[34px] w-full rounded-md border border-line-2 bg-card pr-2.5 pl-8 text-[13px] text-ink outline-none placeholder:text-mute focus:border-brand focus:ring-2 focus:ring-brand-bg"
+        className="h-9 w-full rounded-lg border border-line-2 bg-card pr-3 pl-9 text-[13px] text-ink outline-none placeholder:text-mute transition-colors hover:border-line-2 focus:border-brand focus:ring-2 focus:ring-brand/20"
         {...props}
       />
     </div>

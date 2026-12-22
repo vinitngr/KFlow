@@ -8,7 +8,10 @@ export type RefundReason = typeof REASONS[number];
 type Actor = { id: string; name: string } | null;
 export interface RefundRecord {
   id: string; phone: string; conversationPhone: string; contactId: string | null; contactName: string | null;
-  kippsContactId: string | null; contactMatch: string; orderId: string | null;
+  kippsContactId: string | null; contactMatch: string; orderId: string | null; enrollmentId: string | null;
+  orderPaidAt: string | null; refundWindowEndsAt: string | null;
+  outsideRefundWindow: boolean; processingDueAt: string | null; processingOverdue: boolean;
+  progressLimit: number; progressOverLimit: boolean;
   submittedOrder: string | null; courseId: string | null; courseTitle: string;
   reasonCode: RefundReason; reason: string; proof: string; amount: number | null;
   progress: number | null; status: RefundStatus; version: number; owner: Actor;

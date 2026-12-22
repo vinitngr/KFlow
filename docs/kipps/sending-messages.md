@@ -70,6 +70,26 @@ call. Accepted requests are skipped on subsequent clicks. A network error has
 unknown delivery state and is shown as `uncertain` for manual review. Sends
 run synchronously for the selected recipients; no campaign queue is involved.
 
+## Automatic learner updates
+
+Settings → Notifications controls the events that currently have both a local
+template and a concrete API transition: payment received, failed, replacement
+link after expiry, refund received, approved, declined, and
+batch switch confirmed. The API checks the workspace setting after a newly
+committed transition and sends through the same Kipps client template endpoint.
+Duplicate payment webhooks and refund commands do not trigger another send.
+Kipps has no verified idempotency field, so a process interruption between
+committing the event and calling Kipps can leave an update unsent. An API
+acceptance is not proof of WhatsApp delivery.
+
+Other local template definitions do not yet imply automatic sends. In
+particular, `enrolment_confirmed` requires a receipt PDF header that KFlow does
+not generate, and no local template describes a completed refund. Reminder
+templates need a scheduler and a one-send-per-session claim before an admin
+switch can safely enable them. Internal escalation pickup does not establish
+that a teammate joined the Kipps conversation. The `refund_need_info` template
+needs a separate learner-facing question; the current review note is internal.
+
 ## Text or template?
 
 This is our product decision, not a claim about Kipps' API.

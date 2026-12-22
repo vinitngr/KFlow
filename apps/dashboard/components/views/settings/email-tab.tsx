@@ -6,6 +6,7 @@ import { useKFlow } from "@/hooks/use-kflow";
 import type { AdminSettingsDoc, ServerInfo } from "@/lib/types";
 import { apiErrorMessage } from "@/lib/api-error";
 import { Button, Pill } from "@/components/ui/primitives";
+import { Select } from "@/components/ui/select";
 import { Field, SettingRow, SettingsBody, SettingsCard, SettingsHead, settingsInput } from "@/components/ui/settings";
 
 export function EmailTab({
@@ -70,14 +71,14 @@ export function EmailTab({
           title="Provider"
           desc="Choose a delivery provider, then enter its credentials below. Secrets are saved on the server."
         >
-          <select
+          <Select
             className={`${settingsInput} w-56`}
             value={doc.email.provider}
             disabled={!canEdit}
-            onChange={(event) => update({ ...doc.email, provider: event.target.value })}
-          >
-            {providers.map((provider) => <option key={provider.value} value={provider.value}>{provider.label}</option>)}
-          </select>
+            aria-label="Email provider"
+            options={providers.map((provider) => ({ value: provider.value, label: provider.label }))}
+            onChange={(value) => update({ ...doc.email, provider: value })}
+          />
         </SettingRow>
         {selected?.fields.map((field) => (
           <SettingRow key={field.key} title={field.label} desc={field.configured ? "Saved — leave blank to keep it." : "Required to use this provider."}>

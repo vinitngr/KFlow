@@ -66,11 +66,11 @@ export function Modal({
 }
 
 export const modalInputCls = cn(
-  "h-9 rounded-md border border-line-2 px-2.5 text-[13px] outline-none",
-  "focus:border-brand focus:ring-2 focus:ring-brand-bg",
+  "h-9 w-full rounded-lg border border-line-2 bg-card px-3 text-[13px] text-ink outline-none transition-[border-color,box-shadow]",
+  "placeholder:text-mute hover:border-mute/50 focus:border-brand focus:ring-2 focus:ring-brand/20 disabled:cursor-not-allowed disabled:opacity-60",
 );
 export const modalTextareaCls = cn(
-  "min-h-[64px] rounded-md border border-line-2 px-2.5 py-2 text-[13px] outline-none",
-  "focus:border-brand focus:ring-2 focus:ring-brand-bg",
+  "min-h-[72px] w-full rounded-lg border border-line-2 bg-card px-3 py-2 text-[13px] text-ink outline-none transition-[border-color,box-shadow]",
+  "placeholder:text-mute hover:border-mute/50 focus:border-brand focus:ring-2 focus:ring-brand/20 disabled:cursor-not-allowed disabled:opacity-60",
 );
 export const modalLabelCls = "text-xs font-semibold text-ink-2";

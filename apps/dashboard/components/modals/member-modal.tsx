@@ -6,11 +6,12 @@ import type { TeamInviteInput, TeamInviteResult, TeamMember, TeamRole } from "@/
 import { ASSIGNABLE_ROLES } from "@/lib/roles";
 import { apiErrorMessage } from "@/lib/api-error";
 import { Button, Toggle } from "@/components/ui/primitives";
+import { Select } from "@/components/ui/select";
+import { modalInputCls, modalLabelCls } from "@/components/ui/modal";
 import { cn } from "@/lib/cn";
 
-const inputCls =
-  "h-9 rounded-md border border-line-2 px-2.5 text-[13px] outline-none focus:border-brand focus:ring-2 focus:ring-brand-bg";
-const labelCls = "text-xs font-semibold text-ink-2";
+const inputCls = modalInputCls;
+const labelCls = modalLabelCls;
 
 /** Add/edit a team member against the real API. Rendered by the team view
  * (not the mock modal host) with its own overlay and local state. */
@@ -128,11 +129,13 @@ export function MemberModal({
                 </div>
                 <div className="grid gap-[5px]">
                   <label className={labelCls}>Role</label>
-                  <select value={role} onChange={(e) => setRole(e.target.value as TeamRole)} className={cn(inputCls, "bg-card")}>
-                    {ASSIGNABLE_ROLES.map((r) => (
-                      <option key={r}>{r}</option>
-                    ))}
-                  </select>
+                  <Select
+                    value={role}
+                    onChange={(value) => setRole(value as TeamRole)}
+                    className={inputCls}
+                    aria-label="Role"
+                    options={ASSIGNABLE_ROLES.map((r) => ({ value: r, label: r }))}
+                  />
                   {/* Spacer matching the capacity hint's height so the next row aligns across columns. */}
                   <span className="text-[11px] text-mute select-none" aria-hidden="true">&nbsp;</span>
                 </div>

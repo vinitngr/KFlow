@@ -101,10 +101,84 @@
   html, body { height: 100%; }
   body {
     @apply bg-page font-sans text-ink antialiased;
+    color-scheme: light;
   }
+  .dark body { color-scheme: dark; }
   button { font: inherit; color: inherit; cursor: pointer; }
   a { color: inherit; text-decoration: none; }
   svg { flex: none; }
+
+  /* Shared baseline so every unstyled/partially styled native control still
+     looks like part of the app. Utilities always override these (base layer). */
+  :where(
+    input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]):not([type="color"]):not([type="hidden"]),
+    textarea
+  ) {
+    border-radius: 0.5rem;
+    border: 1px solid var(--color-line-2);
+    background-color: var(--color-card);
+    color: var(--color-ink);
+    font: inherit;
+    transition: border-color 0.15s, box-shadow 0.15s, background-color 0.15s;
+  }
+  :where(input, textarea)::placeholder { color: var(--color-mute); }
+
+  select {
+    appearance: none;
+    -webkit-appearance: none;
+    border-radius: 0.5rem;
+    border: 1px solid var(--color-line-2);
+    background-color: var(--color-card);
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 16 16' fill='none' stroke='%236b778c' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 6l4 4 4-4'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: right 0.6rem center;
+    background-size: 12px;
+    color: var(--color-ink);
+    font: inherit;
+    line-height: 1.4;
+    transition: border-color 0.15s, box-shadow 0.15s, background-color 0.15s;
+  }
+  select:not([multiple]) {
+    padding-right: 2rem !important;
+  }
+  /* Native popup list: give options/optgroups readable surfaces in both themes. */
+  select option,
+  select optgroup {
+    background-color: var(--color-card);
+    color: var(--color-ink);
+    font: inherit;
+  }
+  select option:checked {
+    background-color: var(--color-brand-bg);
+    color: var(--color-brand-dark);
+  }
+
+  :where(input, select, textarea):focus {
+    outline: none;
+    border-color: var(--color-brand);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-brand) 18%, transparent);
+  }
+  :where(input, select, textarea):disabled {
+    cursor: not-allowed;
+    opacity: 0.6;
+  }
+
+  input[type="checkbox"],
+  input[type="radio"] {
+    accent-color: var(--color-brand);
+    width: 15px;
+    height: 15px;
+    vertical-align: middle;
+  }
+  input[type="date"]::-webkit-calendar-picker-indicator {
+    cursor: pointer;
+    opacity: 0.65;
+  }
+
+  :where(button):focus-visible {
+    outline: 2px solid var(--color-brand);
+    outline-offset: 2px;
+  }
 }
 
 @utility scrollbar-none {

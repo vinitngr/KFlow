@@ -95,6 +95,14 @@ class RefundOut(BaseModel):
     kippsContactId: str | None
     contactMatch: str
     orderId: str | None
+    enrollmentId: str | None
+    orderPaidAt: datetime | None
+    refundWindowEndsAt: datetime | None
+    outsideRefundWindow: bool
+    progressLimit: int
+    progressOverLimit: bool
+    processingDueAt: datetime | None
+    processingOverdue: bool
     submittedOrder: str | None
     courseId: str | None
     courseTitle: str

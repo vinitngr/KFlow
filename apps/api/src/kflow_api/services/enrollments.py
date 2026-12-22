@@ -264,7 +264,7 @@ def _refresh_reused_order(db: Session, config: Settings, gateway, order: Order, 
         return
     from kflow_api.services.payments import regenerate_link
 
-    regenerate_link(db, gateway, order, policy)
+    regenerate_link(db, gateway, order, policy, config=config)
 
 
 def _guard_reenrollment(db: Session, contact_id: str, course_id: str, policy: dict) -> None:
@@ -346,7 +346,7 @@ def regenerate_for_order(db: Session, config: Settings, gateway, order: Order) -
     _, payment_policy = policies(db, config)
     from kflow_api.services.payments import regenerate_link
 
-    return regenerate_link(db, gateway, order, payment_policy)
+    return regenerate_link(db, gateway, order, payment_policy, config=config)
 
 
 def mark_order_paid(db: Session, config: Settings, order: Order, actor_id: str) -> Order:
@@ -371,6 +371,9 @@ def mark_order_paid(db: Session, config: Settings, order: Order, actor_id: str) 
     from kflow_api.services.tag_sync import push_contact_tags
 
     push_contact_tags(db, config, order.contact_id)
+    from kflow_api.services.learner_messages import send_order_update
+
+    send_order_update(db, config, order, event="paymentReceived")
     return order
 
 
@@ -415,7 +418,9 @@ def drop_row(
 
 def class_access_allowed(order: Order | None, enrollment_policy: dict) -> bool:
     """Whether this learner may attend live sessions right now."""
-    if order is None or order.status == "paid":
+    # A recorded refund does not itself revoke a learner's seat. A team member
+    # can drop the enrollment separately after checking for duplicate payment.
+    if order is None or order.status in ("paid", "refunded", "partially_refunded"):
         return True
     return bool(enrollment_policy.get("allowClassAccessWithoutPayment"))
 

@@ -72,7 +72,7 @@ def intake_refund(db, config, payload, *, actor=None, conversation_phone=None) -
         if order:
             attach_order(db, row, order)
         assess(db, config, row)
-        notification_intent(db, config, row, received=True)
+        notification_intent(db, config, row, event="refundReceived")
         update_refund_tags(db, row)
         record_activity(
             db, type="refund.created", summary="Refund request received",
@@ -93,7 +93,7 @@ def intake_refund(db, config, payload, *, actor=None, conversation_phone=None) -
         if existing is not None:
             return RefundIntakeResult(existing, False)
         raise ApiError(409, "CONFLICT", "Concurrent refund request; refresh and retry") from None
-    after_refund_commit(db, config, row)
+    after_refund_commit(db, config, row, notification_event="refundReceived")
     return RefundIntakeResult(row, True)
 
 

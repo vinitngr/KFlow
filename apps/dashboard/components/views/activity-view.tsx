@@ -5,6 +5,8 @@ import { ContactDetail } from "@/components/ui/contact-detail";
 import { useSearchParams } from "next/navigation";
 import { useActivity } from "@/hooks/use-activity";
 import { Avatar, Chip, Lozenge, Pill } from "@/components/ui/primitives";
+import { Select } from "@/components/ui/select";
+import { panelSelectClass } from "@/components/course/course-ui";
 
 const CATEGORIES = [
   ["", "All"], ["auth", "Sign-ins"], ["team", "Team"], ["settings", "Settings"],
@@ -92,22 +94,23 @@ export function ActivityView() {
           </form>
           <label className="flex items-center gap-2 text-xs text-mute">
             <span>Team member</span>
-            <select
+            <Select
               aria-label="Filter activity by team member"
               value={who}
-              onChange={(event) => {
+              onChange={(value) => {
                 setOffset(0);
-                updateActivityUrl({ who: event.target.value });
+                updateActivityUrl({ who: value });
               }}
-              className="h-[34px] rounded-md border border-line-2 bg-card px-2.5 text-[13px] text-ink"
-            >
-              <option value="">All team members</option>
-              {actors.map((actor) => actor.id ? (
-                <option key={actor.id} value={actor.id}>
-                  {actor.name || (actor.email ? <ContactDetail value={actor.email} kind="email" /> : actor.id)}{actor.role ? ` · ${actor.role}` : ""}
-                </option>
-              ) : null)}
-            </select>
+              className={`${panelSelectClass} h-[34px] w-56 text-[13px]`}
+              options={[
+                { value: "", label: "All team members" },
+                ...actors.flatMap((actor) =>
+                  actor.id
+                    ? [{ value: actor.id, label: `${actor.name || actor.email || actor.id}${actor.role ? ` · ${actor.role}` : ""}` }]
+                    : []
+                ),
+              ]}
+            />
           </label>
         </div>
         {error && <p role="alert" className="mb-4 text-sm text-red-600">{error}</p>}

@@ -33,7 +33,9 @@ export function RefundProvider({ children }: { children: ReactNode }) {
   }, [refresh]);
   function merge(row: RefundRecord) {
     generation.current++;
-    setRefunds(current => [row, ...current.filter(r => r.id !== row.id)].sort((a, b) => b.createdAt.localeCompare(a.createdAt)));
+    setRefunds(current => [row, ...current.filter(r => r.id !== row.id)].sort((a, b) =>
+      b.updatedAt.localeCompare(a.updatedAt) || b.createdAt.localeCompare(a.createdAt),
+    ));
   }
   async function create(payload: RefundInput) { const row = await createRefund(payload); merge(row); return row; }
   async function act(id: string, payload: RefundCommand) {

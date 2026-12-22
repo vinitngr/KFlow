@@ -2,13 +2,16 @@ import { cn } from "@/lib/cn";
 
 /** Shared compact admin form styles used by every course tab and the creation wizard. */
 export const panelInputClass =
-  "h-[34px] rounded-md border border-line-2 bg-card px-2.5 text-[12.5px] text-ink outline-none transition-colors placeholder:text-mute focus:border-brand focus:ring-2 focus:ring-brand-bg";
+  "h-9 w-full rounded-lg border border-line-2 bg-card px-3 text-[13px] text-ink outline-none transition-[border-color,box-shadow] placeholder:text-mute hover:border-mute/50 focus:border-brand focus:ring-2 focus:ring-brand/20 disabled:cursor-not-allowed disabled:opacity-60";
+
+export const panelSelectClass =
+  "h-9 w-full rounded-lg border border-line-2 bg-card px-3 text-[13px] text-ink";
 
 export const panelSelectSmClass =
-  "h-7 rounded-md border border-line-2 bg-card px-2 text-[12px] text-ink outline-none transition-colors focus:border-brand";
+  "h-8 rounded-lg border border-line-2 bg-card px-2.5 text-[12px] text-ink";
 
 export const panelTextareaClass =
-  "min-h-[60px] resize-y rounded-md border border-line-2 bg-card px-2.5 py-1.5 text-[12.5px] leading-relaxed text-ink outline-none transition-colors placeholder:text-mute focus:border-brand focus:ring-2 focus:ring-brand-bg";
+  "min-h-[72px] resize-y rounded-lg border border-line-2 bg-card px-3 py-2 text-[13px] leading-relaxed text-ink outline-none transition-[border-color,box-shadow] placeholder:text-mute hover:border-mute/50 focus:border-brand focus:ring-2 focus:ring-brand/20 disabled:cursor-not-allowed disabled:opacity-60";
 
 export function AdminPanel({
   title,

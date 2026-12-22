@@ -4,6 +4,8 @@ import Link from "next/link";
 import { useState } from "react";
 import { cn } from "@/lib/cn";
 import { Panel, PanelTitle, Pill } from "@/components/ui/primitives";
+import { Select } from "@/components/ui/select";
+import { panelInputClass } from "@/components/course/course-ui";
 import { MODE_HINT, type MergeMode, type TagPool } from "./broadcast-data";
 import type { Tone } from "@/components/ui/primitives";
 
@@ -98,22 +100,19 @@ export function TagPoolsPanel({
 
       <div className="mb-2.5 flex flex-wrap items-center gap-2.5 rounded-lg bg-col/60 px-2.5 py-2">
         <Segmented value={mode} onChange={onModeChange} />
-        <label className="flex items-center gap-1.5 text-[11.5px] text-mute">
+        <div className="flex items-center gap-1.5">
           <span className="sr-only">Filter pools by tag type</span>
-          <select
+          <Select
             value={activeFilter}
-            onChange={(event) => setTypeFilter(event.target.value)}
-            className="h-[28px] rounded-[6px] border border-line-2 bg-col px-2 text-[12px] font-medium text-ink outline-none focus:border-brand"
+            onChange={(value) => setTypeFilter(value)}
+            className={`${panelInputClass} h-8 w-auto min-w-[130px] px-2.5 text-[12px]`}
             aria-label="Filter pools by tag type"
-          >
-            <option value="all">All types</option>
-            {typeOptions.map((type) => (
-              <option key={type} value={type}>
-                {TAG_TYPE_LABELS[type] ?? type}
-              </option>
-            ))}
-          </select>
-        </label>
+            options={[
+              { value: "all", label: "All types" },
+              ...typeOptions.map((type) => ({ value: type, label: TAG_TYPE_LABELS[type] ?? type })),
+            ]}
+          />
+        </div>
         <span className="min-w-0 text-[11.5px] text-mute">{hint}</span>
         <span className="ml-auto flex-none font-mono text-[11.5px] font-semibold text-ink-2">
           {recipientCount} matched

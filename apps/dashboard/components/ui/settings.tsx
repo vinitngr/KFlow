@@ -2,7 +2,7 @@ import type { FocusEvent, ReactNode } from "react";
 import { cn } from "@/lib/cn";
 
 export const settingsInput =
-  "h-9 w-full rounded-lg border border-line-2 bg-card px-3 text-[13px] text-ink outline-none transition-colors placeholder:text-mute hover:border-line-2 focus:border-brand focus:ring-2 focus:ring-brand-bg";
+  "h-9 w-full rounded-lg border border-line-2 bg-card px-3 text-[13px] text-ink outline-none transition-[border-color,box-shadow] placeholder:text-mute hover:border-mute/50 focus:border-brand focus:ring-2 focus:ring-brand/20 disabled:cursor-not-allowed disabled:opacity-60";
 
 export function SettingsCard({ children, className }: { children: ReactNode; className?: string }) {
   return <section className={cn("overflow-hidden rounded-xl border border-line bg-card", className)}>{children}</section>;

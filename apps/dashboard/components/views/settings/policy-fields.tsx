@@ -2,6 +2,7 @@
 
 import type { SettingFieldSpec } from "@/lib/types";
 import { Toggle } from "@/components/ui/primitives";
+import { Select } from "@/components/ui/select";
 import { SettingRow, settingsInput } from "@/components/ui/settings";
 import { cn } from "@/lib/cn";
 
@@ -70,18 +71,14 @@ export function PolicyFields({
         if (field.kind === "select") {
           return (
             <SettingRow key={field.key} title={field.label} desc={field.description}>
-              <select
+              <Select
                 value={String(value ?? "")}
                 disabled={!canEdit}
-                onChange={(e) => setField(field.key, e.target.value)}
-                className={cn(settingsInput, "max-w-[140px]")}
-              >
-                {(field.options ?? []).map((option) => (
-                  <option key={option} value={option}>
-                    {option}
-                  </option>
-                ))}
-              </select>
+                aria-label={field.label}
+                onChange={(next) => setField(field.key, next)}
+                className={cn(settingsInput, "min-w-[140px]")}
+                options={(field.options ?? []).map((option) => ({ value: option, label: option }))}
+              />
             </SettingRow>
           );
         }

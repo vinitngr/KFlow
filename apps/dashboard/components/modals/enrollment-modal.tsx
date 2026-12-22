@@ -4,11 +4,12 @@ import { useState } from "react";
 import type { EnrollmentCreateInput } from "@/hooks/use-enrollments";
 import type { Course, EnrollmentOrderInfo } from "@/lib/types";
 import { Button } from "@/components/ui/primitives";
+import { Select } from "@/components/ui/select";
+import { modalInputCls, modalLabelCls } from "@/components/ui/modal";
 import { cn } from "@/lib/cn";
 
-const inputCls =
-  "h-9 rounded-md border border-line-2 px-2.5 text-[13px] outline-none focus:border-brand focus:ring-2 focus:ring-brand-bg";
-const labelCls = "text-xs font-semibold text-ink-2";
+const inputCls = modalInputCls;
+const labelCls = modalLabelCls;
 
 /** New enrollment + payment link, rendered as its own overlay modal. */
 export function EnrollmentModal({
@@ -108,31 +109,30 @@ export function EnrollmentModal({
                 </div>
                 <div className="grid gap-[5px]">
                   <label className={labelCls}>Course</label>
-                  <select
+                  <Select
                     value={courseId}
-                    onChange={(e) => {
-                      setCourseId(e.target.value);
+                    onChange={(value) => {
+                      setCourseId(value);
                       setBatchId("");
                     }}
-                    className={cn(inputCls, "bg-card")}
-                  >
-                    {courses.map((course) => (
-                      <option key={course.id} value={course.id}>
-                        {course.title}
-                      </option>
-                    ))}
-                  </select>
+                    className={inputCls}
+                    aria-label="Course"
+                    options={courses.map((course) => ({ value: course.id, label: course.title }))}
+                  />
                 </div>
                 <div className="grid gap-[5px]">
                   <label className={labelCls}>Batch</label>
-                  <select value={batchId} onChange={(e) => setBatchId(e.target.value)} className={cn(inputCls, "bg-card")}>
-                    <option value="">Auto-assign / policy</option>
-                    {(batches ?? []).map((batch) => (
-                      <option key={batch.id} value={batch.id}>
-                        {batch.name}
-                      </option>
-                    ))}
-                  </select>
+                  <Select
+                    value={batchId}
+                    onChange={(value) => setBatchId(value)}
+                    className={inputCls}
+                    aria-label="Batch"
+                    placeholder="Auto-assign / policy"
+                    options={[
+                      { value: "", label: "Auto-assign / policy" },
+                      ...(batches ?? []).map((batch) => ({ value: batch.id, label: batch.name })),
+                    ]}
+                  />
                 </div>
               </div>
 

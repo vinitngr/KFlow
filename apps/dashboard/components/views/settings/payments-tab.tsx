@@ -2,6 +2,7 @@
 
 import type { AdminSettingsDoc, ServerInfo, SettingFieldSpec } from "@/lib/types";
 import { Button, Pill } from "@/components/ui/primitives";
+import { Select } from "@/components/ui/select";
 import {
   SettingRow,
   SettingsBody,
@@ -57,15 +58,17 @@ export function PaymentsTab({
         />
         <SettingsBody>
           <SettingRow title="Provider" desc="Razorpay payment links today; more gateways later.">
-            <select
+            <Select
               className={`${settingsInput} w-56`}
               value={gateway.provider}
               disabled={!canEdit}
-              onChange={(event) => onGatewayChange({ ...gateway, provider: event.target.value as typeof gateway.provider })}
-            >
-              <option value="none">Not set up</option>
-              <option value="razorpay">Razorpay (test mode)</option>
-            </select>
+              aria-label="Payment provider"
+              options={[
+                { value: "none", label: "Not set up" },
+                { value: "razorpay", label: "Razorpay (test mode)" },
+              ]}
+              onChange={(value) => onGatewayChange({ ...gateway, provider: value as typeof gateway.provider })}
+            />
           </SettingRow>
 
           {gateway.provider === "razorpay" ? (

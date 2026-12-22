@@ -15,6 +15,30 @@ if TYPE_CHECKING:
     from .client import KippsClient
 
 
+_BODY_TEMPLATES = {
+    "paymentReceived": ("payment_received", 4),
+    "paymentFailed": ("payment_failed", 5),
+    "paymentLinkExpired": ("payment_link_expired", 5),
+    "paymentReminder": ("payment_reminder", 5),
+    "demoReminder": ("demo_reminder", 4),
+    "classStartingSoon": ("class_reminder", 4),
+    "refundReceived": ("refund_received", 3),
+    "refundApproved": ("refund_approved", 4),
+    "refundRejected": ("refund_rejected", 4),
+    "refundNeedsInfo": ("refund_need_info", 4),
+    "batchLinkUpdated": ("batch_link_updated", 4),
+    "batchChanged": ("batch_changed", 4),
+    "batchSwitchConfirmed": ("batch_switch_confirmed", 4),
+    "waitlistJoined": ("waitlist_joined", 3),
+    "programUpdate": ("program_update", 3),
+    "postDemoOffer": ("post_demo_offer", 4),
+}
+
+
+def notification_template_name(event: str) -> str:
+    return _BODY_TEMPLATES[event][0]
+
+
 class MessagesResource:
     def __init__(self, client: KippsClient, endpoints: KippsEndpoints) -> None:
         self._client = client
@@ -60,6 +84,22 @@ class MessagesResource:
             json=payload.model_dump(mode="json", exclude_none=True),
         )
         return self._client.parse(TemplateSendResponse, data)
+
+    def send_notification(
+        self, *, agent_uuid: str, whatsapp_number: str, to: str,
+        event: str, values: tuple[str, ...],
+    ) -> TemplateSendResponse:
+        """Fill one of our body-only learner templates using the verified agent path."""
+        template_name, count = _BODY_TEMPLATES[event]
+        if len(values) != count or any(not value for value in values):
+            raise ValueError(f"{event} requires {count} non-empty values")
+        components = [{"type": "body", "parameters": [
+            {"type": "text", "text": value} for value in values
+        ]}]
+        return self.send_template(
+            agent_uuid=agent_uuid, whatsapp_number=whatsapp_number, to=to,
+            template_name=template_name, template_components=components,
+        )
 
     def send_course_launch(
         self, *, agent_uuid: str, whatsapp_number: str, to: str,

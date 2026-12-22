@@ -164,6 +164,7 @@ def regenerate_link(
     gateway: PaymentGateway,
     order: Order,
     policy: dict[str, object],
+    config=None,
 ) -> Order:
     """Create a replacement link for a pending/failed unpaid order.
 
@@ -190,6 +191,7 @@ def regenerate_link(
         tags.on_order_changed(db, order)
     if order.status != "pending":
         raise ApiError(409, "CONFLICT", "Only unpaid orders can get a new payment link")
+    old_link_expired = order.link_expires_at is not None and order.link_expires_at <= utcnow()
 
     course = order.course
     contact = order.contact
@@ -205,6 +207,10 @@ def regenerate_link(
     order.link_regeneration_count += 1
     db.commit()
     db.refresh(order)
+    if old_link_expired and config is not None:
+        from kflow_api.services.learner_messages import send_order_update
+
+        send_order_update(db, config, order, event="paymentLinkExpired")
     return order
 
 
@@ -328,6 +334,10 @@ def apply_payment_webhook(
         from kflow_api.services.tag_sync import push_contact_tags
 
         push_contact_tags(db, config, order.contact_id)
+        if order.status in ("paid", "failed"):
+            from kflow_api.services.learner_messages import send_order_update
+
+            send_order_update(db, config, order, event="paymentReceived" if order.status == "paid" else "paymentFailed")
     return {
         "ok": True,
         "duplicate": False,

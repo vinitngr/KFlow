@@ -8,7 +8,8 @@ import { useConfirm } from "@/hooks/use-confirm";
 import { useTags } from "@/hooks/use-tags";
 import { canManageTeam } from "@/lib/roles";
 import type { Contact, Tag } from "@/lib/types";
-import { AdminPanel, EmptyState, panelInputClass, panelSelectSmClass } from "@/components/course/course-ui";
+import { AdminPanel, EmptyState, panelInputClass, panelSelectClass } from "@/components/course/course-ui";
+import { Select } from "@/components/ui/select";
 import { Button, Chip, Lozenge, SearchInput } from "@/components/ui/primitives";
 
 const TAG_TYPE_LABELS: Record<string, string> = {
@@ -379,23 +380,17 @@ export function TagsView() {
                                 ))}
                               </div>
                               {canEdit && available.length > 0 ? (
-                                <select
+                                <Select
                                   aria-label={`Add a tag to ${contact.name}`}
-                                  className={`${panelSelectSmClass} mt-2`}
+                                  className={`${panelSelectClass} mt-2 h-8 w-full text-[12px]`}
                                   value=""
                                   disabled={busy !== null}
-                                  onChange={(event) => {
-                                    void handleAssign(contact, event.target.value);
-                                    event.target.value = "";
+                                  placeholder="+ Add tag…"
+                                  onChange={(value) => {
+                                    if (value) void handleAssign(contact, value);
                                   }}
-                                >
-                                  <option value="">+ Add tag…</option>
-                                  {available.map((tag) => (
-                                    <option key={tag.id} value={tag.id}>
-                                      {tag.name}
-                                    </option>
-                                  ))}
-                                </select>
+                                  options={available.map((tag) => ({ value: tag.id, label: tag.name }))}
+                                />
                               ) : null}
                             </td>
                           <td className="px-3 py-2.5">

@@ -1,13 +1,14 @@
 "use client";
 
 import { ContactDetail } from "@/components/ui/contact-detail";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useKFlow } from "@/hooks/use-kflow";
 import { useConfirm } from "@/hooks/use-confirm";
 import { useEnrollments } from "@/hooks/use-enrollments";
 import { messageOf } from "@/lib/course-api";
 import { EnrollmentModal } from "@/components/modals/enrollment-modal";
+import { EnrollmentDetailModal } from "@/components/modals/enrollment-detail-modal";
 import { Button, Chip, Kpi, Pill } from "@/components/ui/primitives";
 import { formatDateShort } from "@/lib/course-schedule";
 import { inr } from "@/lib/utils";
@@ -51,7 +52,7 @@ function paymentPill(row: EnrollmentRowInfo) {
   return <Pill tone="warn">Awaiting</Pill>;
 }
 
-export function EnrollmentsView() {
+export function EnrollmentsView({ focusEnrollmentId, focusOrderId }: { focusEnrollmentId?: string; focusOrderId?: string }) {
   const { toast } = useKFlow();
   const { data } = useKFlow();
   const { confirm, dialog } = useConfirm();
@@ -59,6 +60,12 @@ export function EnrollmentsView() {
     useEnrollments();
   const [filter, setFilter] = useState<Pipeline>("all");
   const [modalOpen, setModalOpen] = useState(false);
+  const [selectedRowId, setSelectedRowId] = useState<string | null>(focusEnrollmentId ?? focusOrderId ?? null);
+
+  useEffect(() => {
+    setSelectedRowId(focusEnrollmentId ?? focusOrderId ?? null);
+  }, [focusEnrollmentId, focusOrderId]);
+  const selectedRow = rows.find(row => row.id === selectedRowId || row.order?.id === selectedRowId);
 
   const liveCourses = useMemo(() => data.courses.filter((course) => course.status === "Live"), [data.courses]);
 
@@ -135,6 +142,15 @@ export function EnrollmentsView() {
         {error ? (
           <div className="mt-4 rounded-xl border border-line bg-card p-6 text-center text-[13px] text-danger">{error}</div>
         ) : null}
+        {selectedRowId && !selectedRow && !loading && !error &&
+          <p className="mt-4 rounded-lg border border-line bg-col p-3 text-xs text-mute">The linked enrollment is not in this list. Check that its order and course still exist.</p>}
+
+        {selectedRow && <EnrollmentDetailModal row={selectedRow} busy={actionBusy(selectedRow)}
+          linkedRefundOrderId={focusEnrollmentId && selectedRow.id === focusEnrollmentId ? focusOrderId : undefined}
+          onClose={() => setSelectedRowId(null)}
+          onRegenerate={() => void runAction(selectedRow, regenerate, "A fresh payment link was generated")}
+          onMarkPaid={() => void runAction(selectedRow, markPaid, "Order marked paid")}
+          onDrop={() => void handleDrop(selectedRow)} />}
 
         {modalOpen ? (
           <EnrollmentModal
@@ -206,16 +222,21 @@ export function EnrollmentsView() {
                     )}
                   </td>
                   <td className="px-3 py-2.5">
-                    <div className="flex flex-wrap items-center justify-end gap-2.5 text-[12px] font-medium">
+                    <div className="flex flex-wrap items-center justify-end gap-1.5 text-[12px] font-medium">
                       {row.order?.paymentUrl && row.actions.hasPaymentLink ? (
-                        <a href={row.order.paymentUrl} target="_blank" rel="noreferrer" className="text-brand hover:underline">
+                        <a
+                          href={row.order.paymentUrl}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="inline-flex h-7 items-center rounded-md px-2 text-brand transition-colors hover:bg-brand-bg hover:no-underline"
+                        >
                           Pay link
                         </a>
                       ) : null}
                       {row.actions.canRegenerateLink ? (
                         <button
                           disabled={actionBusy(row)}
-                          className="text-brand hover:underline disabled:opacity-50"
+                          className="inline-flex h-7 items-center rounded-md px-2 text-brand transition-colors hover:bg-brand-bg disabled:opacity-50"
                           onClick={() =>
                             void runAction(row, regenerate, "A fresh payment link was generated")
                           }
@@ -226,7 +247,7 @@ export function EnrollmentsView() {
                       {row.actions.canMarkPaid ? (
                         <button
                           disabled={actionBusy(row)}
-                          className="text-ink-2 hover:text-ink hover:underline disabled:opacity-50"
+                          className="inline-flex h-7 items-center rounded-md px-2 text-ink-2 transition-colors hover:bg-col hover:text-ink disabled:opacity-50"
                           onClick={() => void runAction(row, markPaid, "Order marked paid")}
                         >
                           Mark paid
@@ -235,17 +256,26 @@ export function EnrollmentsView() {
                       {row.actions.canDrop ? (
                         <button
                           disabled={actionBusy(row)}
-                          className="text-danger hover:underline disabled:opacity-50"
+                          className="inline-flex h-7 items-center rounded-md px-2 text-danger transition-colors hover:bg-danger-bg disabled:opacity-50"
                           onClick={() => void handleDrop(row)}
                         >
                           Drop
                         </button>
                       ) : null}
                       {row.kind === "enrollment" ? (
-                        <Link href={`/courses/${row.courseId}?tab=learners`} className="text-brand hover:underline">
-                          Open
+                        <Link
+                          href={`/courses/${row.courseId}?tab=learners`}
+                          className="inline-flex h-7 items-center rounded-md px-2 text-ink-2 transition-colors hover:bg-col hover:text-ink hover:no-underline"
+                        >
+                          Course
                         </Link>
                       ) : null}
+                      <button
+                        className="inline-flex h-7 items-center rounded-md border border-line bg-card px-2.5 text-ink transition-colors hover:bg-col"
+                        onClick={() => setSelectedRowId(row.id)}
+                      >
+                        Details
+                      </button>
                     </div>
                   </td>
                 </tr>
@@ -315,7 +345,10 @@ function DemoPendingPanel() {
             <td className="px-3 py-2.5 text-[12.5px] text-ink-2">{formatDateShort(item.requestedAt)}</td>
             <td className="px-3 py-2.5 text-[12.5px] text-ink-2">{item.preferredBatchName ?? "—"}</td>
             <td className="px-3 py-2.5 text-right">
-              <Link href={item.href} className="text-[12px] font-medium text-brand hover:underline">
+              <Link
+                href={item.href}
+                className="inline-flex h-7 items-center rounded-md border border-line bg-card px-2.5 text-[12px] font-medium text-ink transition-colors hover:bg-col hover:no-underline"
+              >
                 Review
               </Link>
             </td>

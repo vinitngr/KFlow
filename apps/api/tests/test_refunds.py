@@ -1,4 +1,15 @@
+from types import SimpleNamespace
+
 from fastapi.testclient import TestClient
+
+from kflow_api.services.enrollments import class_access_allowed
+
+
+def test_recorded_refund_does_not_revoke_enrollment_access() -> None:
+    policy = {"allowClassAccessWithoutPayment": False}
+    assert class_access_allowed(SimpleNamespace(status="refunded"), policy) is True
+    assert class_access_allowed(SimpleNamespace(status="partially_refunded"), policy) is True
+    assert class_access_allowed(SimpleNamespace(status="pending"), policy) is False
 
 
 def test_refund_intake_is_idempotent_and_claim_is_owned(admin_client: TestClient) -> None:

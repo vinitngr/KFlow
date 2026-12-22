@@ -1,5 +1,6 @@
 "use client";
 import { ContactDetail } from "@/components/ui/contact-detail";
+import { RefundPolicyAlerts } from "@/components/ui/refund-policy-alerts";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useAuth } from "@/hooks/use-auth";
 import { useRefunds } from "@/hooks/use-refunds";
@@ -7,6 +8,9 @@ import { useKFlow } from "@/hooks/use-kflow";
 import { getRefundOptions, REASONS, STAGES, type RefundOptions, type RefundReason } from "@/lib/refunds-api";
 import { Button, Chip, SearchInput, Track } from "@/components/ui/primitives";
 import { inr } from "@/lib/utils";
+import { refundAge, refundDateTime } from "@/lib/refund-time";
+import { Select } from "@/components/ui/select";
+import { modalInputCls, modalTextareaCls } from "@/components/ui/modal";
 
 const label = (value: string) => value.replaceAll("_", " ").toLowerCase().replace(/^./, c => c.toUpperCase());
 
@@ -21,6 +25,7 @@ function NewRefund({ done, cancel }: { done: (id: string) => void; cancel: () =>
   const [lookupLoading, setLookupLoading] = useState(false);
   const [lookupError, setLookupError] = useState("");
   const [selectedChoice, setSelectedChoice] = useState("");
+  const [reasonCode, setReasonCode] = useState<RefundReason>("not_as_described");
   const lookupPhone = purchasePhone.trim() || phone.trim();
   useEffect(() => {
     setOptions(null); setSelectedChoice(""); setLookupError("");
@@ -45,31 +50,51 @@ function NewRefund({ done, cancel }: { done: (id: string) => void; cancel: () =>
         courseId: selectedOrder?.courseId || selectedCourse?.id,
         courseTitle: selectedOrder?.courseTitle || selectedCourse?.title || get("courseTitle") || undefined,
         orderId: selectedOrder?.id,
-        reasonCode: get("reasonCode") as RefundReason, reason: get("reason"), proof: get("proof"),
+        reasonCode, reason: get("reason"), proof: get("proof"),
         idempotencyKey: key.current });
       done(row.id);
     } catch (err) { setError(err instanceof Error ? err.message : "Unable to record request"); }
     finally { setBusy(false); }
   }
+  const orderOptions = options?.orders ?? [];
+  const courseOptions = (options?.courses ?? []).filter((course) => !orderOptions.some((order) => order.courseId === course.id));
+  const matchOptions = [
+    { value: "", label: "Choose a matched order or course" },
+    ...orderOptions.map((order) => ({
+      value: `order:${order.id}`,
+      label: `${order.courseTitle} · ${order.id} · ${inr(order.amount)}${order.progress === null ? "" : ` · ${order.progress}% complete`}`,
+      group: "Paid orders",
+    })),
+    ...courseOptions.map((course) => ({
+      value: `course:${course.id}`,
+      label: `${course.title}${course.progress === null ? "" : ` · ${course.progress}% complete`}`,
+      group: "Courses on this contact",
+    })),
+  ];
+
   return <div className="fixed inset-0 z-50 flex items-center justify-center bg-scrim p-5" onClick={e => { if (e.target === e.currentTarget) cancel(); }}>
-    <form onSubmit={submit} role="dialog" aria-modal="true" aria-labelledby="new-refund-title" className="max-h-[92vh] w-full max-w-[600px] overflow-auto rounded-xl bg-card p-5 shadow-modal">
-    <h2 id="new-refund-title" className="font-semibold">Record a refund request</h2>
-    <p className="text-xs text-mute">A matching contact or order is evidence for review; it does not verify the claimant.</p>
+    <form onSubmit={submit} role="dialog" aria-modal="true" aria-labelledby="new-refund-title" className="max-h-[92vh] w-full max-w-[640px] overflow-auto rounded-xl bg-card p-6 shadow-modal">
+    <h2 id="new-refund-title" className="text-lg font-semibold tracking-[-0.01em]">Record a refund request</h2>
+    <p className="mt-1 mb-5 text-[13px] text-mute">A matching contact or order is evidence for review; it does not verify the claimant.</p>
     <div className="grid gap-3 md:grid-cols-2">
-      <label className="grid gap-1 text-xs">Requester phone<input name="phone" value={phone} onChange={e => setPhone(e.target.value)} required maxLength={40} className="rounded border border-line bg-page p-2 text-sm" /></label>
-      <label className="grid gap-1 text-xs">Purchase phone, if different<input name="refundPhone" value={purchasePhone} onChange={e => setPurchasePhone(e.target.value)} maxLength={40} className="rounded border border-line bg-page p-2 text-sm" /></label>
+      <label className="grid gap-1.5 text-[12px] font-semibold text-ink-2">Requester phone<input name="phone" value={phone} onChange={e => setPhone(e.target.value)} required maxLength={40} className={modalInputCls} /></label>
+      <label className="grid gap-1.5 text-[12px] font-semibold text-ink-2">Purchase phone, if different<input name="refundPhone" value={purchasePhone} onChange={e => setPurchasePhone(e.target.value)} maxLength={40} className={modalInputCls} /></label>
     </div>
-    {lookupPhone && <div className="rounded-md bg-col px-3 py-2 text-xs" aria-live="polite">
-      {lookupLoading ? <span className="text-mute">Looking up contact and paid orders…</span> : lookupError ? <span className="text-danger">{lookupError}</span> : options?.contactName ? <><b>{options.contactName}</b> · <ContactDetail value={options.phone} kind="phone" /><span className="ml-1 text-mute">Saved contact found; confirm identity during review.</span></> : options ? <span className="text-mute">No saved contact found for this number.</span> : null}
+    {lookupPhone && <div className="mt-3 rounded-lg border border-line bg-col/60 px-3 py-2.5 text-[12.5px]" aria-live="polite">
+      {lookupLoading ? <span className="text-mute">Looking up contact and paid orders…</span> : lookupError ? <span className="text-danger">{lookupError}</span> : options?.contactName ? <><b className="text-ink">{options.contactName}</b> · <ContactDetail value={options.phone} kind="phone" /><span className="ml-1 text-mute">Saved contact found; confirm identity during review.</span></> : options ? <span className="text-mute">No saved contact found for this number.</span> : null}
     </div>}
-    {(options?.orders.length || options?.courses.length) ? <label className="mt-3 grid gap-1 text-xs">Paid order or saved course<select value={selectedChoice} onChange={e => setSelectedChoice(e.target.value)} className="rounded border border-line bg-page p-2 text-sm"><option value="">Choose a matched order or course</option>{options.orders.length > 0 && <optgroup label="Paid orders">{options.orders.map(order => <option key={order.id} value={`order:${order.id}`}>{order.courseTitle} · {order.id} · {inr(order.amount)}{order.progress === null ? "" : ` · ${order.progress}% complete`}</option>)}</optgroup>}{options.courses.filter(course => !options.orders.some(order => order.courseId === course.id)).length > 0 && <optgroup label="Courses on this contact">{options.courses.filter(course => !options.orders.some(order => order.courseId === course.id)).map(course => <option key={course.id} value={`course:${course.id}`}>{course.title}{course.progress === null ? "" : ` · ${course.progress}% complete`}</option>)}</optgroup>}</select></label> : null}
-    {options && options.orders.length === 0 && <p className="text-xs text-mute">No paid order matched this number. You can still log the claim with a course name for manual verification.</p>}
-    {!selectedChoice && <label className="grid gap-1 text-xs">Course name, if no saved course is listed<input name="courseTitle" maxLength={200} className="rounded border border-line bg-page p-2 text-sm" /></label>}
-    <label className="grid gap-1 text-xs">Reason category<select name="reasonCode" className="rounded border border-line bg-page p-2 text-sm">{REASONS.map(code => <option key={code} value={code}>{label(code)}</option>)}</select></label>
-    <label className="grid gap-1 text-xs">Learner’s reason<textarea name="reason" required minLength={3} maxLength={2000} className="rounded border border-line bg-page p-2 text-sm" /></label>
-    <label className="grid gap-1 text-xs">Proof or transaction details<textarea name="proof" maxLength={2000} className="rounded border border-line bg-page p-2 text-sm" /></label>
-    {error && <p role="alert" className="text-sm text-danger">{error}</p>}
-    <div className="flex gap-2"><Button type="submit" disabled={busy}>{busy ? "Saving…" : "Record request"}</Button><Button type="button" onClick={cancel}>Cancel</Button></div>
+    {(orderOptions.length || courseOptions.length) ? <label className="mt-3 grid gap-1.5 text-[12px] font-semibold text-ink-2">Paid order or saved course
+      <Select value={selectedChoice} onChange={setSelectedChoice} className={modalInputCls} aria-label="Paid order or saved course" options={matchOptions} />
+    </label> : null}
+    {options && options.orders.length === 0 && <p className="mt-2 text-[12.5px] text-mute">No paid order matched this number. You can still log the claim with a course name for manual verification.</p>}
+    {!selectedChoice && <label className="mt-3 grid gap-1.5 text-[12px] font-semibold text-ink-2">Course name, if no saved course is listed<input name="courseTitle" maxLength={200} className={modalInputCls} /></label>}
+    <label className="mt-3 grid gap-1.5 text-[12px] font-semibold text-ink-2">Reason category
+      <Select value={reasonCode} onChange={(value) => setReasonCode(value as RefundReason)} className={modalInputCls} aria-label="Reason category" options={REASONS.map((code) => ({ value: code, label: label(code) }))} />
+    </label>
+    <label className="mt-3 grid gap-1.5 text-[12px] font-semibold text-ink-2">Learner’s reason<textarea name="reason" required minLength={3} maxLength={2000} className={modalTextareaCls} /></label>
+    <label className="mt-3 grid gap-1.5 text-[12px] font-semibold text-ink-2">Proof or transaction details<textarea name="proof" maxLength={2000} className={modalTextareaCls} /></label>
+    {error && <p role="alert" className="mt-3 text-sm text-danger">{error}</p>}
+    <div className="mt-5 flex gap-2"><Button type="submit" disabled={busy}>{busy ? "Saving…" : "Record request"}</Button><Button type="button" onClick={cancel}>Cancel</Button></div>
     </form>
   </div>;
 }
@@ -101,7 +126,7 @@ export function RefundsView() {
     {error && <p role="alert" className="mb-4 text-danger">{error}. Displayed records may be old.</p>}
     {loading ? <p>Loading refunds…</p> : tab === "insights" ? <section className="max-w-2xl rounded-xl border border-line bg-card p-5"><h2 className="mb-2 font-semibold">Current stage totals</h2><p className="mb-5 text-xs text-mute">Four workflow stages; declined claims are included in completed.</p>{STAGES.map(stage => { const count = refunds.filter(r => inStage(r, stage)).length; return <div key={stage} className="my-4 grid grid-cols-[115px_1fr_35px] items-center gap-4 text-sm"><span>{label(stage)}</span><Track value={refunds.length ? count / refunds.length * 100 : 0} tone="brand" /><span>{count}</span></div>; })}</section> : <>
       <div className="mb-5 flex flex-wrap gap-2"><SearchInput value={query} onChange={e => setQuery(e.target.value)} placeholder="Search phone, order, course or claim" />{[["all", "All"], ["free", "Unclaimed"], ["mine", "Mine"], ["other", "Owned by others"], ["declined", `Declined · ${refunds.filter(r => r.status === "DECLINED").length}`]].map(([key, text]) => <Chip key={key} active={filter === key} onClick={() => setFilter(key)}>{text}</Chip>)}</div>
-      <div className="grid items-start gap-3 md:grid-cols-2 xl:grid-cols-4">{STAGES.map(stage => { const rows = visible.filter(r => inStage(r, stage)); return <section key={stage} className="min-h-52 rounded-xl bg-col p-3"><h2 className="mb-3 text-sm font-semibold">{label(stage)} <span className="text-mute">{rows.length}</span></h2><div className="grid gap-3">{rows.map(row => <button key={row.id} onClick={() => openModal("refund", row.id)} className="rounded-lg bg-card p-3 text-left shadow-card hover:shadow-card-hover"><div className="flex justify-between gap-2"><div className="text-sm font-semibold">{row.courseTitle}</div>{row.status === "DECLINED" && <span className="text-[10px] font-semibold text-danger">DECLINED</span>}</div><div className="mt-1 text-xs text-mute">{row.contactName ? `${row.contactName} · ` : ""}<ContactDetail value={row.phone} kind="phone" /></div><p className="my-2 line-clamp-2 text-xs">{row.reason}</p><div className="flex justify-between text-xs"><span>{row.assessment.score}% checks</span><b>{row.amount === null ? "Amount unknown" : inr(row.amount)}</b></div><div className="mt-2 text-xs text-warn">{row.contactMatch === "matched" ? "Kipps contact found · verify ownership" : `Contact: ${row.contactMatch.replaceAll("_", " ")}`}</div><div className="mt-2 border-t border-line pt-2 text-xs text-mute">{row.owner ? `${row.owner.name} reviewing` : "Unclaimed"}</div><div className="mt-1 break-all font-mono text-[10px] text-mute">{row.id}</div></button>)}</div>{!rows.length && <p className="py-6 text-center text-xs text-mute">No claims</p>}</section>; })}</div>
+      <div className="grid items-start gap-3 md:grid-cols-2 xl:grid-cols-4">{STAGES.map(stage => { const rows = visible.filter(r => inStage(r, stage)); return <section key={stage} className="min-h-52 rounded-xl bg-col p-3"><h2 className="mb-3 text-sm font-semibold">{label(stage)} <span className="text-mute">{rows.length}</span></h2><div className="grid gap-3">{rows.map(row => <button key={row.id} onClick={() => openModal("refund", row.id)} className="rounded-lg bg-card p-3 text-left shadow-card hover:shadow-card-hover"><div className="flex justify-between gap-2"><div className="text-sm font-semibold">{row.courseTitle}</div>{row.status === "DECLINED" && <span className="text-[10px] font-semibold text-danger">DECLINED</span>}</div><div className="mt-2"><RefundPolicyAlerts outsideWindow={row.outsideRefundWindow} processingOverdue={row.processingOverdue} progressOverLimit={row.progressOverLimit} /></div>{row.progressOverLimit && <div className="mt-1 text-[11px] text-danger">Course progress {row.progress}% · policy limit {row.progressLimit}%</div>}<div className="mt-1 text-xs text-mute">{row.contactName ? `${row.contactName} · ` : ""}<ContactDetail value={row.phone} kind="phone" /></div><p className="my-2 line-clamp-2 text-xs">{row.reason}</p><div className="flex justify-between text-xs"><span>{row.assessment.score}% checks</span><b>{row.amount === null ? "Amount unknown" : inr(row.amount)}</b></div><div className="mt-2 text-xs text-warn">{row.contactMatch === "matched" ? "Kipps contact found · verify ownership" : `Contact: ${row.contactMatch.replaceAll("_", " ")}`}</div><div className="mt-2 border-t border-line pt-2 text-xs text-mute"><div>Requested {refundAge(row.createdAt)} · {refundDateTime(row.createdAt)}</div>{row.status === "IN_PROCESS" && row.approvedAt && <div>Approved for processing {refundAge(row.approvedAt)}</div>}<div className="mt-1">{row.owner ? `${row.owner.name} reviewing` : "Unclaimed"}</div></div><div className="mt-1 break-all font-mono text-[10px] text-mute">{row.id}</div></button>)}</div>{!rows.length && <p className="py-6 text-center text-xs text-mute">No claims</p>}</section>; })}</div>
     </>}
   </div>;
 }

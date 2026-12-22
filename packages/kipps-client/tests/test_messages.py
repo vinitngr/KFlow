@@ -115,6 +115,22 @@ def test_send_template_agent_uses_explicit_whatsapp_number_and_omits_unset() -> 
     }
 
 
+def test_send_notification_fills_refund_template_body() -> None:
+    client, transport = make_client(HttpResponse(200, {"message": "queued"}))
+
+    client.messages.send_notification(
+        agent_uuid="7d3c7f3a-9d2e-4f0a-8b1c-1234567890ab",
+        whatsapp_number="919800000000", to="919876543210",
+        event="refundApproved", values=("Rohan", "RFD-1", "Python", "₹1,499"),
+    )
+
+    payload = transport.calls[0]["json"]
+    assert payload["template_name"] == "refund_approved"
+    assert payload["template_components"] == [{"type": "body", "parameters": [
+        {"type": "text", "text": value} for value in ("Rohan", "RFD-1", "Python", "₹1,499")
+    ]}]
+
+
 def test_send_template_validates_required_fields_before_request() -> None:
     client, transport = make_client()
 

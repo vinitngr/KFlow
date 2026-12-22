@@ -193,22 +193,13 @@ def test_patch_new_policy_sections(admin_client: TestClient) -> None:
                 "waitlistWhenFull": False,
             },
             "notifications": {
-                "enrollmentConfirmed": False,
-                "paymentLinkCreated": False,
                 "paymentReceived": False,
-                "paymentReminder": False,
-                "paymentOverdue": False,
-                "demoApproved": False,
-                "demoWaitlisted": False,
-                "demoRejected": False,
-                "classStartingSoon": False,
-                "classStartingMinutes": 30,
-                "refundStatusUpdated": False,
-                "coursePublished": False,
-                "waitlistJoined": False,
-                "quietHoursEnabled": True,
-                "quietHoursStart": "22:00",
-                "quietHoursEnd": "08:00",
+                "paymentFailed": False,
+                "paymentLinkExpired": False,
+                "refundReceived": False,
+                "refundApproved": False,
+                "refundRejected": False,
+                "batchSwitchConfirmed": True,
             },
         },
     )
@@ -223,14 +214,13 @@ def test_patch_new_policy_sections(admin_client: TestClient) -> None:
         "sendJoinLink": False,
         "waitlistWhenFull": False,
     }
-    assert settings["notifications"]["quietHoursEnabled"] is True
-    assert settings["notifications"]["quietHoursStart"] == "22:00"
-    assert settings["notifications"]["classStartingMinutes"] == 30
+    assert settings["notifications"]["batchSwitchConfirmed"] is True
+    assert settings["notifications"]["refundReceived"] is False
 
     # Persisted across a fresh read.
     reread = admin_client.get("/api/admin/settings").json()["settings"]
     assert reread["paymentPolicy"]["maxLinkRegenerations"] == 2
-    assert reread["notifications"]["enrollmentConfirmed"] is False
+    assert reread["notifications"]["paymentReceived"] is False
 
 
 def test_new_sections_have_defaults(admin_client: TestClient) -> None:
@@ -243,7 +233,8 @@ def test_new_sections_have_defaults(admin_client: TestClient) -> None:
         "sendJoinLink": True,
         "waitlistWhenFull": True,
     }
-    assert settings["notifications"]["paymentReminder"] is True
+    assert settings["notifications"]["paymentReceived"] is True
+    assert settings["notifications"]["batchSwitchConfirmed"] is False
     assert settings["refundPolicy"]["processingDays"] == 5
 
 
@@ -261,7 +252,8 @@ def test_settings_include_field_schema_for_all_policy_sections(admin_client: Tes
     assert payment_fields["paymentLinkExpiryMinutes"]["min"] == 5
 
     notification_fields = {field["key"]: field for field in schema["notifications"]}
-    assert notification_fields["quietHoursStart"]["kind"] == "time"
+    assert notification_fields["refundApproved"]["kind"] == "boolean"
+    assert "quietHoursStart" not in notification_fields
 
 
 def test_patch_allow_class_access_without_payment(admin_client: TestClient) -> None:
@@ -280,11 +272,7 @@ def test_patch_rejects_invalid_policy_bounds(admin_client: TestClient) -> None:
     )
     assert bad_expiry.status_code == 422
 
-    bad_quiet_hours = admin_client.patch(
-        "/api/admin/settings",
-        json={"notifications": {"quietHoursStart": "25:99"}},
-    )
-    assert bad_quiet_hours.status_code == 422
+    assert "quietHoursStart" not in admin_client.get("/api/admin/settings").json()["settings"]["notifications"]
 
 
 def test_patch_rejects_out_of_range_refund_values(admin_client: TestClient) -> None:

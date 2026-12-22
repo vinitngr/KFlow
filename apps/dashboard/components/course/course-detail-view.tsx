@@ -9,6 +9,8 @@ import { useConfirm } from "@/hooks/use-confirm";
 import { useCourseDetail } from "@/hooks/use-course-detail";
 import { panelInputClass } from "@/components/course/course-ui";
 import { formatCourseMode } from "@/lib/course-schedule";
+import { Select } from "@/components/ui/select";
+import { panelSelectClass } from "./course-ui";
 import { canManageTeam } from "@/lib/roles";
 import { AssetsTab } from "@/components/course/tabs/assets-tab";
 import { BatchesTab } from "@/components/course/tabs/batches-tab";
@@ -110,17 +112,16 @@ export function CourseDetailView({ courseId }: { courseId: string }) {
           <span className="flex-1" />
 
           {course.batches.length > 0 ? (
-            <select
+            <Select
               aria-label="Filter by batch"
               value={batchFilter}
-              onChange={(e) => setBatchFilter(e.target.value)}
-              className={panelInputClass}
-            >
-              <option value="all">All batches ({course.batches.length})</option>
-              {course.batches.map((b) => (
-                <option key={b.id} value={b.id}>{b.name}</option>
-              ))}
-            </select>
+              onChange={setBatchFilter}
+              className={`${panelSelectClass} w-auto min-w-[180px]`}
+              options={[
+                { value: "all", label: `All batches (${course.batches.length})` },
+                ...course.batches.map((b) => ({ value: b.id, label: b.name })),
+              ]}
+            />
           ) : null}
 
           {canManageCourses && course.status === "Draft" ? (

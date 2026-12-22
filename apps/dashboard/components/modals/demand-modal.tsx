@@ -75,7 +75,7 @@ function EntryRow({ entry }: { entry: DemandEntry }) {
 export function DemandModal({ id }: { id: string }) {
   const router = useRouter();
   const { user } = useAuth();
-  const { dById, cById, dStatus, dDismiss, courseActions, toast } = useKFlow();
+  const { dById, cById, dStatus, dDismiss, courseActions, closeModal, toast } = useKFlow();
   const { confirm, dialog } = useConfirm();
   const d = dById(id);
   const [selected, setSelected] = useState<string[]>([]);
@@ -220,7 +220,7 @@ export function DemandModal({ id }: { id: string }) {
           <>
             <Button variant="ghost" onClick={() => void handleDismiss()}>Dismiss</Button>
             <span className="mr-auto" />
-            <Button variant="pri" onClick={() => router.push(`/courses/new?demand=${encodeURIComponent(d.id)}`)}>Create course</Button>
+            <Button variant="pri" onClick={() => { closeModal(); router.push(`/courses/new?demand=${encodeURIComponent(d.id)}`); }}>Create course</Button>
           </>
         ) : d.status === "building" ? (
           <>

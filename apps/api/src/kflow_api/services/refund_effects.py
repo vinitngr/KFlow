@@ -1,7 +1,9 @@
-"""Derived tags and explicit deferred notification intent (no invented send API)."""
+"""Derived refund tags and learner notification delivery."""
 import logging
 
 from kflow_core import tag_slug
+from kflow_db import Contact
+from kflow_kipps_client.messages import notification_template_name
 
 from kflow_api.schemas.refunds import NotificationOut
 from kflow_api.services.settings import get_workspace_settings, notifications_of
@@ -56,28 +58,45 @@ def update_refund_tags(db, row):
     remove_assignment(db, source_type="refund", source_id=row.id)
 
 
-def notification_intent(db, config, row, *, received=False):
+def notification_intent(db, config, row, *, event: str):
     settings = notifications_of(get_workspace_settings(db, config))
-    enabled = settings.get("refundReceived" if received else "refundStatusUpdated", True)
-    template = "refund_received" if received else {
-        "IN_PROCESS": "refund_approved", "DECLINED": "refund_rejected",
-        "MANUAL_REVIEW": "refund_need_info",
-    }.get(row.status)
+    enabled = settings.get(event, False)
     intent = NotificationOut(
-        status="deferred" if enabled else "disabled", template=template,
-        detail="Not sent: Kipps template delivery is not integrated." if enabled else "Disabled in workspace notification settings.",
+        status="pending" if enabled else "disabled", template=notification_template_name(event),
+        detail="Waiting for Kipps." if enabled else "Disabled in workspace notification settings.",
     )
     row.notification = intent.model_dump()
-    # Future sender: honor quiet hours and current settings, use a durable
-    # outbox keyed by refund id + version, and only mark delivered on success.
-    # Template names above are local artifacts, not verified Kipps templates.
-    logger.info("Refund notification intent recorded", extra={"refund_id": row.id, "delivery": intent.status, "template": template})
+    logger.info("Refund notification intent recorded", extra={"refund_id": row.id, "delivery": intent.status, "event": event})
 
 
-def after_refund_commit(db, config, row):
+def _refund_values(db, row, event: str) -> tuple[str, ...]:
+    contact = db.get(Contact, row.contact_id) if row.contact_id else None
+    name = contact.name if contact and row.identity_verified else "there"
+    common = (name, row.id, row.course_title)
+    if event == "refundApproved":
+        return (*common, f"₹{row.amount:,}")
+    if event in ("refundRejected", "refundNeedsInfo"):
+        return (*common, row.decision_note)
+    return common
+
+
+def after_refund_commit(db, config, row, *, notification_event: str | None = None):
     # Activity integration point: emit the committed RefundCommand once by
     # its id. Actor, action, note and timestamp are durable in that record.
     # Never attach an unverified claimant's tags to a different phone's inbox.
     if row.contact_id and row.identity_verified and row.kipps_contact_id:
         from kflow_api.services.tag_sync import push_contact_tags
         push_contact_tags(db, config, row.contact_id)
+    if notification_event and row.notification.get("status") == "pending":
+        from kflow_api.services.learner_messages import send_learner_update
+
+        result = send_learner_update(
+            db, config, event=notification_event,
+            phone=row.phone if row.identity_verified else row.conversation_phone,
+            values=_refund_values(db, row, notification_event),
+        )
+        row.notification = NotificationOut(
+            status=result, template=notification_template_name(notification_event),
+            detail="Accepted by Kipps." if result == "sent" else "Message was not sent.",
+        ).model_dump()
+        db.commit()

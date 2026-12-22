@@ -90,7 +90,7 @@ const SCHEMA_TABS: Partial<
   notifications: {
     section: "notifications",
     title: "Notifications",
-    desc: "WhatsApp and email notices for enrollments, payments, demos, and classes.",
+    desc: "Choose which WhatsApp updates learners receive. Messages need a configured sender and the matching approved template.",
   },
   escalation: {
     section: "escalation",

@@ -1,7 +1,8 @@
 "use client";
 
 import type { ActivityPoint } from "@/lib/course-analytics";
-import { panelInputClass } from "@/components/course/course-ui";
+import { panelSelectClass } from "@/components/course/course-ui";
+import { Select } from "@/components/ui/select";
 
 const BAR_HEIGHT = 92;
 
@@ -35,15 +36,16 @@ export function CourseActivityChart({
               avg {averages.avg} · peak {averages.peak} · {averages.offDays} off
             </span>
           ) : null}
-          <select
-            className={`${panelInputClass} h-8 w-auto`}
+          <Select
+            className={`${panelSelectClass} h-8 w-auto min-w-[140px]`}
             value={mode}
-            onChange={(e) => onModeChange(e.target.value as "daily" | "weekly")}
+            onChange={(value) => onModeChange(value as "daily" | "weekly")}
             aria-label="Activity chart mode"
-          >
-            <option value="daily">Last 14 days</option>
-            <option value="weekly">This week</option>
-          </select>
+            options={[
+              { value: "daily", label: "Last 14 days" },
+              { value: "weekly", label: "This week" },
+            ]}
+          />
         </div>
       </div>
 
