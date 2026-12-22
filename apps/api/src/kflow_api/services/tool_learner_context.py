@@ -13,6 +13,7 @@ from kflow_api.schemas.tool_learner_context import (
     LearnerRefund, ToolLearnerContextRequest, ToolLearnerContextResponse,
 )
 from kflow_api.services.contacts import phone_candidates
+from kflow_api.services.learner_context_text import agent_notes, render_learner_context
 from kflow_api.services.tool_payments import tool_phone
 
 HISTORY_LIMIT = 5
@@ -35,6 +36,51 @@ def _schedule(batch: CourseBatch | None) -> str | None:
     dates = " to ".join(part for part in parts if part)
     time = batch.start_time or ""
     return ", ".join(part for part in (dates, time) if part) or None
+
+
+def _enrollment_out(row: Enrollment, batches: dict[str, CourseBatch]) -> LearnerEnrollment:
+    batch = batches.get(row.batch_id) if row.batch_id else None
+    return LearnerEnrollment(
+        enrollmentId=row.id, status=row.status, batchId=row.batch_id,
+        batchName=batch.name if batch else None, schedule=_schedule(batch),
+        timezone=batch.timezone if batch else None, progress=row.progress,
+    )
+
+
+def _demo_out(row: DemoJoiner, batches: dict[str, CourseBatch], course: Course) -> LearnerDemo:
+    batch = batches.get(row.preferred_batch_id) if row.preferred_batch_id else None
+    attended = sum(
+        item.get("attended") is True for item in (row.history or []) if isinstance(item, dict)
+    )
+    return LearnerDemo(
+        registrationId=row.id, status=row.status,
+        preferredBatchId=row.preferred_batch_id,
+        preferredBatchName=batch.name if batch else None,
+        nextSession=course.demo_next_session,
+        attendanceCount=attended,
+        allowanceRemaining=(
+            max(0, course.demo_max_per_learner - attended)
+            if course.demo_max_per_learner > 0 else None
+        ),
+    )
+
+
+def _payment_out(row: Order) -> LearnerPayment:
+    return LearnerPayment(
+        orderId=row.id, status=row.status, amount=row.amount,
+        currency=row.currency, paidAt=row.paid_at,
+    )
+
+
+def _refund_out(row: RefundRequest, owned_orders: dict[str, Order]) -> LearnerRefund:
+    order = owned_orders.get(row.order_id) if row.order_id else None
+    return LearnerRefund(
+        refundId=row.id, orderId=row.order_id if order else None,
+        status=row.status, amount=row.amount if order else None,
+        currency=order.currency if order else None,
+        submittedAt=row.created_at, updatedAt=row.updated_at,
+        nextStep=_refund_next_step(row.status),
+    )
 
 
 def _own_rows(db: Session, phone: str):
@@ -92,6 +138,7 @@ def get_learner_context(
     }
     batches = {row.id: row for row in db.scalars(select(CourseBatch).where(CourseBatch.id.in_(batch_ids)))} if batch_ids else {}
     matches = []
+    notes: list[str] = []
     for course in courses:
         es = sorted(by_enrollment[course.id], key=lambda row: (row.enrolled_at, row.id), reverse=True)
         ds = sorted(by_demo[course.id], key=lambda row: (row.requested_at, row.id), reverse=True)
@@ -111,43 +158,34 @@ def get_learner_context(
             statusSummary="; ".join(labels), enrollmentCount=len(es), demoCount=len(ds),
             paymentCount=len(ps), refundCount=len(rs),
         )
+        enrollments_out = [_enrollment_out(row, batches) for row in es[:HISTORY_LIMIT]]
+        demos_out = [_demo_out(row, batches, course) for row in ds[:HISTORY_LIMIT]]
+        payments_out = [_payment_out(row) for row in ps[:HISTORY_LIMIT]]
+        refunds_out = [_refund_out(row, owned_orders) for row in rs[:HISTORY_LIMIT]]
         if payload.section in ("courses", "all"):
-            match.enrollments = [LearnerEnrollment(
-                enrollmentId=row.id, status=row.status, batchId=row.batch_id,
-                batchName=batches[row.batch_id].name if row.batch_id in batches else None,
-                schedule=_schedule(batches.get(row.batch_id)),
-                timezone=batches[row.batch_id].timezone if row.batch_id in batches else None,
-                progress=row.progress,
-            ) for row in es[:HISTORY_LIMIT]]
+            match.enrollments = enrollments_out
             match.hasMoreEnrollments = len(es) > HISTORY_LIMIT
         if payload.section in ("demos", "all"):
-            match.demos = [LearnerDemo(
-                registrationId=row.id, status=row.status,
-                preferredBatchId=row.preferred_batch_id,
-                preferredBatchName=batches[row.preferred_batch_id].name if row.preferred_batch_id in batches else None,
-                nextSession=course.demo_next_session,
-                attendanceCount=sum(item.get("attended") is True for item in (row.history or []) if isinstance(item, dict)),
-                allowanceRemaining=(max(0, course.demo_max_per_learner - sum(item.get("attended") is True for item in (row.history or []) if isinstance(item, dict))) if course.demo_max_per_learner > 0 else None),
-            ) for row in ds[:HISTORY_LIMIT]]
+            match.demos = demos_out
             match.hasMoreDemos = len(ds) > HISTORY_LIMIT
         if payload.section in ("payments", "all"):
-            match.payments = [LearnerPayment(
-                orderId=row.id, status=row.status, amount=row.amount,
-                currency=row.currency, paidAt=row.paid_at,
-            ) for row in ps[:HISTORY_LIMIT]]
+            match.payments = payments_out
             match.hasMorePayments = len(ps) > HISTORY_LIMIT
         if payload.section in ("refunds", "all"):
-            match.refunds = [LearnerRefund(
-                refundId=row.id, orderId=row.order_id if row.order_id in owned_orders else None,
-                status=row.status, amount=row.amount if row.order_id in owned_orders else None,
-                currency=owned_orders[row.order_id].currency if row.order_id in owned_orders else None,
-                submittedAt=row.created_at, updatedAt=row.updated_at,
-                nextStep=_refund_next_step(row.status),
-            ) for row in rs[:HISTORY_LIMIT]]
+            match.refunds = refunds_out
             match.hasMoreRefunds = len(rs) > HISTORY_LIMIT
+        notes.extend(agent_notes(course.title, enrollments_out, demos_out, payments_out, refunds_out))
         matches.append(match)
-    return ToolLearnerContextResponse(
+    response = ToolLearnerContextResponse(
         found=bool(matches), matches=matches, hasMore=has_more, asOf=utcnow(),
         summary=(f"Found {len(matches)} matching course record(s) for this conversation."
                  if matches else "No matching stored course records for this conversation."),
     )
+    if not matches:
+        notes = ["No stored records — treat this as a new learner; an empty result does not prove they never paid."]
+    if has_more:
+        notes.append("More course records exist than shown — narrow with query or courseId before a write action.")
+    if payload.format == "text":
+        response.result = render_learner_context(response, phone=phone, notes=notes)
+        response.matches = None
+    return response

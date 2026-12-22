@@ -14,6 +14,9 @@ class ToolLearnerContextRequest(BaseModel):
     query: str | None = Field(default=None, min_length=1, max_length=200)
     courseId: str | None = Field(default=None, min_length=1, max_length=36)
     limit: int = Field(default=5, ge=1, le=20)
+    # `text` is what the Kipps agent reads. `json` keeps the structured payload
+    # for debugging and for any caller that needs the raw records.
+    format: Literal["text", "json"] = "text"
 
     @model_validator(mode="before")
     @classmethod
@@ -21,7 +24,7 @@ class ToolLearnerContextRequest(BaseModel):
         if not isinstance(value, dict):
             return value
         data = dict(value)
-        for key in ("section", "query", "courseId", "limit"):
+        for key in ("section", "query", "courseId", "limit", "format"):
             if key in data and isinstance(data[key], str) and not data[key].strip():
                 del data[key]  # use model default / None
         return data
@@ -93,7 +96,10 @@ class LearnerCourseMatch(BaseModel):
 class ToolLearnerContextResponse(BaseModel):
     ok: bool = True
     found: bool
-    matches: list[LearnerCourseMatch]
-    hasMore: bool
+    # `result` carries the rendered text the agent should read; `matches` is
+    # only populated for `format="json"`.
+    result: str | None = None
+    matches: list[LearnerCourseMatch] | None = None
+    hasMore: bool = False
     asOf: datetime
     summary: str
