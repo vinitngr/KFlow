@@ -37,6 +37,7 @@ path `/api/kipps/tools` is not exposed; use the live routes above.
 | `ping` | `/api/tools/ping` | [tools-api.md](./kipps/tools-api.md) | Connectivity + discovery |
 | `search_courses` | `/api/tools/courses/search` | [tools-api.md](./kipps/tools-api.md#search_courses) | `packages/core` course search |
 | `get_course` | `/api/tools/courses/get` | [tools-api.md](./kipps/tools-api.md#get_course) | Live-course serializer |
+| `get_batch` | `/api/tools/batch` | [tools-api.md](./kipps/tools-api.md#get_batch) | Batch details + phone-gated class access |
 | `get_learner_context` | `/api/tools/get_learner_context` | [tools-api.md](./kipps/tools-api.md#get_learner_context) | Phone-scoped read service |
 | `request_demo` | `/api/tools/request_demo` | [tools-api.md](./kipps/tools-api.md#request_demo) | `packages/core` demo admission |
 | `enroll_learner` | `/api/tools/enroll_learner` | [tools-api.md](./kipps/tools-api.md) | `packages/core` enrollment + payments |

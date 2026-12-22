@@ -51,8 +51,12 @@ def _money(amount: int | None, currency: str | None) -> str:
 
 def _enrollment_line(row: LearnerEnrollment) -> str:
     parts = [row.status]
-    if row.batchName:
+    if row.batchName and row.batchId:
+        parts.append(f"batch {row.batchName} ({row.batchId})")
+    elif row.batchName:
         parts.append(f"batch {row.batchName}")
+    elif row.batchId:
+        parts.append(f"batch {row.batchId}")
     if row.schedule:
         parts.append(row.schedule)
     if row.progress is not None:

@@ -442,9 +442,60 @@ Only Live courses are available; draft/internal courses return `NOT_FOUND`.
 ```
 
 Compact plain text for the requested section only. The `batches` section
-includes each batch ID so the agent can pass the selected `batchId` to
-`enroll_learner`. Files, learner data, other internal fields, and Meet URLs
+includes each batch ID, schedule and seats so the agent can pass the selected
+`batchId` to `enroll_learner`; use `get_batch` for a specific batch's holidays
+and gated Meet access. Files, learner data, other internal fields, and Meet URLs
 are never returned.
+
+---
+
+## `get_batch`
+
+Read one batch and, with the conversation phone, verify class access.
+
+**Input**
+
+```json
+{
+  "batchId": "CRS-02-B1",
+  "phone": "+9198...",
+  "section": "overview"
+}
+```
+
+`batchId` is required. `section` is `overview` (default), `schedule`,
+`holidays`, `seats`, `access`, or `all`. `phone` is optional for public
+sections and required for `access`; if an identity header is also present it
+must match. Only Live courses are available; unknown/draft batches return
+`NOT_FOUND`.
+
+**Output (public)**
+
+```json
+{
+  "ok": true,
+  "result": "Go for Backend (CRS-02)\nBatch: Evening Cohort (enrolling) | Batch ID: CRS-02-B1\nSchedule: Mon, Wed, Fri at 19:30 (75 min, Asia/Kolkata)\nDates: 2026-12-15 to 2027-01-26\nSeats: 28/30 left\nNext session: 2026-12-17"
+}
+```
+
+Public sections return batch name/status/IDs, timing, dates, holidays, seats,
+and next session when known. They never include the Meet URL.
+
+**Output (`access`)**
+
+```json
+{
+  "ok": true,
+  "result": "Class access allowed for Evening Cohort (Go for Backend).\nMeet link: https://meet.google.com/...\nSchedule: Mon, Wed, Fri at 19:30 (75 min, Asia/Kolkata)"
+}
+```
+
+The Meet URL is returned only for `section="access"`, and only when the
+conversation phone has an active enrollment in that exact batch and workspace
+policy allows class access (paid order, or `allowClassAccessWithoutPayment`
+for pending). Missing enrollment, blocked pending payment, or a missing
+configured link returns readable `result` text without a URL. `all` lists only
+public sections and directs the agent to call `access` with the phone.
 
 ---
 

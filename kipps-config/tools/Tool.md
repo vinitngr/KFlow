@@ -33,11 +33,12 @@ API Function headers and does not auto-fill tool arguments.
 | --- | --- | --- | --- | --- | --- | --- |
 | `search_courses` | Read | `POST` | `/api/tools/courses/search` | — | `query`, `mode`, `level`, `category` | Exists |
 | `get_course` | Read | `POST` | `/api/tools/courses/get` | `courseId` | `section` (`overview`, `batches`, `syllabus`, `demo`, `all`) | Exists |
+| `get_batch` | Read | `POST` | `/api/tools/batch` | `batchId` | `phone` (for `access`), `section` (`overview`, `schedule`, `holidays`, `seats`, `access`, `all`) | Exists |
 | `join_waitlist` | Write | `POST` | `/api/tools/waitlist` | `topic` | `phone`, `preferredMode`, `level`, `budgetMin`, `budgetMax`, `notes` | Exists |
 | `enroll_learner` | Write | `POST` | `/api/tools/enroll_learner` | `name`, `phone`, `email`, `courseId` | `batchId` | Exists |
 | `get_learner_status` | Read | `POST` | `/api/tools/learner_status` | `phone` | `courseId`, `section` (`summary`, `payment`, `schedule`, `access`, `all`) | Route to add |
 | `get_learner_context` | Read | `POST` | `/api/tools/get_learner_context` | `phone` | `query`, `courseId`, `section`, `limit` | Exists |
-| `report_internal_issue` | Write | `POST` | `/api/tools/report_issue` | `issue`, `category` | `severity`, `courseId`, `batchId`, `phone` | Route to add |
+| `report_internal_issue` | Write | `POST` | `/api/tools/report_issue` | `issue`, `category` | `severity`, `courseId`, `batchId`, `phone` | Exists |
 | `request_team_help` | Write | `POST` | `/api/tools/team_help` | `phone`, `request` | `email`, `category` (`email_change`, `certificate`, `payment_receipt`, `enrollment_change`, `account_issue`, `other`), `idempotencyKey` | Exists |
 
 ## Planned tools
