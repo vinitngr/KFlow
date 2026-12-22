@@ -11,6 +11,7 @@ import { inr } from "@/lib/utils";
 import { refundAge, refundDateTime } from "@/lib/refund-time";
 import { Select } from "@/components/ui/select";
 import { modalInputCls, modalTextareaCls } from "@/components/ui/modal";
+import { Icon } from "@/components/ui/icons";
 
 const label = (value: string) => value.replaceAll("_", " ").toLowerCase().replace(/^./, c => c.toUpperCase());
 
@@ -121,7 +122,7 @@ export function RefundsView() {
   return <div className="px-8 py-6">
     <div className="text-xs text-mute">Inbox / Refunds</div><h1 className="my-1 text-2xl font-semibold">Refunds</h1>
     <p className="text-sm text-mute">{open.length} open · {inr(open.reduce((n, r) => n + (r.amount || 0), 0))} matched value · {open.filter(r => r.amount === null).length} amounts unverified</p>
-    <div className="my-5 flex flex-wrap gap-2"><Chip active={tab === "board"} onClick={() => setTab("board")}>Board</Chip><Chip active={tab === "insights"} onClick={() => setTab("insights")}>Insights</Chip><span className="flex-1" /><Button onClick={() => void refresh()}>Refresh</Button><Button onClick={() => setCreating(true)}>New request</Button></div>
+    <div className="my-5 flex flex-wrap gap-2"><Chip active={tab === "board"} onClick={() => setTab("board")}>Board</Chip><Chip active={tab === "insights"} onClick={() => setTab("insights")}>Insights</Chip><span className="flex-1" /><Button onClick={() => void refresh()} aria-label="Refresh refunds" title="Refresh"><Icon name="refresh" size={14} /></Button><Button variant="pri" onClick={() => setCreating(true)}><Icon name="plus" size={14} />New request</Button></div>
     {creating && <NewRefund cancel={() => setCreating(false)} done={id => { setCreating(false); openModal("refund", id); }} />}
     {error && <p role="alert" className="mb-4 text-danger">{error}. Displayed records may be old.</p>}
     {loading ? <p>Loading refunds…</p> : tab === "insights" ? <section className="max-w-2xl rounded-xl border border-line bg-card p-5"><h2 className="mb-2 font-semibold">Current stage totals</h2><p className="mb-5 text-xs text-mute">Four workflow stages; declined claims are included in completed.</p>{STAGES.map(stage => { const count = refunds.filter(r => inStage(r, stage)).length; return <div key={stage} className="my-4 grid grid-cols-[115px_1fr_35px] items-center gap-4 text-sm"><span>{label(stage)}</span><Track value={refunds.length ? count / refunds.length * 100 : 0} tone="brand" /><span>{count}</span></div>; })}</section> : <>

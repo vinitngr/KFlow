@@ -11,7 +11,7 @@ export type BroadcastMessageKind = "template" | "text";
 export interface BroadcastMessagePayload {
   /** Approved template when outside WhatsApp's 24h window; free-form text inside it. */
   kind: BroadcastMessageKind;
-  templateId: string | null;
+  templateName: string | null;
   templateVariables: Record<string, string>;
   text: string | null;
   /** Server checks each contact's last inbound message before choosing the send path. */

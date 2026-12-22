@@ -7,6 +7,7 @@ import { useActivity } from "@/hooks/use-activity";
 import { Avatar, Chip, Lozenge, Pill } from "@/components/ui/primitives";
 import { Select } from "@/components/ui/select";
 import { panelSelectClass } from "@/components/course/course-ui";
+import { Icon } from "@/components/ui/icons";
 
 const CATEGORIES = [
   ["", "All"], ["auth", "Sign-ins"], ["team", "Team"], ["settings", "Settings"],
@@ -90,7 +91,10 @@ export function ActivityView() {
               onChange={(event) => setSearchDraft({ query, value: event.target.value })} className="rounded border border-line px-3 py-2 text-sm" />
             <button type="submit" className="rounded border border-line px-3 text-sm">Search</button>
             <button type="button" disabled={loading} onClick={() => setRevision((value) => value + 1)}
-              className="rounded border border-line px-3 text-sm disabled:opacity-50">Refresh</button>
+              aria-label="Refresh activity" title="Refresh"
+              className="inline-flex h-[38px] w-[38px] items-center justify-center rounded border border-line text-ink-2 hover:bg-col disabled:opacity-50">
+              <Icon name="refresh" size={15} className={loading ? "animate-spin" : ""} />
+            </button>
           </form>
           <label className="flex items-center gap-2 text-xs text-mute">
             <span>Team member</span>

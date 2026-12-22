@@ -20,6 +20,7 @@ import { OverviewTab } from "@/components/course/tabs/overview-tab";
 import { SettingsTab } from "@/components/course/tabs/settings-tab";
 import { SyllabusTab } from "@/components/course/tabs/syllabus-tab";
 import { Button, Lozenge, Pill } from "@/components/ui/primitives";
+import { Icon } from "@/components/ui/icons";
 
 type CourseTab = "overview" | "learners" | "batches" | "syllabus" | "assets" | "demo" | "settings";
 
@@ -109,39 +110,40 @@ export function CourseDetailView({ courseId }: { courseId: string }) {
           <Pill tone={course.status === "Live" ? "success" : "warn"}>{course.status}</Pill>
           <Lozenge tone={course.cat === "Tech" ? "brand" : "accent"}>{course.cat}</Lozenge>
 
-          <span className="flex-1" />
+        </div>
 
+        <div className="mt-1 flex flex-wrap items-center gap-3 text-[13px] text-mute">
+          {formatCourseMode(course.mode)} · {course.language || "English"} · Instructor: {course.instructor || "Unassigned"}
+          <span className="flex-1" />
           {course.batches.length > 0 ? (
             <Select
               aria-label="Filter by batch"
               value={batchFilter}
               onChange={setBatchFilter}
-              className={`${panelSelectClass} w-auto min-w-[180px]`}
+              className={`${panelSelectClass} h-8 !w-[180px] shrink-0 border-line-2 text-[12px]`}
               options={[
                 { value: "all", label: `All batches (${course.batches.length})` },
                 ...course.batches.map((b) => ({ value: b.id, label: b.name })),
               ]}
             />
           ) : null}
-
           {canManageCourses && course.status === "Draft" ? (
             <Button variant="pri" onClick={() => courseActions.publishCourse(course.id)}>
               Publish course
             </Button>
           ) : null}
-
           {canManageCourses ? (
             <Button
               variant="ghost"
+              size="sm"
+              aria-label="Delete course"
+              title="Delete course"
+              className="border border-danger/35 px-2 text-danger hover:border-danger hover:text-danger"
               onClick={() => void handleDelete()}
             >
-              Delete
+              <Icon name="trash" size={15} />
             </Button>
           ) : null}
-        </div>
-
-        <div className="mt-1 text-[13px] text-mute">
-          {formatCourseMode(course.mode)} · {course.language || "English"} · Instructor: {course.instructor || "Unassigned"}
         </div>
 
         <nav className="mt-4 flex flex-wrap gap-1 border-b border-line" aria-label="Course sections">

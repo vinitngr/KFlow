@@ -4,6 +4,7 @@ from kflow_api.routes.admin import (
     activity,
     api_keys,
     branding,
+    broadcast,
     contacts,
     course_batches,
     course_content,
@@ -42,3 +43,4 @@ router.include_router(demand.router)
 router.include_router(health.router)
 router.include_router(refunds.router)
 router.include_router(team_requests.router)
+router.include_router(broadcast.router)

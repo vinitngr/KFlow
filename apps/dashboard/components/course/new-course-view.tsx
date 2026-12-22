@@ -7,6 +7,7 @@ import { useNewCourseForm } from "@/hooks/use-new-course-form";
 import { canManageTeam } from "@/lib/roles";
 import { AdminLabel, AdminPanel, panelInputClass, panelTextareaClass } from "@/components/course/course-ui";
 import { Button, Lozenge, Toggle } from "@/components/ui/primitives";
+import { Icon } from "@/components/ui/icons";
 import { ALL_WEEKDAYS } from "@/lib/course-schedule";
 import { LaunchRecipientPicker } from "@/components/course/launch-recipient-picker";
 
@@ -189,7 +190,7 @@ export function NewCourseView({ demandId }: { demandId: string | null }) {
         <AdminPanel
           title="2. Batches & class schedule"
           sub="Define one or more time-slot batches, running weekdays (unselected days stay greyed out) and Google Meet links."
-          aside={<Button size="sm" onClick={form.addBatch}>+ Add batch</Button>}
+          aside={<Button size="sm" onClick={form.addBatch}><Icon name="plus" size={14} />Add batch</Button>}
         >
           <div className="space-y-4">
             {form.batches.map((batch, idx) => (
@@ -197,7 +198,10 @@ export function NewCourseView({ demandId }: { demandId: string | null }) {
                 <div className="mb-3 flex items-center justify-between">
                   <span className="text-[12.5px] font-semibold">Batch {idx + 1}</span>
                   {form.batches.length > 1 ? (
-                    <Button size="sm" variant="ghost" onClick={() => form.removeBatch(idx)}>Remove</Button>
+                    <Button size="sm" variant="ghost" onClick={() => form.removeBatch(idx)}>
+                      <Icon name="trash" size={14} />
+                      Remove
+                    </Button>
                   ) : null}
                 </div>
                 <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
@@ -409,7 +413,9 @@ export function NewCourseView({ demandId }: { demandId: string | null }) {
                 <div key={idx} className="flex items-center gap-2 rounded-md border border-line bg-col/40 px-3 py-1.5 text-[12px]">
                   <Lozenge tone="brand">{a.kind}</Lozenge>
                   <span className="flex-1 truncate font-medium">{a.name}</span>
-                  <Button size="sm" variant="ghost" onClick={() => form.removeAsset(idx)}>Remove</Button>
+                  <Button size="sm" variant="ghost" onClick={() => form.removeAsset(idx)} aria-label={`Remove ${a.name}`} title="Remove">
+                    <Icon name="trash" size={14} />
+                  </Button>
                 </div>
               ))}
             </div>

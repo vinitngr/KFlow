@@ -3,7 +3,7 @@ import type { SVGProps } from "react";
 type IconName =
   | "grid" | "chat" | "refund" | "demand" | "course" | "team" | "routing" | "activity" | "settings" | "tag"
   | "check" | "bang" | "lock" | "mail" | "bot" | "broadcast" | "call" | "mic" | "user" | "enroll"
-  | "edit" | "trash" | "power" | "plug" | "video" | "bell";
+  | "edit" | "trash" | "power" | "plug" | "video" | "bell" | "refresh" | "plus" | "arrow-right";
 
 export function Icon({ name, size = 16, strokeWidth = 1.5, ...props }: SVGProps<SVGSVGElement> & { name: IconName; size?: number; strokeWidth?: number }) {
   const common = {
@@ -76,6 +76,12 @@ export function Icon({ name, size = 16, strokeWidth = 1.5, ...props }: SVGProps<
       return <svg {...common}><path d="M6 2v4M10 2v4" /><path d="M4 6h8v2a4 4 0 01-4 4 4 4 0 01-4-4z" /><path d="M8 12v2" /></svg>;
     case "video":
       return <svg {...common}><rect x="2" y="4" width="8.5" height="8" rx="1.5" /><path d="M10.5 7l3.5-2v6l-3.5-2z" /></svg>;
+    case "refresh":
+      return <svg {...common}><path d="M3 8a5 5 0 018.5-3.5M13 8a5 5 0 01-8.5 3.5" /><path d="M11.5 2.5v2h-2M4.5 13.5v-2h2" /></svg>;
+    case "plus":
+      return <svg {...common}><path d="M8 3v10M3 8h10" /></svg>;
+    case "arrow-right":
+      return <svg {...common}><path d="M3 8h10M9.5 4.5 13 8l-3.5 3.5" /></svg>;
   }
 }
 

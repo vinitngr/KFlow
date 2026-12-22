@@ -126,9 +126,8 @@ def test_send_notification_fills_refund_template_body() -> None:
 
     payload = transport.calls[0]["json"]
     assert payload["template_name"] == "refund_approved"
-    assert payload["template_components"] == [{"type": "body", "parameters": [
-        {"type": "text", "text": value} for value in ("Rohan", "RFD-1", "Python", "₹1,499")
-    ]}]
+    assert payload["parameters"] == {"body": ["Rohan", "RFD-1", "Python", "₹1,499"]}
+    assert "template_components" not in payload
 
 
 def test_send_template_validates_required_fields_before_request() -> None:

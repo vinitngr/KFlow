@@ -93,12 +93,9 @@ class MessagesResource:
         template_name, count = _BODY_TEMPLATES[event]
         if len(values) != count or any(not value for value in values):
             raise ValueError(f"{event} requires {count} non-empty values")
-        components = [{"type": "body", "parameters": [
-            {"type": "text", "text": value} for value in values
-        ]}]
         return self.send_template(
             agent_uuid=agent_uuid, whatsapp_number=whatsapp_number, to=to,
-            template_name=template_name, template_components=components,
+            template_name=template_name, parameters={"body": list(values)},
         )
 
     def send_course_launch(
@@ -109,13 +106,10 @@ class MessagesResource:
         """Fill the verified five-variable course_launch image template."""
         components = [
             {"type": "header", "parameters": [{"type": "image", "image": {"link": image_url}}]},
-            {"type": "body", "parameters": [
-                {"type": "text", "text": value} for value in (
-                    learner_name, requested_topic, course_title, price, early_bird_until
-                )
-            ]},
         ]
         return self.send_template(
             agent_uuid=agent_uuid, whatsapp_number=whatsapp_number, to=to,
-            template_name="course_launch", template_components=components,
+            template_name="course_launch",
+            parameters={"body": [learner_name, requested_topic, course_title, price, early_bird_until]},
+            template_components=components,
         )

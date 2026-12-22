@@ -70,18 +70,6 @@ export function CourseHero({
             <h2 className="min-w-0 flex-1 truncate text-[15px] font-semibold tracking-[-0.01em]">
               {course.title}
             </h2>
-            {onDelete ? (
-              <Button
-                size="sm"
-                variant="ghost"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  onDelete();
-                }}
-              >
-                Delete
-              </Button>
-            ) : null}
             <Pill tone={course.status === "Live" ? "success" : "warn"}>{course.status}</Pill>
           </div>
 

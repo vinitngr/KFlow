@@ -116,5 +116,5 @@ class TemplateSendAgentRequest(TemplateSendRequest):
     whatsapp_number: str = Field(min_length=1)
 
 
-class TemplateSendResponse(RootModel[dict[str, str]]):
-    """Dynamic key/value response from Kipps; no named fields are documented."""
+class TemplateSendResponse(RootModel[dict[str, Any]]):
+    """Dynamic response from Kipps; observed shape is not fully documented."""

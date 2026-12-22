@@ -10,6 +10,7 @@ import { messageOf } from "@/lib/course-api";
 import { EnrollmentModal } from "@/components/modals/enrollment-modal";
 import { EnrollmentDetailModal } from "@/components/modals/enrollment-detail-modal";
 import { Button, Chip, Kpi, Pill } from "@/components/ui/primitives";
+import { Icon } from "@/components/ui/icons";
 import { formatDateShort } from "@/lib/course-schedule";
 import { inr } from "@/lib/utils";
 import type { EnrollmentRowInfo } from "@/lib/types";
@@ -130,10 +131,11 @@ export function EnrollmentsView({ focusEnrollmentId, focusOrderId }: { focusEnro
             ))}
           </div>
           <div className="flex items-center gap-2">
-            <Button size="sm" variant="ghost" onClick={() => void reload()}>
-              Refresh
+            <Button size="sm" variant="ghost" onClick={() => void reload()} aria-label="Refresh enrollments" title="Refresh">
+              <Icon name="refresh" size={14} />
             </Button>
             <Button size="sm" variant="pri" onClick={() => setModalOpen(true)}>
+              <Icon name="plus" size={14} />
               New enrollment
             </Button>
           </div>

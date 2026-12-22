@@ -151,9 +151,9 @@ export function RequestsView() {
             Learner requests logged by Kipps are collected here for the team to resolve.
           </p>
         </div>
-        <Button disabled={refreshing} onClick={() => void refresh(true)}>
-          <Icon name="refund" size={14} />
-          {refreshing ? "Refreshing…" : "Refresh"}
+        <Button disabled={refreshing} onClick={() => void refresh(true)} aria-label="Refresh requests" title="Refresh">
+          <Icon name="refresh" size={14} className={refreshing ? "animate-spin" : ""} />
+          {refreshing ? "Refreshing…" : null}
         </Button>
       </header>
 
