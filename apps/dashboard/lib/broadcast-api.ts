@@ -46,6 +46,34 @@ export interface BroadcastSendResponse {
   results: BroadcastSendResult[];
 }
 
+export interface WhatsAppTemplate {
+  templateId: string;
+  name: string;
+  language: string;
+  status: string;
+  category: string;
+  components: Array<Record<string, unknown>>;
+  syncedAt: string | null;
+}
+
+export interface WhatsAppTemplatesResponse {
+  templates: WhatsAppTemplate[];
+  syncedAt: string | null;
+  count: number;
+}
+
+export async function getWhatsAppTemplates(): Promise<WhatsAppTemplatesResponse> {
+  const response = await fetch("/api/admin/broadcast/templates/whatsapp", { cache: "no-store" });
+  if (!response.ok) throw new Error(await apiErrorMessage(response, "Could not load templates"));
+  return (await response.json()) as WhatsAppTemplatesResponse;
+}
+
+export async function syncWhatsAppTemplates(): Promise<WhatsAppTemplatesResponse & { synced: number }> {
+  const response = await fetch("/api/admin/broadcast/templates/sync", { method: "POST" });
+  if (!response.ok) throw new Error(await apiErrorMessage(response, "Could not sync templates"));
+  return (await response.json()) as WhatsAppTemplatesResponse & { synced: number };
+}
+
 export async function getBroadcastTemplates(): Promise<BroadcastTemplatesResponse> {
   const response = await fetch("/api/admin/broadcast/templates", { cache: "no-store" });
   if (!response.ok) throw new Error(await apiErrorMessage(response, "Could not load templates"));

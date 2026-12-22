@@ -174,12 +174,46 @@ def _resolve_audience(db: Session, payload: BroadcastSendIn) -> list[Contact]:
 def send_broadcast(db: Session, config: Settings, payload: BroadcastSendIn) -> BroadcastSendOut:
     catalog = {t.name: t for t in _CATALOG}
     template = catalog.get(payload.message.templateName)
-    if template is None:
-        raise ApiError(400, "UNKNOWN_TEMPLATE", f"Unknown template: {payload.message.templateName}")
 
-    for field in template.fields:
-        if field.required and not (payload.message.templateVariables.get(field.key) or "").strip():
-            raise ApiError(400, "MISSING_VALUE", f"Missing value: {field.label}")
+    # Load synced template components (needed for Kipps send shape).
+    from kflow_db import WhatsAppTemplate
+    db_template = db.scalar(select(WhatsAppTemplate).where(WhatsAppTemplate.name == payload.message.templateName))
+
+    # Generic fallback for synced WhatsApp templates not in the hardcoded catalog.
+    if template is None:
+        body_keys = sorted(
+            [k for k in payload.message.templateVariables.keys() if k.startswith("body_")],
+            key=lambda k: int(k.split("_", 1)[1]) if k.split("_", 1)[1].isdigit() else 999,
+        )
+        fields = [BroadcastTemplateFieldOut(key=k, label=k, placeholder=k) for k in body_keys]
+        has_image = bool((payload.message.templateVariables.get("image_url") or "").strip()) or "image_url" in payload.message.templateVariables
+        if has_image:
+            fields.insert(0, BroadcastTemplateFieldOut(key="image_url", label="Header image URL", placeholder="https://..."))
+        template = BroadcastTemplateOut(
+            name=payload.message.templateName,
+            label=payload.message.templateName,
+            description="Synced WhatsApp template",
+            kind="course_launch" if (payload.message.templateName == "course_launch" and has_image) else "body",
+            headerImage=has_image,
+            fields=fields,
+        )
+
+    has_numbered_body = any(k.startswith("body_") for k in payload.message.templateVariables.keys())
+    if has_numbered_body:
+        # Generic numbered-body path (from synced template UI).
+        if "image_url" in payload.message.templateVariables and not (payload.message.templateVariables.get("image_url") or "").strip():
+            raise ApiError(400, "MISSING_VALUE", "Missing value: Header image URL")
+        body_keys = sorted(
+            [k for k in payload.message.templateVariables.keys() if k.startswith("body_")],
+            key=lambda k: int(k.split("_", 1)[1]) if k.split("_", 1)[1].isdigit() else 999,
+        )
+        for key in body_keys:
+            if not (payload.message.templateVariables.get(key) or "").strip():
+                raise ApiError(400, "MISSING_VALUE", f"Missing value: {{{{{key.split('_',1)[1]}}}}}")
+    else:
+        for field in template.fields:
+            if field.required and not (payload.message.templateVariables.get(field.key) or "").strip():
+                raise ApiError(400, "MISSING_VALUE", f"Missing value: {field.label}")
 
     recipients = _resolve_audience(db, payload)
     if not recipients:
@@ -196,7 +230,7 @@ def send_broadcast(db: Session, config: Settings, payload: BroadcastSendIn) -> B
             results.append(BroadcastSendResultOut(contactId=contact.id, phone=phone, name=name, status="skipped", detail="Missing phone"))
             continue
         try:
-            if template.kind == "course_launch":
+            if template.kind == "course_launch" and template.name == "course_launch" and not has_numbered_body:
                 client.messages.send_course_launch(
                     agent_uuid=config.kipps_agent_uuid,
                     whatsapp_number=config.kipps_whatsapp_number,
@@ -209,13 +243,33 @@ def send_broadcast(db: Session, config: Settings, payload: BroadcastSendIn) -> B
                     early_bird_until=_render(payload.message.templateVariables.get("early_bird_until", ""), name=name, phone=phone, email=email),
                 )
             else:
-                values = [_render(payload.message.templateVariables.get(f.key, ""), name=name, phone=phone, email=email) for f in template.fields]
+                body_keys = sorted(
+                    [k for k in payload.message.templateVariables.keys() if k.startswith("body_")],
+                    key=lambda k: int(k.split("_", 1)[1]) if k.split("_", 1)[1].isdigit() else 999,
+                )
+                if body_keys:
+                    values = [_render(payload.message.templateVariables.get(k, ""), name=name, phone=phone, email=email) for k in body_keys]
+                else:
+                    values = [_render(payload.message.templateVariables.get(f.key, ""), name=name, phone=phone, email=email) for f in template.fields if f.key != "image_url"]
+
+                params: dict[str, object] = {}
+                if values:
+                    params["body"] = values
+
+                header_url = (payload.message.templateVariables.get("image_url") or "").strip()
+                if header_url:
+                    # Kipps expects header param as [{"type":"image","link":"..."}] (verified live).
+                    params["header"] = [{"type": "image", "link": _render(header_url, name=name, phone=phone, email=email)}]
+
+                template_components = (db_template.components if db_template and db_template.components else None)
+
                 client.messages.send_template(
                     agent_uuid=config.kipps_agent_uuid,
                     whatsapp_number=config.kipps_whatsapp_number,
                     to=phone,
                     template_name=template.name,
-                    parameters={"body": values},
+                    parameters=params or None,
+                    template_components=template_components,
                 )
         except (KippsError, ValueError, KeyError) as exc:
             logger.warning("Broadcast send failed", extra={"template": template.name, "error_type": type(exc).__name__})

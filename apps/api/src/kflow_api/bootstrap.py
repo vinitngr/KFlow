@@ -295,6 +295,12 @@ def _migrate_sqlite(engine) -> None:
         _ensure_columns(conn, "team_requests", {"email": "VARCHAR(320)"})
         # Resolving an escalation releases the member's open load.
         _ensure_columns(conn, "escalations", {"resolved_at": "DATETIME"})
+        # Launch delivery rows predate request_key idempotency tracking.
+        _ensure_columns(
+            conn,
+            "course_launch_deliveries",
+            {"request_key": "VARCHAR(100) NOT NULL DEFAULT ''"},
+        )
         # Single-org rows predate organizations; point them at the default org.
         for table in (
             "users",
@@ -316,6 +322,12 @@ def _migrate_sqlite(engine) -> None:
             "payment_events",
             "tags",
             "contact_tags",
+            "demand_topics",
+            "demand_entries",
+            "course_launch_deliveries",
+            "whatsapp_templates",
+            "escalations",
+            "team_requests",
         ):
             _ensure_columns(conn, table, {"org_id": "INTEGER NOT NULL DEFAULT 1"})
         _drop_enrollment_contact_course_unique(conn)

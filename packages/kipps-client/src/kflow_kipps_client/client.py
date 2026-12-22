@@ -139,6 +139,17 @@ class KippsClient:
         data = self.request("GET", self._config.endpoints.credential_test)
         return self.parse(CredentialTestResponse, data)
 
+    def list_whatsapp_templates(self, *, whatsapp_agent_id: str) -> list[dict[str, Any]]:
+        """Fetch WhatsApp templates from Kipps (observed list response)."""
+        data = self.request(
+            "GET",
+            self._config.endpoints.whatsapp_templates,
+            params={"whatsapp_agent_id": whatsapp_agent_id},
+        )
+        if not isinstance(data, list):
+            raise KippsResponseError("Unexpected WhatsApp templates response shape")
+        return data
+
     def request(
         self,
         method: str,

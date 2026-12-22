@@ -15,3 +15,4 @@ class KippsEndpoints:
     tag_detail: str = "/api/v1/contacts/tags/{tag_id}/"
     send_template: str = "/integrations/external/whatsapp/send-template/"
     send_template_agent: str = "/integrations/whatsapp-agent/send-template/"
+    whatsapp_templates: str = "/integrations/get-whatsapp-templates/"

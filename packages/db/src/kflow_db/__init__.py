@@ -20,6 +20,7 @@ from .session import create_engine_from_url, create_session_factory
 from .tags import ContactTag, Tag
 from .team_requests import TeamRequest
 from .workspace import ApiKey, BootstrapState, TeamProfile, WorkspaceSettings
+from .whatsapp_templates import WhatsAppTemplate
 
 __all__ = [
     "RefundCommand",
@@ -54,6 +55,7 @@ __all__ = [
     "TeamRequest",
     "User",
     "WorkspaceSettings",
+    "WhatsAppTemplate",
     "create_engine_from_url",
     "create_session_factory",
     "utcnow",

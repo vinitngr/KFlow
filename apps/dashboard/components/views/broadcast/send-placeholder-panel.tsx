@@ -6,77 +6,72 @@ import { Select } from "@/components/ui/select";
 import { cn } from "@/lib/cn";
 import type { BroadcastPayload } from "@/lib/broadcast-payload";
 import {
-  getBroadcastTemplates,
+  getWhatsAppTemplates,
   sendBroadcast,
+  syncWhatsAppTemplates,
   type BroadcastSendResponse,
-  type BroadcastTemplate,
-  type BroadcastTemplateVariable,
+  type WhatsAppTemplate,
 } from "@/lib/broadcast-api";
 
-function renderPreview(text: string, sample: Record<string, string>) {
-  return text.replace(/{{\s*([a-zA-Z0-9_]+)\s*}}/g, (_, key: string) => sample[key] ?? `{{${key}}}`);
-}
+type VarDef = { key: string; label: string; example: string };
 
-function sampleFor(vars: BroadcastTemplateVariable[]) {
+const CONTACT_VARS: VarDef[] = [
+  { key: "name", label: "Full name", example: "Asha Sharma" },
+  { key: "first_name", label: "First name", example: "Asha" },
+  { key: "last_name", label: "Last name", example: "Sharma" },
+  { key: "phone", label: "Phone number", example: "+9198..." },
+  { key: "email", label: "Email", example: "asha@example.com" },
+];
+
+function sampleMap() {
   const out: Record<string, string> = {};
-  for (const v of vars) out[v.key] = v.example;
+  for (const v of CONTACT_VARS) out[v.key] = v.example;
   return out;
 }
 
-function buildTemplatePreview(
-  template: BroadcastTemplate,
-  values: Record<string, string>,
-  sample: Record<string, string>,
-) {
-  const v = (key: string) => renderPreview(values[key] ?? "", sample).trim();
-  const name = v("learner_name") || sample.name || "there";
+function renderVars(text: string, sample: Record<string, string>) {
+  return text.replace(/{{\s*([a-zA-Z0-9_]+)\s*}}/g, (_, key: string) => sample[key] ?? `{{${key}}}`);
+}
 
-  const byName: Record<string, () => string> = {
-    waitlist_joined: () =>
-      `Hi ${name}, you're on the waitlist for ${v("course_title") || "this course"}.\n\n${v("detail") || ""}`.trim(),
-    program_update: () =>
-      `Hi ${name}, here's an update about ${v("course_title") || "your course"}.\n\n${v("detail") || ""}`.trim(),
-    post_demo_offer: () =>
-      `Hi ${name}, thanks for attending the ${v("course_title") || "demo"}.\n\nPrice: ${v("price") || "—"}\n${v("detail") || ""}`.trim(),
-    demo_reminder: () =>
-      `Hi ${name}, reminder for your ${v("course_title") || "demo"}.\n\nWhen: ${v("date_time") || "—"}\nJoin: ${v("meet_url") || "—"}`,
-    class_reminder: () =>
-      `Hi ${name}, your class ${v("course_title") || ""} is starting soon.\n\nWhen: ${v("date_time") || "—"}\nJoin: ${v("meet_url") || "—"}`.trim(),
-    payment_received: () =>
-      `Hi ${name}, we received your payment of ${v("amount") || "—"} for ${v("course_title") || "your course"}.\n\nOrder ID: ${v("order_id") || "—"}`,
-    payment_failed: () =>
-      `Hi ${name}, your payment of ${v("amount") || "—"} for ${v("course_title") || "your course"} could not be completed.\n\nOrder ID: ${v("order_id") || "—"}\nPay here: ${v("payment_url") || "—"}`,
-    payment_link_expired: () =>
-      `Hi ${name}, your payment link for ${v("course_title") || "your course"} expired.\n\nOrder ID: ${v("order_id") || "—"}\nNew link: ${v("payment_url") || "—"}\nAmount: ${v("amount") || "—"}`,
-    payment_reminder: () =>
-      `Hi ${name}, reminder to complete your payment of ${v("amount") || "—"} for ${v("course_title") || "your course"}.\n\nOrder ID: ${v("order_id") || "—"}\nPay here: ${v("payment_url") || "—"}`,
-    refund_received: () =>
-      `Hi ${name}, we received your refund request for ${v("course_title") || "your course"}.\n\nRequest ID: ${v("request_id") || "—"}`,
-    refund_approved: () =>
-      `Hi ${name}, your refund request for ${v("course_title") || "your course"} was approved.\n\nRequest ID: ${v("request_id") || "—"}\nAmount: ${v("amount") || "—"}`,
-    refund_rejected: () =>
-      `Hi ${name}, your refund request for ${v("course_title") || "your course"} was declined.\n\nRequest ID: ${v("request_id") || "—"}\nNote: ${v("note") || "—"}`,
-    refund_need_info: () =>
-      `Hi ${name}, we need more info for your refund request (${v("course_title") || "your course"}).\n\nRequest ID: ${v("request_id") || "—"}\nNote: ${v("note") || "—"}`,
-    batch_link_updated: () =>
-      `Hi ${name}, the meeting link for ${v("course_title") || "your course"} (${v("batch_name") || "your batch"}) was updated.\n\nJoin: ${v("meet_url") || "—"}`,
-    batch_changed: () =>
-      `Hi ${name}, your batch for ${v("course_title") || "your course"} was changed.\n\nBatch: ${v("batch_name") || "—"}\nSchedule: ${v("schedule") || "—"}`,
-    batch_switch_confirmed: () =>
-      `Hi ${name}, your batch switch for ${v("course_title") || "your course"} is confirmed.\n\nSchedule: ${v("schedule") || "—"}\nJoin: ${v("meet_url") || "—"}`,
-    course_launch: () =>
-      `Hi ${name}, you asked about ${v("requested_topic") || "this topic"}.\n\n${v("course_title") || "New course"} is now open.\nPrice: ${v("price") || "—"}\nEarly bird until: ${v("early_bird_until") || "—"}`,
-  };
+function comps(t: WhatsAppTemplate | null | undefined) {
+  return Array.isArray(t?.components) ? t!.components : [];
+}
+function getBodyComponent(t: WhatsAppTemplate) {
+  return comps(t).find((c) => String((c as any).type || "").toUpperCase() === "BODY");
+}
+function getHeaderComponent(t: WhatsAppTemplate) {
+  return comps(t).find((c) => String((c as any).type || "").toUpperCase() === "HEADER");
+}
+function getFooterComponent(t: WhatsAppTemplate) {
+  return comps(t).find((c) => String((c as any).type || "").toUpperCase() === "FOOTER");
+}
+function getButtonsComponent(t: WhatsAppTemplate) {
+  return comps(t).find((c) => String((c as any).type || "").toUpperCase() === "BUTTONS");
+}
 
-  const builder = byName[template.name];
-  if (builder) return builder();
+function bodyExamples(t: WhatsAppTemplate): string[] {
+  const body = getBodyComponent(t);
+  const ex = (body?.example as { body_text?: string[][] } | undefined)?.body_text;
+  if (Array.isArray(ex) && Array.isArray(ex[0])) return ex[0].map(String);
+  return [];
+}
 
-  // Fallback: show values as a single message block.
-  const lines = template.fields
-    .filter((f) => f.key !== "image_url")
-    .map((f) => v(f.key))
-    .filter(Boolean);
-  return lines.join("\n");
+function bodyVarCount(t: WhatsAppTemplate): number {
+  const body = getBodyComponent(t);
+  const text = String(body?.text || "");
+  const matches = text.match(/{{\d+}}/g) || [];
+  const nums = matches.map((m) => Number(m.replace(/[{}]/g, "")));
+  const max = nums.length ? Math.max(...nums) : 0;
+  const examples = bodyExamples(t).length;
+  return Math.max(max, examples);
+}
+
+function headerKind(t: WhatsAppTemplate): "TEXT" | "IMAGE" | "VIDEO" | "DOCUMENT" | "NONE" {
+  const h = getHeaderComponent(t);
+  const format = String(h?.format || h?.type || "").toUpperCase();
+  if (format === "IMAGE" || format === "VIDEO" || format === "DOCUMENT" || format === "TEXT") return format as any;
+  if (h) return "TEXT";
+  return "NONE";
 }
 
 function insertAt(input: HTMLInputElement | HTMLTextAreaElement, token: string) {
@@ -84,7 +79,6 @@ function insertAt(input: HTMLInputElement | HTMLTextAreaElement, token: string) 
   const end = input.selectionEnd ?? start;
   const before = input.value.slice(0, start);
   const after = input.value.slice(end);
-  // Replace a trailing "/" or "{{" trigger if present
   const cleanedBefore = before.replace(/\/$|{{$/, "");
   const next = cleanedBefore + token + after;
   const pos = (cleanedBefore + token).length;
@@ -96,21 +90,17 @@ function VarInput({
   value,
   onChange,
   placeholder,
-  multiline,
-  variables,
 }: {
   label: string;
   value: string;
   onChange: (v: string) => void;
   placeholder?: string;
-  multiline?: boolean;
-  variables: BroadcastTemplateVariable[];
 }) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
-  const ref = useRef<HTMLInputElement | HTMLTextAreaElement | null>(null);
+  const ref = useRef<HTMLInputElement | null>(null);
 
-  const filtered = variables.filter((v) => {
+  const filtered = CONTACT_VARS.filter((v) => {
     const q = query.toLowerCase();
     return !q || v.key.includes(q) || v.label.toLowerCase().includes(q);
   });
@@ -127,7 +117,7 @@ function VarInput({
     }
   }
 
-  function pick(variable: BroadcastTemplateVariable) {
+  function pick(variable: VarDef) {
     const el = ref.current;
     if (!el) return;
     const { next, pos } = insertAt(el, `{{${variable.key}}}`);
@@ -140,45 +130,24 @@ function VarInput({
     });
   }
 
-  const common = {
-    value,
-    placeholder,
-    onChange: (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
-      onChange(e.target.value);
-      maybeOpen(e.target.value, e.target.selectionStart ?? e.target.value.length);
-    },
-    onKeyDown: (e: React.KeyboardEvent) => {
-      if (open && (e.key === "Escape" || e.key === "Tab")) setOpen(false);
-      if (open && e.key === "Enter" && filtered.length > 0 && !multiline) {
-        e.preventDefault();
-        pick(filtered[0]);
-      }
-    },
-    onBlur: () => window.setTimeout(() => setOpen(false), 120),
-    className:
-      "w-full rounded-lg border border-line-2 bg-card px-3 text-[13px] text-ink outline-none transition-[border-color,box-shadow] placeholder:text-mute hover:border-mute/50 focus:border-brand focus:ring-2 focus:ring-brand/20",
-  };
-
   return (
     <label className="block">
-      <div className="mb-1.5">
-        <span className="text-[12px] font-semibold text-ink-2">{label}</span>
-      </div>
+      <div className="mb-1.5"><span className="text-[12px] font-semibold text-ink-2">{label}</span></div>
       <div className="relative">
-        {multiline ? (
-          <textarea ref={ref as React.RefObject<HTMLTextAreaElement>} {...common} rows={3} className={cn(common.className, "py-2 leading-relaxed")} />
-        ) : (
-          <input ref={ref as React.RefObject<HTMLInputElement>} {...common} className={cn(common.className, "h-9")} />
-        )}
+        <input
+          ref={ref}
+          value={value}
+          placeholder={placeholder}
+          onChange={(e) => { onChange(e.target.value); maybeOpen(e.target.value, e.target.selectionStart ?? e.target.value.length); }}
+          onBlur={() => window.setTimeout(() => setOpen(false), 120)}
+          onKeyDown={(e) => { if (open && e.key === "Escape") setOpen(false); }}
+          className="h-9 w-full rounded-lg border border-line-2 bg-card px-3 text-[13px] text-ink outline-none transition-[border-color,box-shadow] placeholder:text-mute hover:border-mute/50 focus:border-brand focus:ring-2 focus:ring-brand/20"
+        />
         {open && filtered.length > 0 ? (
           <div className="absolute z-20 mt-1 w-full overflow-hidden rounded-lg border border-line bg-card p-1 shadow-[0_10px_30px_-8px_rgba(9,30,66,0.3)]">
             {filtered.map((v) => (
-              <button
-                key={v.key}
-                type="button"
-                onMouseDown={(e) => { e.preventDefault(); pick(v); }}
-                className="flex w-full items-center justify-between gap-3 rounded-md px-2.5 py-1.5 text-left text-[12.5px] hover:bg-col"
-              >
+              <button key={v.key} type="button" onMouseDown={(e) => { e.preventDefault(); pick(v); }}
+                className="flex w-full items-center justify-between gap-3 rounded-md px-2.5 py-1.5 text-left text-[12.5px] hover:bg-col">
                 <span className="font-medium text-ink">{v.label}</span>
                 <span className="font-mono text-[11px] text-mute">{`{{${v.key}}}`}</span>
               </button>
@@ -199,69 +168,109 @@ export function SendPlaceholderPanel({
   includedCount: number;
   ignoredCount: number;
 }) {
-  const [templates, setTemplates] = useState<BroadcastTemplate[]>([]);
-  const [variables, setVariables] = useState<BroadcastTemplateVariable[]>([]);
+  const [templates, setTemplates] = useState<WhatsAppTemplate[]>([]);
   const [loading, setLoading] = useState(true);
+  const [syncing, setSyncing] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [templateName, setTemplateName] = useState("");
   const [values, setValues] = useState<Record<string, string>>({});
+  const [headerUrl, setHeaderUrl] = useState("");
   const [sending, setSending] = useState(false);
   const [result, setResult] = useState<BroadcastSendResponse | null>(null);
   const [sendError, setSendError] = useState<string | null>(null);
 
-  useEffect(() => {
-    let alive = true;
-    (async () => {
-      try {
-        const data = await getBroadcastTemplates();
-        if (!alive) return;
-        setTemplates(data.templates);
-        setVariables(data.variables);
-      } catch (err) {
-        if (alive) setLoadError(err instanceof Error ? err.message : "Could not load templates");
-      } finally {
-        if (alive) setLoading(false);
-      }
-    })();
-    return () => { alive = false; };
-  }, []);
+  async function load() {
+    setLoading(true);
+    setLoadError(null);
+    try {
+      const data = await getWhatsAppTemplates();
+      setTemplates(data.templates);
+    } catch (err) {
+      setLoadError(err instanceof Error ? err.message : "Could not load templates");
+    } finally {
+      setLoading(false);
+    }
+  }
 
-  const selected = useMemo(() => templates.find((t) => t.name === templateName) ?? null, [templates, templateName]);
-  const sample = useMemo(() => sampleFor(variables), [variables]);
+  useEffect(() => { void load(); }, []);
+
+  async function onSync() {
+    setSyncing(true);
+    setLoadError(null);
+    try {
+      const data = await syncWhatsAppTemplates();
+      setTemplates(data.templates);
+      if (!templateName && data.templates[0]) setTemplateName("");
+    } catch (err) {
+      setLoadError(err instanceof Error ? err.message : "Could not sync templates");
+    } finally {
+      setSyncing(false);
+    }
+  }
+
+  const selected = useMemo(() => templates.find((t) => `${t.name}::${t.language}` === templateName) ?? null, [templates, templateName]);
+  const sample = useMemo(() => sampleMap(), []);
 
   useEffect(() => {
-    // reset values when template changes, but keep shared keys
+    if (!selected) { setValues({}); setHeaderUrl(""); return; }
+    const count = bodyVarCount(selected);
+    const examples = bodyExamples(selected);
     setValues((prev) => {
-      if (!selected) return {};
       const next: Record<string, string> = {};
-      for (const field of selected.fields) next[field.key] = prev[field.key] ?? "";
+      for (let i = 1; i <= count; i++) next[String(i)] = prev[String(i)] ?? "";
       return next;
     });
-    setResult(null);
-    setSendError(null);
-  }, [selected?.name]);
+    const h = getHeaderComponent(selected);
+    const hExample = (h?.example as { header_handle?: string[] } | undefined)?.header_handle?.[0];
+    setHeaderUrl((prev) => prev || (typeof hExample === "string" && hExample.startsWith("http") ? hExample : ""));
+    setResult(null); setSendError(null);
+  }, [selected?.name, selected?.language]);
 
-  const previewText = selected ? buildTemplatePreview(selected, values, sample) : "";
-  const headerImage = selected?.headerImage ? renderPreview(values.image_url ?? "", sample) : "";
+  const body = getBodyComponent(selected as WhatsAppTemplate);
+  const bodyText = String(body?.text || "");
+  const footer = getFooterComponent(selected as WhatsAppTemplate);
+  const footerText = String(footer?.text || "");
+  const buttons = (getButtonsComponent(selected as WhatsAppTemplate)?.buttons as Array<Record<string, unknown>> | undefined) || [];
+  const hKind = selected ? headerKind(selected) : "NONE";
+
+  const renderedBody = bodyText.replace(/{{(\d+)}}/g, (_, n: string) => {
+    const raw = values[n] ?? "";
+    const rendered = renderVars(raw, sample).trim();
+    return rendered || `{{${n}}}`;
+  });
 
   async function onSend() {
     if (!selected) return;
-    setSending(true);
-    setSendError(null);
-    setResult(null);
+    if ((hKind === "IMAGE" || hKind === "VIDEO" || hKind === "DOCUMENT") && !headerUrl.trim()) {
+      setSendError("Header image URL is required for this template.");
+      return;
+    }
+    const count = bodyVarCount(selected);
+    for (let i = 1; i <= count; i++) {
+      if (!(values[String(i)] || "").trim()) {
+        setSendError(`Variable {{${i}}} is required.`);
+        return;
+      }
+    }
+    setSending(true); setSendError(null); setResult(null);
     try {
+      const templateVariables: Record<string, string> = { ...values };
+      if (hKind === "IMAGE" || hKind === "VIDEO" || hKind === "DOCUMENT") templateVariables.header_url = headerUrl;
+      // Map to the actual send API (uses templateName and templateVariables by field key).
+      // For WhatsApp synced templates we send parameters by body order.
+      const orderedValues: Record<string, string> = {};
+      const count = bodyVarCount(selected);
+      for (let i = 1; i <= count; i++) orderedValues[`body_${i}`] = values[String(i)] ?? "";
+      if (hKind === "IMAGE" || hKind === "VIDEO" || hKind === "DOCUMENT") orderedValues.image_url = headerUrl;
+
       const message: BroadcastPayload["message"] = {
         kind: "template",
         templateName: selected.name,
-        templateVariables: values,
+        templateVariables: orderedValues,
         text: null,
         enforce24hWindow: false,
       };
-      const res = await sendBroadcast({
-        ...payload,
-        message,
-        idempotencyKey: crypto.randomUUID(),
-      });
+      const res = await sendBroadcast({ ...payload, message, idempotencyKey: crypto.randomUUID() });
       setResult(res);
     } catch (err) {
       setSendError(err instanceof Error ? err.message : "Could not send broadcast");
@@ -270,13 +279,23 @@ export function SendPlaceholderPanel({
     }
   }
 
+  const templateOptions = templates
+    .filter((t) => t.status === "APPROVED")
+    .map((t) => ({ value: `${t.name}::${t.language}`, label: `${t.name} (${t.language})` }));
+
+  const varCount = selected ? bodyVarCount(selected) : 0;
+  const examples = selected ? bodyExamples(selected) : [];
+
   return (
     <Panel className="lg:sticky lg:top-4">
       <div className="flex items-start justify-between gap-3">
         <PanelTitle title="Send template" />
-        <Lozenge tone="brand" className="flex-none">
-          Kipps
-        </Lozenge>
+        <div className="flex items-center gap-2">
+          <Button size="sm" variant="ghost" onClick={() => void onSync()} disabled={syncing} aria-label="Sync templates" title="Sync templates">
+            {syncing ? "Syncing…" : "Sync templates"}
+          </Button>
+          <Lozenge tone="brand" className="flex-none">Kipps</Lozenge>
+        </div>
       </div>
 
       {loadError ? <p className="mb-3 text-[12.5px] text-danger">{loadError}</p> : null}
@@ -289,34 +308,43 @@ export function SendPlaceholderPanel({
             onChange={setTemplateName}
             aria-label="Template"
             className="h-9 w-full rounded-lg border border-line-2 bg-card px-3 text-[13px] text-ink"
-            options={templates.map((t) => ({ value: t.name, label: `${t.label} (${t.name})` }))}
-            placeholder={loading ? "Loading templates…" : "Select a template"}
-            disabled={loading || templates.length === 0}
+            options={templateOptions}
+            placeholder={loading ? "Loading templates…" : (templates.length ? "Select a template" : "No templates synced")}
+            disabled={loading || templateOptions.length === 0}
           />
+          {!loading && templates.length === 0 ? <p className="mt-1.5 text-[11.5px] text-mute">Click “Sync templates” to fetch templates from Kipps.</p> : null}
         </label>
 
         {selected ? (
           <>
             <div className="space-y-3 rounded-xl border border-line bg-col/30 p-3">
               <div className="flex items-center justify-between gap-2">
-                <div className="text-[13px] font-medium text-ink">{selected.label}</div>
-                <span className="rounded-md bg-card px-2 py-1 font-mono text-[10.5px] text-mute">{selected.name}</span>
+                <div className="text-[13px] font-medium text-ink">{selected.name}</div>
+                <div className="flex items-center gap-2">
+                  <span className="rounded-md bg-card px-2 py-1 text-[10.5px] text-mute">{selected.category}</span>
+                  <span className="rounded-md bg-card px-2 py-1 font-mono text-[10.5px] text-mute">{selected.language}</span>
+                </div>
               </div>
               <p className="text-[11.5px] text-mute">
-                Use <code>{"{{name}}"}</code>, <code>{"{{first_name}}"}</code>, <code>{"{{last_name}}"}</code>, or <code>{"{{phone}}"}</code> in fields (type <code>/</code> to insert).
+                Use <code>{"{{name}}"}</code>, <code>{"{{first_name}}"}</code>, <code>{"{{phone}}"}</code>, <code>{"{{email}}"}</code> in fields (type <code>/</code> to insert).
               </p>
 
-              {selected.fields.map((field) => (
-                <VarInput
-                  key={field.key}
-                  label={field.label}
-                  value={values[field.key] ?? ""}
-                  onChange={(v) => setValues((prev) => ({ ...prev, [field.key]: v }))}
-                  placeholder={field.key === "learner_name" ? "{{name}}" : field.placeholder || field.label}
-                  multiline={field.multiline}
-                  variables={variables}
-                />
-              ))}
+              {(hKind === "IMAGE" || hKind === "VIDEO" || hKind === "DOCUMENT") ? (
+                <VarInput label={`Header ${hKind.toLowerCase()} URL`} value={headerUrl} onChange={setHeaderUrl} placeholder="https://..." />
+              ) : null}
+
+              {Array.from({ length: varCount }, (_, i) => {
+                const n = String(i + 1);
+                return (
+                  <VarInput
+                    key={n}
+                    label={`Variable {{${n}}}`}
+                    value={values[n] ?? ""}
+                    onChange={(v) => setValues((prev) => ({ ...prev, [n]: v }))}
+                    placeholder={examples[i] || `Value for {{${n}}}`}
+                  />
+                );
+              })}
             </div>
 
             <div>
@@ -326,13 +354,20 @@ export function SendPlaceholderPanel({
               </div>
               <div className="rounded-xl border border-line bg-[#eae6df] p-3 dark:bg-[#1a1a1a]">
                 <div className="max-w-[320px] rounded-lg rounded-tl-none bg-white p-2.5 shadow-sm dark:bg-[#2a2a2a]">
-                  {headerImage ? (
+                  {hKind === "IMAGE" && headerUrl ? (
                     // eslint-disable-next-line @next/next/no-img-element
-                    <img src={headerImage} alt="Template header" className="mb-2 max-h-40 w-full rounded-md object-cover" onError={(e) => { (e.currentTarget as HTMLImageElement).style.display = "none"; }} />
+                    <img src={renderVars(headerUrl, sample)} alt="Header" className="mb-2 max-h-40 w-full rounded-md object-cover" onError={(e) => { (e.currentTarget as HTMLImageElement).style.display = "none"; }} />
                   ) : null}
-                  <div className="whitespace-pre-wrap text-[13px] leading-relaxed text-[#111b21] dark:text-ink">
-                    {previewText || <span className="text-mute">Fill the fields to see a preview.</span>}
-                  </div>
+                  {hKind === "TEXT" ? <p className="mb-1.5 text-[13px] font-semibold text-[#111b21] dark:text-ink">{String(getHeaderComponent(selected)?.text || "")}</p> : null}
+                  <div className="whitespace-pre-wrap text-[13px] leading-relaxed text-[#111b21] dark:text-ink">{renderedBody || <span className="text-mute">Template body</span>}</div>
+                  {footerText ? <div className="mt-2 text-[11.5px] text-mute">{footerText}</div> : null}
+                  {buttons.length > 0 ? (
+                    <div className="mt-2 border-t border-line/60 pt-2">
+                      {buttons.map((b, i) => (
+                        <div key={i} className="py-1.5 text-center text-[13px] font-medium text-[#00a5f4]">{String(b.text || b.type || "Button")}</div>
+                      ))}
+                    </div>
+                  ) : null}
                   <div className="mt-1 text-right text-[10px] text-mute">now</div>
                 </div>
               </div>
@@ -342,21 +377,22 @@ export function SendPlaceholderPanel({
             {result ? (
               <div className="rounded-lg border border-line bg-col/50 px-3 py-2.5 text-[12.5px]">
                 <div className="font-medium text-ink">Send result: {result.templateName}</div>
-                <div className="mt-1 text-mute">
-                  {result.accepted} accepted · {result.failed} failed · {result.skipped} skipped (of {result.audienceCount})
-                </div>
+                <div className="mt-1 text-mute">{result.accepted} accepted · {result.failed} failed · {result.skipped} skipped (of {result.audienceCount})</div>
+                {result.results.some((r) => r.status !== "accepted") ? (
+                  <div className="mt-2 space-y-1">
+                    {result.results.filter((r) => r.status !== "accepted").slice(0, 5).map((r) => (
+                      <div key={r.contactId} className="text-[11.5px] text-danger">
+                        {r.name || r.phone}: {r.detail || r.status}
+                      </div>
+                    ))}
+                  </div>
+                ) : null}
               </div>
             ) : null}
 
             <div className="flex items-center gap-2 border-t border-line pt-3">
               <div className="text-[11.5px] text-mute">{includedCount} recipient{includedCount === 1 ? "" : "s"} · {ignoredCount} ignored</div>
-              <Button
-                variant="pri"
-                size="sm"
-                className="ml-auto"
-                disabled={sending || !selected || includedCount === 0}
-                onClick={() => void onSend()}
-              >
+              <Button variant="pri" size="sm" className="ml-auto" disabled={sending || !selected || includedCount === 0} onClick={() => void onSend()}>
                 {sending ? "Sending…" : `Send to ${includedCount}`}
               </Button>
             </div>

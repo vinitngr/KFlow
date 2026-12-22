@@ -58,7 +58,10 @@ def test_request_team_help_rejects_a_phone_mismatch(admin_client: TestClient) ->
             "X-Phone-Number": "+919876543211",
         },
     )
-    assert response.status_code == 422
+    assert response.status_code == 200, response.text
+    assert response.json()["ok"] is True
+    assert "Phone does not match" in response.json()["result"]
+    assert admin_client.get("/api/admin/requests").json()["requests"] == []
 
 
 def test_resolving_request_records_teammate_and_reopen_clears_current_resolution(
@@ -102,4 +105,7 @@ def test_idempotency_key_cannot_be_reused_for_another_request(admin_client: Test
         json={**payload, "request": "Please change my email."},
         headers=headers,
     )
-    assert changed.status_code == 409
+    assert changed.status_code == 200, changed.text
+    assert changed.json()["ok"] is True
+    assert "already used for a different request" in changed.json()["result"]
+    assert len(admin_client.get("/api/admin/requests").json()["requests"]) == 1

@@ -104,12 +104,11 @@ class MessagesResource:
         course_title: str, price: str, early_bird_until: str,
     ) -> TemplateSendResponse:
         """Fill the verified five-variable course_launch image template."""
-        components = [
-            {"type": "header", "parameters": [{"type": "image", "image": {"link": image_url}}]},
-        ]
         return self.send_template(
             agent_uuid=agent_uuid, whatsapp_number=whatsapp_number, to=to,
             template_name="course_launch",
-            parameters={"body": [learner_name, requested_topic, course_title, price, early_bird_until]},
-            template_components=components,
+            parameters={
+                "header": [{"type": "image", "link": image_url}],
+                "body": [learner_name, requested_topic, course_title, price, early_bird_until],
+            },
         )
