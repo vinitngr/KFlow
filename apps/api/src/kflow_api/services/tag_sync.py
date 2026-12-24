@@ -197,6 +197,11 @@ def push_contact_record(
     return contact
 
 
+def sync_contact_tags_task(db: Session, config: Settings, contact_id: str) -> None:
+    """Background-task entry point for mirroring one contact's tags to Kipps."""
+    push_contact_tags(db, config, contact_id)
+
+
 def push_contact_tags(
     db: Session,
     config: Settings | None,

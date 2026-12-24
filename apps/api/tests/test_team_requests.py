@@ -64,6 +64,38 @@ def test_request_team_help_rejects_a_phone_mismatch(admin_client: TestClient) ->
     assert admin_client.get("/api/admin/requests").json()["requests"] == []
 
 
+def test_tool_accepts_kipps_blank_optional_fields(admin_client: TestClient) -> None:
+    headers = api_key_headers(admin_client)
+    help_response = admin_client.post(
+        "/api/tools/team_help",
+        json={
+            "request": "User wants help changing enrollment.",
+            "category": "enrollment_change",
+            "phone": "+918112248984",
+            "email": "vinitnagar56@gmail.com",
+            "idempotencyKey": "",
+        },
+        headers=headers,
+    )
+    assert help_response.status_code == 200, help_response.text
+    assert help_response.json()["ok"] is True
+
+    issue_response = admin_client.post(
+        "/api/tools/report_issue",
+        json={
+            "severity": "normal",
+            "issue": "Enrollment failed for CRS-12 with valid batch.",
+            "courseId": "CRS-12",
+            "phone": "+918112248984",
+            "category": "enrollment",
+            "batchId": "",
+        },
+        headers=headers,
+    )
+    assert issue_response.status_code == 200, issue_response.text
+    assert issue_response.json()["ok"] is True
+
+
 def test_resolving_request_records_teammate_and_reopen_clears_current_resolution(
     admin_client: TestClient,
 ) -> None:

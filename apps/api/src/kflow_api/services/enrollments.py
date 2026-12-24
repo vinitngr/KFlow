@@ -170,7 +170,7 @@ def enroll_with_payment(
 
     contact = contact_for_phone(
         db,
-        name=payload.name.strip(),
+        name=(payload.name or "").strip(),
         phone=payload.phone.strip(),
         email=str(payload.email) if payload.email else None,
     )
@@ -226,9 +226,10 @@ def enroll_with_payment(
     db.refresh(order)
     if enrollment is not None:
         db.refresh(enrollment)
-    from kflow_api.services.tag_sync import push_contact_tags
+    from kflow_api.services.background import dispatch
+    from kflow_api.services.tag_sync import sync_contact_tags_task
 
-    push_contact_tags(db, config, contact.id)
+    dispatch(sync_contact_tags_task, db, config, contact.id)
     return order, enrollment
 
 
@@ -368,12 +369,12 @@ def mark_order_paid(db: Session, config: Settings, order: Order, actor_id: str) 
     order_activity(db, order, "payment.paid", actor)
     db.commit()
     db.refresh(order)
-    from kflow_api.services.tag_sync import push_contact_tags
+    from kflow_api.services.background import dispatch
+    from kflow_api.services.learner_messages import send_order_update_task
+    from kflow_api.services.tag_sync import sync_contact_tags_task
 
-    push_contact_tags(db, config, order.contact_id)
-    from kflow_api.services.learner_messages import send_order_update
-
-    send_order_update(db, config, order, event="paymentReceived")
+    dispatch(sync_contact_tags_task, db, config, order.contact_id)
+    dispatch(send_order_update_task, db, config, order.id, "paymentReceived")
     return order
 
 
@@ -409,11 +410,12 @@ def drop_row(
         cancel_unpaid_order(db, order, actor=actor)
     db.commit()
     if contact_id is not None:
-        from kflow_api.services.tag_sync import push_contact_tags
+        from kflow_api.services.background import dispatch
+        from kflow_api.services.tag_sync import sync_contact_tags_task
 
         if enrollment is not None:
             db.refresh(enrollment)
-        push_contact_tags(db, config, contact_id)
+        dispatch(sync_contact_tags_task, db, config, contact_id)
 
 
 def class_access_allowed(order: Order | None, enrollment_policy: dict) -> bool:

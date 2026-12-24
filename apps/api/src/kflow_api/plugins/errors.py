@@ -89,6 +89,7 @@ def register_error_handlers(app: FastAPI) -> None:
 
     @app.exception_handler(RequestValidationError)
     async def handle_validation_error(request: Request, exc: RequestValidationError) -> JSONResponse:
+        await record_tool_failure(request, "VALIDATION_ERROR")
         details = []
         for item in exc.errors():
             location = ".".join(str(part) for part in item.get("loc", ()) if part != "body")

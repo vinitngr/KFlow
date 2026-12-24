@@ -86,7 +86,8 @@ export function useKFlow() {
 export function KFlowProvider({ children }: { children: ReactNode }) {
   const router = useRouter();
   const pathname = usePathname();
-  const { user } = useAuth();
+  const { user, ready } = useAuth();
+  const userId = user?.id ?? null;
   const [data, setData] = useState<Data>(createInitialData);
   const [demandDaily, setDemandDaily] = useState<DemandDay[]>([]);
   const dataRef = useRef(data);
@@ -104,9 +105,11 @@ export function KFlowProvider({ children }: { children: ReactNode }) {
     setDemandDaily(feed.summary.daily ?? []);
   }
 
-  /* Demand radar comes from the FastAPI demand module; retry once on a brief
-     API restart so the page settles after the API comes back. */
+  /* Demand radar comes from the FastAPI demand module. Wait for the auth
+     session so a mount on /login does not cache a 401 and leave demand empty
+     after the client-side redirect, and retry once on a brief API restart. */
   useEffect(() => {
+    if (!ready || !userId) return;
     let cancelled = false;
     async function hydrate(attempt: number): Promise<void> {
       try {
@@ -123,7 +126,7 @@ export function KFlowProvider({ children }: { children: ReactNode }) {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [ready, userId]);
 
   const persona: SeedPersona = user
     ? { name: user.name.trim() || FALLBACK_PERSONA.name, email: user.email || FALLBACK_PERSONA.email }
@@ -142,9 +145,12 @@ export function KFlowProvider({ children }: { children: ReactNode }) {
         /* ignore */
       }
     } else {
-      // Re-seeds (identity change) must not clobber a theme the user picked.
+      // Re-seeds (identity change) must not clobber a theme the user picked
+      // or drop server-owned collections that were already hydrated.
       next.settings.theme = dataRef.current.settings.theme;
     }
+    next.demand = dataRef.current.demand;
+    next.courses = dataRef.current.courses;
     commit(next);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- runs on session identity change
   }, [persona.name, persona.email]);
@@ -443,7 +449,7 @@ export function KFlowProvider({ children }: { children: ReactNode }) {
     return () => clearInterval(timer);
   }, [me]);
 
-  const courseActions = useCourseSlice({ dataRef, commit, toast });
+  const courseActions = useCourseSlice({ dataRef, commit, toast, hydrated: ready && Boolean(userId), identity: userId });
 
   const value: KFlowContext = {
     data,

@@ -60,7 +60,7 @@ export function PolicyFields({
                     const next = Number(e.target.value);
                     if (!Number.isNaN(next)) setField(field.key, Math.min(max, Math.max(min, next)));
                   }}
-                  className="h-full w-full bg-transparent px-2.5 text-[13px] text-ink outline-none"
+                  className="h-full min-w-0 w-full rounded-none border-0 bg-transparent px-2.5 text-[13px] text-ink shadow-none outline-none focus:border-0 focus:shadow-none"
                 />
                 {field.unit ? <span className="pr-2.5 text-[12px] font-medium text-mute">{field.unit}</span> : null}
               </div>

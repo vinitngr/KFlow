@@ -170,6 +170,14 @@ def phone_locked_order(db: Session, phone: str, payload: ToolOrderRequest) -> Or
     raise ApiError(400, "VALIDATION_ERROR", "Send courseId or orderId to look up the payment")
 
 
+def _fallback_learner_name(email: str | None) -> str:
+    if not email:
+        return "Learner"
+    local = str(email).split("@", 1)[0]
+    cleaned = " ".join(local.replace(".", " ").replace("_", " ").replace("-", " ").split())
+    return cleaned.title()[:120] if cleaned else "Learner"
+
+
 def enroll_learner(
     db: Session,
     settings: Settings,
@@ -180,6 +188,13 @@ def enroll_learner(
     phone = tool_phone(header_phone, payload.phone)
     payload.phone = phone
     existing = contact_for_phone(db, phone)
+    if not payload.name:
+        if existing is not None and existing.name and not contact_service.is_placeholder_name(
+            existing.name, existing.phone
+        ):
+            payload.name = existing.name
+        else:
+            payload.name = _fallback_learner_name(str(payload.email) if payload.email else None)
     had_enrollment = (
         enrollments.existing_active_enrollment(db, existing.id, payload.courseId) is not None
         if existing is not None else False

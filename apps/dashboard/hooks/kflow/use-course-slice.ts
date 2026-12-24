@@ -58,9 +58,12 @@ interface SliceDeps {
   dataRef: DataRef;
   commit: (next: MockData) => void;
   toast: (msg: string, sub?: string) => void;
+  /** True once the auth session is resolved; avoids a 401 on /login. */
+  hydrated: boolean;
+  identity: string | null;
 }
 
-export function useCourseSlice({ dataRef, commit, toast }: SliceDeps): CourseActions {
+export function useCourseSlice({ dataRef, commit, toast, hydrated, identity }: SliceDeps): CourseActions {
   // Text inputs in the batch form call on every keystroke; coalesce their PATCHes.
   const [saves] = useState(() => new SaveQueue());
 
@@ -87,10 +90,11 @@ export function useCourseSlice({ dataRef, commit, toast }: SliceDeps): CourseAct
     return next;
   };
 
-  // Hydrate the catalog from the API once per mount. One retry covers a brief
-  // API restart; if it still fails, say so instead of silently showing stale
-  // or empty data.
+  // Hydrate the catalog once the session exists (the provider also mounts on
+  // /login, so an unauthenticated mount would cache a 401). One retry covers a
+  // brief API restart; if it still fails, say so instead of showing empty data.
   useEffect(() => {
+    if (!hydrated || !identity) return;
     let cancelled = false;
     async function hydrate(attempt: number): Promise<void> {
       try {
@@ -111,7 +115,7 @@ export function useCourseSlice({ dataRef, commit, toast }: SliceDeps): CourseAct
     };
     // commit/dataRef/toast are stable-by-design helpers from the provider.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [hydrated, identity]);
 
   async function refreshCourse(courseId: string): Promise<void> {
     try {

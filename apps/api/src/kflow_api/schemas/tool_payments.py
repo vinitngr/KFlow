@@ -11,7 +11,7 @@ from __future__ import annotations
 
 from typing import Literal
 
-from pydantic import BaseModel, EmailStr, Field
+from pydantic import BaseModel, EmailStr, Field, field_validator
 
 from kflow_api.schemas.payments import EnrollmentOrderRequest
 
@@ -65,9 +65,21 @@ class ToolEnrollRequest(EnrollmentOrderRequest):
 
     `email` is required for the agent tool: there is no calendar invite flow,
     the mentor admits the learner in Google Meet using this email.
+
+    Kipps may omit `name` or send an empty string for optional arguments, so
+    the tool stays tolerant and resolves the learner name from the existing
+    contact / email instead of rejecting the call.
     """
 
+    name: str | None = Field(default=None, max_length=120)
     email: EmailStr = Field(
         description="Learner email used for the Google Meet allow-list and payment link."
     )
     idempotencyKey: str | None = Field(default=None, max_length=200)
+
+    @field_validator("name", "phone", "batchId", "idempotencyKey", mode="before")
+    @classmethod
+    def _blank_to_none(cls, value):
+        if isinstance(value, str) and not value.strip():
+            return None
+        return value.strip() if isinstance(value, str) else value

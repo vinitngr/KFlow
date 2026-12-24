@@ -137,6 +137,79 @@ def test_create_refund_request_reports_created_then_existing(admin_client: TestC
         assert db.scalar(select(func.count()).select_from(RefundRequest)) == 1
 
 
+def test_create_refund_request_matches_paid_order_by_course_title(admin_client: TestClient) -> None:
+    course = create_course(admin_client, title="Fraud Analysis Using SQL")
+    with admin_client.app.state.session_factory() as db:
+        own = Contact(name="Own", phone="+919000000001")
+        db.add(own)
+        db.flush()
+        db.add(Order(id="ord-fraud", contact_id=own.id, course_id=course["id"], status="paid", amount=4000))
+        db.commit()
+    headers = api_key_headers(admin_client)
+    response = admin_client.post(
+        CREATE_PATH,
+        json={
+            "phone": "+919000000001",
+            "courseTitle": "Fraud Analysis Using SQL",
+            "reasonCode": "schedule_conflict",
+            "reason": "Work schedule changed",
+            "idempotencyKey": "refund-tool-title-match-001",
+        },
+        headers=headers,
+    )
+    assert response.status_code == 200, response.text
+    text = response.json()["result"]
+    assert "order: ord-fraud" in text
+    assert "amount: ₹4,000" in text
+    with admin_client.app.state.session_factory() as db:
+        row = db.scalar(select(RefundRequest).where(RefundRequest.order_id == "ord-fraud"))
+        assert row is not None
+        assert row.course_id == course["id"]
+        assert row.amount == 4000
+
+
+def test_verify_attaches_paid_order_after_course_was_deleted(admin_client: TestClient) -> None:
+    course = create_course(admin_client, title="Deleted Course")
+    created = admin_client.post(
+        "/api/admin/refunds",
+        json={
+            "phone": "+919000000077",
+            "courseTitle": "Deleted Course",
+            "reasonCode": "schedule_conflict",
+            "reason": "Work schedule changed",
+            "idempotencyKey": "refund-deleted-course-001",
+        },
+    )
+    assert created.status_code == 200, created.text
+    refund_id = created.json()["id"]
+    with admin_client.app.state.session_factory() as db:
+        contact = Contact(name="Learner", phone="+919000000077")
+        db.add(contact)
+        db.flush()
+        db.add(Order(id="ord-deleted", contact_id=contact.id, course_id=course["id"], status="paid", amount=4000))
+        db.commit()
+    deleted = admin_client.delete(f"/api/admin/courses/{course['id']}")
+    assert deleted.status_code == 200, deleted.text
+    claim = admin_client.post(
+        f"/api/admin/refunds/{refund_id}/actions",
+        json={"action": "claim", "version": 1, "idempotencyKey": "refund-deleted-claim-001"},
+    )
+    assert claim.status_code == 200, claim.text
+    verified = admin_client.post(
+        f"/api/admin/refunds/{refund_id}/actions",
+        json={
+            "action": "verify", "version": 2, "idempotencyKey": "refund-deleted-verify-001",
+            "orderId": "ord-deleted", "identityVerified": False, "proofVerified": False,
+            "note": "Payment record checked; course row was deleted.",
+        },
+    )
+    assert verified.status_code == 200, verified.text
+    body = verified.json()
+    assert body["orderId"] == "ord-deleted"
+    assert body["amount"] == 4000
+    assert body["courseTitle"] == "Deleted Course"
+
+
 def test_create_refund_request_expected_outcomes_are_text_results(admin_client: TestClient) -> None:
     headers = api_key_headers(admin_client)
     missing = admin_client.post(

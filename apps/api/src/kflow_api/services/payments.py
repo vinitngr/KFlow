@@ -208,9 +208,10 @@ def regenerate_link(
     db.commit()
     db.refresh(order)
     if old_link_expired and config is not None:
-        from kflow_api.services.learner_messages import send_order_update
+        from kflow_api.services.background import dispatch
+        from kflow_api.services.learner_messages import send_order_update_task
 
-        send_order_update(db, config, order, event="paymentLinkExpired")
+        dispatch(send_order_update_task, db, config, order.id, "paymentLinkExpired")
     return order
 
 
@@ -250,10 +251,11 @@ def sweep_orders(db: Session, ws: WorkspaceSettings, config=None) -> int:
     if changed:
         db.commit()
         if config is not None:
-            from kflow_api.services.tag_sync import push_contact_tags
+            from kflow_api.services.background import dispatch
+            from kflow_api.services.tag_sync import sync_contact_tags_task
 
             for contact_id in touched_contacts:
-                push_contact_tags(db, config, contact_id)
+                dispatch(sync_contact_tags_task, db, config, contact_id)
     return changed
 
 
@@ -331,13 +333,17 @@ def apply_payment_webhook(
     if order is not None:
         db.refresh(order)
     if applied and order is not None:
-        from kflow_api.services.tag_sync import push_contact_tags
+        from kflow_api.services.background import dispatch
+        from kflow_api.services.tag_sync import sync_contact_tags_task
 
-        push_contact_tags(db, config, order.contact_id)
+        dispatch(sync_contact_tags_task, db, config, order.contact_id)
         if order.status in ("paid", "failed"):
-            from kflow_api.services.learner_messages import send_order_update
+            from kflow_api.services.learner_messages import send_order_update_task
 
-            send_order_update(db, config, order, event="paymentReceived" if order.status == "paid" else "paymentFailed")
+            dispatch(
+                send_order_update_task, db, config, order.id,
+                "paymentReceived" if order.status == "paid" else "paymentFailed",
+            )
     return {
         "ok": True,
         "duplicate": False,

@@ -506,6 +506,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.session_factory = session_factory
     # Injected fake transports replace this in tests (see packages/payments).
     app.state.payment_transport = None
+    from kflow_api.services.background import configure_background
+
+    configure_background(session_factory, settings)
 
     if settings.auto_create_tables:
         Base.metadata.create_all(engine)

@@ -80,23 +80,34 @@ def _refund_values(db, row, event: str) -> tuple[str, ...]:
     return common
 
 
+def send_refund_notification_task(db, config, refund_id: str, event: str) -> None:
+    """Background-task entry point for a committed refund notification."""
+    from kflow_db import RefundRequest
+    from kflow_api.services.learner_messages import send_learner_update
+
+    row = db.get(RefundRequest, refund_id)
+    if row is None or row.notification.get("status") != "pending":
+        return
+    result = send_learner_update(
+        db, config, event=event,
+        phone=row.phone if row.identity_verified else row.conversation_phone,
+        values=_refund_values(db, row, event),
+    )
+    row.notification = NotificationOut(
+        status=result, template=notification_template_name(event),
+        detail="Accepted by Kipps." if result == "sent" else "Message was not sent.",
+    ).model_dump()
+    db.commit()
+
+
 def after_refund_commit(db, config, row, *, notification_event: str | None = None):
+    from kflow_api.services.background import dispatch
+
     # Activity integration point: emit the committed RefundCommand once by
     # its id. Actor, action, note and timestamp are durable in that record.
     # Never attach an unverified claimant's tags to a different phone's inbox.
     if row.contact_id and row.identity_verified and row.kipps_contact_id:
-        from kflow_api.services.tag_sync import push_contact_tags
-        push_contact_tags(db, config, row.contact_id)
+        from kflow_api.services.tag_sync import sync_contact_tags_task
+        dispatch(sync_contact_tags_task, db, config, row.contact_id)
     if notification_event and row.notification.get("status") == "pending":
-        from kflow_api.services.learner_messages import send_learner_update
-
-        result = send_learner_update(
-            db, config, event=notification_event,
-            phone=row.phone if row.identity_verified else row.conversation_phone,
-            values=_refund_values(db, row, notification_event),
-        )
-        row.notification = NotificationOut(
-            status=result, template=notification_template_name(notification_event),
-            detail="Accepted by Kipps." if result == "sent" else "Message was not sent.",
-        ).model_dump()
-        db.commit()
+        dispatch(send_refund_notification_task, db, config, row.id, notification_event)

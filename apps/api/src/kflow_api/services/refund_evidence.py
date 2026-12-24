@@ -37,7 +37,13 @@ def match_contact(db, config, phone: str):
         return local, None, "lookup_failed"
 
 
-def match_order(db: Session, phone: str, order_id: str | None, course_id: str | None) -> Order | None:
+def match_order(
+    db: Session,
+    phone: str,
+    order_id: str | None,
+    course_id: str | None,
+    course_title: str | None = None,
+) -> Order | None:
     contact = find_contact_by_phone(db, phone)
     if contact is None:
         return None
@@ -46,6 +52,15 @@ def match_order(db: Session, phone: str, order_id: str | None, course_id: str | 
         query = query.where(Order.id == order_id)
     elif course_id:
         query = query.where(Order.course_id == course_id, Order.status == "paid")
+    elif course_title and course_title.strip():
+        from sqlalchemy import func
+        from kflow_db import Course
+
+        title = course_title.strip().casefold()
+        query = query.join(Course, Order.course_id == Course.id).where(
+            Order.status == "paid",
+            func.lower(func.trim(Course.title)) == title,
+        )
     else:
         return None
     query = query.order_by(Order.created_at.desc(), Order.id.desc())
@@ -60,7 +75,9 @@ def attach_order(db: Session, row: RefundRequest, order: Order) -> None:
     row.order_id = row.order_key = order.id
     row.contact_id = order.contact_id
     row.course_id = order.course_id
-    row.course_title = order.course.title
+    # Keep the claim's course label if the course row was deleted after the
+    # purchase; the paid order still proves the amount and payment date.
+    row.course_title = order.course.title if order.course is not None else row.course_title
     row.amount = order.amount
     row.progress = order.enrollment.progress if order.enrollment else None
 

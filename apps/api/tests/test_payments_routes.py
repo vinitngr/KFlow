@@ -923,6 +923,41 @@ def test_tool_enroll_check_status_and_regenerate(admin_client: TestClient) -> No
         assert contact.email == "asha@example.com"
 
 
+def test_tool_enroll_accepts_kipps_blank_name_and_optional_blanks(
+    admin_client: TestClient,
+) -> None:
+    use_gateway(admin_client)
+    course = create_course(admin_client, publish=True)
+    batch_id = course["batches"][0]["id"]
+    phone = "+918112248984"
+    headers = tool_headers(admin_client, phone)
+    created_contact = admin_client.post(
+        "/api/admin/contacts",
+        json={"name": "Vinit", "phone": phone},
+    )
+    assert created_contact.status_code == 201, created_contact.text
+
+    enrolled = admin_client.post(
+        "/api/tools/enroll_learner",
+        headers=headers,
+        json={
+            "name": "",
+            "phone": phone,
+            "email": "vinitnagar56@gmail.com",
+            "courseId": course["id"],
+            "batchId": batch_id,
+            "idempotencyKey": "",
+        },
+    )
+    assert enrolled.status_code == 200, enrolled.text
+    assert enrolled.json()["orderStatus"] == "pending"
+
+    with admin_client.app.state.session_factory() as db:
+        contact = db.scalar(select(Contact).where(Contact.phone == phone))
+        assert contact is not None
+        assert contact.name == "Vinit"
+
+
 def test_tool_enroll_uses_latest_email_for_google_meet(admin_client: TestClient) -> None:
     transport = use_gateway(admin_client)
     first = create_course(admin_client, publish=True)

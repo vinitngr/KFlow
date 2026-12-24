@@ -257,9 +257,10 @@ def record_demand(
     db.commit()
     db.refresh(topic)
     if contact is not None and config is not None:
-        from kflow_api.services.tag_sync import push_contact_tags
+        from kflow_api.services.background import dispatch
+        from kflow_api.services.tag_sync import sync_contact_tags_task
 
-        push_contact_tags(db, config, contact.id)
+        dispatch(sync_contact_tags_task, db, config, contact.id)
     asks, waitlist_count = _entry_counts(db, topic.id)
 
     if created_topic:

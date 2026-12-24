@@ -2,7 +2,7 @@
 
 import logging
 
-from kflow_db import Contact, Course, utcnow
+from kflow_db import Contact, Course, Order, utcnow
 from kflow_kipps_client import KippsClient, KippsConfig, KippsError
 
 from kflow_api.services.settings import get_workspace_settings, notifications_of
@@ -40,6 +40,13 @@ def send_learner_update(db, config, *, event: str, phone: str, values: tuple[str
         return "failed"
     logger.info("Learner update accepted by Kipps", extra={"event": event})
     return "sent"
+
+
+def send_order_update_task(db, config, order_id: str, event: str) -> None:
+    """Background-task entry point for a committed order notification."""
+    order = db.get(Order, order_id)
+    if order is not None:
+        send_order_update(db, config, order, event=event)
 
 
 def send_order_update(db, config, order, *, event: str) -> str:

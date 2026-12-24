@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, EmailStr, Field
+from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
 
 
 RequestCategory = Literal[
@@ -22,7 +22,14 @@ class ToolTeamRequest(BaseModel):
     request: str = Field(min_length=3, max_length=600)
     email: EmailStr | None = Field(default=None, max_length=320)
     category: RequestCategory = "other"
-    idempotencyKey: str | None = Field(default=None, min_length=8, max_length=160)
+    idempotencyKey: str | None = Field(default=None, max_length=160)
+
+    @field_validator("email", "idempotencyKey", mode="before")
+    @classmethod
+    def _blank_to_none(cls, value):
+        if isinstance(value, str) and not value.strip():
+            return None
+        return value.strip() if isinstance(value, str) else value
 
 
 class RequestActorOut(BaseModel):

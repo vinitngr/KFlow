@@ -40,7 +40,7 @@ def intake_refund(db, config, payload, *, actor=None, conversation_phone=None) -
         return RefundIntakeResult(previous, False)
     if not (payload.orderId or payload.courseId or payload.courseTitle):
         raise ApiError(422, "VALIDATION_ERROR", "Provide the course name, course ID, or order reference")
-    order = match_order(db, phone, payload.orderId, payload.courseId)
+    order = match_order(db, phone, payload.orderId, payload.courseId, payload.courseTitle)
     intake_key = digest([conversation, phone, payload.orderId, payload.courseId, (payload.courseTitle or "").casefold()])
     previous = db.scalar(select(RefundRequest).where(RefundRequest.intake_key == intake_key))
     if order:

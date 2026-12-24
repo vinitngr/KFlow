@@ -139,7 +139,7 @@ export function NumberBox({
         max={max}
         defaultValue={defaultValue}
         onBlur={onBlur}
-        className="h-full w-full bg-transparent px-2.5 text-[13px] text-ink outline-none"
+        className="h-full min-w-0 w-full rounded-none border-0 bg-transparent px-2.5 text-[13px] text-ink shadow-none outline-none focus:border-0 focus:shadow-none"
       />
       {suffix ? <span className="pr-2.5 text-[12px] font-medium text-mute">{suffix}</span> : null}
     </div>
