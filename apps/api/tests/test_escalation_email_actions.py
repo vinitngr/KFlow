@@ -165,7 +165,13 @@ def test_email_link_rejects_tampering_expiry_and_other_members(
     config = client.app.state.settings
 
     good_open, _ = escalation_action_urls(config, escalation_id=esc.id, user_id=member["id"])
-    tampered = good_open[:-1] + ("A" if good_open[-1] != "A" else "B")
+    # Flip a character in the middle of the signature, not the final base64url
+    # character: the trailing character can differ only in ignored padding bits
+    # and still decode to the exact same signature bytes.
+    signature_start = good_open.rfind(".") + 1
+    tamper_at = signature_start + 10
+    replacement = "A" if good_open[tamper_at] != "A" else "B"
+    tampered = good_open[:tamper_at] + replacement + good_open[tamper_at + 1 :]
     bad = client.get(relative_path(config, tampered), follow_redirects=False)
     assert bad.status_code == 400
     assert bad.headers["content-type"].startswith("text/html")

@@ -15,8 +15,8 @@ This is **our** API. Kipps calls it when the AI needs a business action.
 
 Tool routes are implemented as one endpoint per tool under `/api/tools/*`.
 Each route takes that tool's input model directly as the JSON request body and
-returns a typed result (`{ ok: true, summary, ... }` or the standard error
-envelope). See [`../tools-catalog.md`](../tools-catalog.md) for the live route
+returns a typed result (`{ ok: true, ... }` with tool-specific structured
+fields, or the standard error envelope). See [`../tools-catalog.md`](../tools-catalog.md) for the live route
 table and OpenAPI at `GET /api/tools/openapi.json` / `GET /api/tools/docs`.
 Interactive Swagger UI: <https://kflowb.orcn.dev/api/tools/docs>.
 
@@ -169,12 +169,15 @@ Input: required `phone` from the rendered conversation prompt; optional
 `query` (rough course title/topic), `courseId` (exact owned course ID), and
 `limit` (1–20, default 5). `query` and `courseId` cannot be combined.
 
-Output: `{ok, found, matches, hasMore, asOf, summary}`. Every match has
-`courseId`, `courseTitle`, `statusSummary`, and counts for enrollment, demo,
-payment, and refund records. Detail sections return up to five newest rows per
-course, with `hasMore*` flags. A true top-level `hasMore` means the agent should
-narrow `query`. The lookup includes historical courses. An empty response says
-only that no matching stored record was found for this conversation.
+Output (default structured JSON): `{ok, found, matches, hasMore, asOf, summary,
+notes}`. Every match has `courseId`, `courseTitle`, `statusSummary`, and counts
+for enrollment, demo, payment, and refund records. Detail sections return up to
+five newest rows per course, with `hasMore*` flags. A true top-level `hasMore`
+means the agent should narrow `query`. `notes` carries agent guardrails (for
+example, do not resell, do not promise a refund). The lookup includes historical
+courses. An empty response says only that no matching stored record was found
+for this conversation. Pass `format: "text"` only for explicit debugging; it
+returns rendered `result` text and omits `matches`.
 
 The caller's API key authenticates Kipps; the supplied phone is not independently
 verified by KFlow. The agent must use only the rendered prompt phone and send
@@ -250,12 +253,16 @@ data returns a conflict.
 ```json
 {
   "ok": true,
-  "result": "Request REQ-... is logged for team follow-up. No outcome or timeline is promised."
+  "outcome": "logged",
+  "requestId": "REQ-...",
+  "status": "open",
+  "message": "Request REQ-... is logged for team follow-up. No outcome or timeline is promised."
 }
 ```
 
-This tool only records a request; it does not claim that the request has been
-completed or send a WhatsApp message.
+`outcome` is `logged`, `idempotent` (same key/payload retry), or `rejected`
+(input/policy error). This tool only records a request; it does not claim that
+the request has been completed or send a WhatsApp message.
 
 ---
 
@@ -309,18 +316,18 @@ Errors: `NOT_FOUND` if nothing matches; `VALIDATION_ERROR` if no identifier.
 ## `get_refund_status`
 
 Implemented at `POST /api/tools/refund_status`. Phone-locked status lookup.
-Accepts `phone` (required) and optional `requestId`; returns `{ ok, result }`
-plain text. A missing claim is a normal result (`ok: true`, "No refund request
-found for this conversation."), not an error.
+Accepts `phone` (required) and optional `requestId`; returns structured JSON
+`{ ok, outcome, message, notes, refundId, courseTitle, claim, claims }`. A
+missing claim is a normal result (`ok: true`, `outcome: "not_found"`), not an
+error.
 
-Each matching claim renders a short block with claim ID, course title, plain
-status label and raw status, submitted time, linked order (or "not matched
-yet"), amount when matched to a paid order (or "not confirmed yet"), the
-learner's reason, the decision reason only for declined claims, the next step,
-and a "Notes for the agent" guardrail section. Proof details, internal review
-notes, contact identifiers, and another conversation's claims are never
-included. A phone that disagrees with the conversation identity returns a
-normal text result explaining the mismatch rather than a 403 error envelope.
+Each claim object includes `refundId`, `courseTitle`, `status`, `statusLabel`,
+`nextStep`, `submittedAt`, `approvedAt`, `completedAt`, `orderId`, `amount`,
+`currency`, `reasonCode`, `reason`, and `decisionReason` (declined claims only).
+`notes` carries agent guardrails. Proof details, internal review notes, contact
+identifiers, and another conversation's claims are never included. A phone that
+disagrees with the conversation identity returns `outcome: "phone_mismatch"`
+rather than a 403 error envelope.
 
 ---
 
@@ -370,17 +377,39 @@ payment; KFlow does not issue a payment itself.
 ```json
 {
   "ok": true,
-  "result": "Refund request RFD-... recorded — Network Engineering\nAs of 22 Dec 2026 10:22 UTC\n\n   status: in review (MANUAL_REVIEW)\n   submitted: 22 Dec 2026 10:22 UTC\n   order: not matched yet\n   amount: not confirmed yet\n   reason given: not as described — A listed module is missing\n   next step: The team is reviewing your request.\n\nNotes for the agent:\n- Request recorded for human review — do not promise approval, an amount, or a settlement date.\n- No automatic WhatsApp confirmation was sent."
+  "outcome": "created",
+  "message": "Refund request RFD-... recorded — Network Engineering.",
+  "refundId": "RFD-...",
+  "courseTitle": "Network Engineering",
+  "claim": {
+    "refundId": "RFD-...",
+    "courseTitle": "Network Engineering",
+    "status": "MANUAL_REVIEW",
+    "statusLabel": "in review",
+    "nextStep": "The team is reviewing your request.",
+    "submittedAt": "2026-12-22T10:22:00",
+    "orderId": null,
+    "amount": null,
+    "currency": "INR",
+    "reasonCode": "not_as_described",
+    "reason": "A listed module is missing",
+    "decisionReason": null
+  },
+  "claims": [],
+  "notes": [
+    "Request recorded for human review — do not promise approval, an amount, or a settlement date.",
+    "No automatic WhatsApp confirmation was sent."
+  ]
 }
 ```
 
-The text distinguishes a new claim, an existing claim in this conversation
-("already has a refund request ... no new request was created"), a claim that
-belongs to a different conversation (ownership verification required; no
-details leaked), and expected input outcomes such as a missing course/order
-reference, phone mismatch, or conflicting key. All of those return
-`{ ok: true, result }` with a clear reason and next step instead of treating
-the business outcome as a tool failure.
+`outcome` distinguishes a new claim (`created`), an existing claim in this
+conversation (`existing`), a claim that belongs to a different conversation
+(`foreign_claim`; ownership verification required, no details leaked), and
+expected input outcomes (`missing_reference`, `phone_mismatch`, `conflict`).
+Business outcomes return `{ ok: true, outcome, message, notes }` with a clear
+reason and next step instead of treating the business outcome as a tool
+failure.
 
 ---
 
@@ -406,15 +435,29 @@ ranking hints. Only Live courses are returned, up to 5.
 ```json
 {
   "ok": true,
-  "result": "CRS-02 — Go for Backend\nMode: Online | Level: Intermediate | Price: ₹6499 | Duration: 8 weeks | Seats: 28/30 seats left | Next batch: 2026-12-15\nHands-on backend cohort."
+  "courses": [
+    {
+      "id": "CRS-02",
+      "title": "Go for Backend",
+      "mode": "Online",
+      "level": "Intermediate",
+      "price": 6499,
+      "currency": "INR",
+      "durationWeeks": 8,
+      "seatsLeft": 28,
+      "seatsTotal": 30,
+      "nextBatchStart": "2026-12-15",
+      "demoAvailable": false,
+      "description": "Hands-on backend cohort."
+    }
+  ],
+  "message": null
 }
 ```
 
-Compact plain text; each match starts with the course ID and includes title,
-mode, level, price, duration, seats left/total, next batch start, and a short
-description (plus a free-demo line when enabled). If nothing matches, the text
-says so and suggests the waitlist; no demand is created here — use
-`join_waitlist`.
+Structured JSON with up to 5 live courses. If nothing matches, `courses` is
+empty and `message` explains that no match was found and suggests the waitlist;
+no demand is created here — use `join_waitlist`.
 
 ---
 
@@ -437,15 +480,37 @@ Only Live courses are available; draft/internal courses return `NOT_FOUND`.
 ```json
 {
   "ok": true,
-  "result": "CRS-02 — Go for Backend\nMode: Online | Level: Intermediate | Price: ₹6499 | Duration: 8 weeks\nSeats: 28/30 seats left | Next batch: 2026-12-15\nHands-on backend cohort."
+  "courseId": "CRS-02",
+  "title": "Go for Backend",
+  "section": "overview",
+  "overview": {
+    "id": "CRS-02",
+    "title": "Go for Backend",
+    "mode": "Online",
+    "level": "Intermediate",
+    "price": 6499,
+    "currency": "INR",
+    "durationWeeks": 8,
+    "seatsLeft": 28,
+    "seatsTotal": 30,
+    "nextBatchStart": "2026-12-15",
+    "demoAvailable": false,
+    "description": "Hands-on backend cohort."
+  },
+  "batches": null,
+  "nextBatchStart": "2026-12-15",
+  "syllabus": null,
+  "demo": null
 }
 ```
 
-Compact plain text for the requested section only. The `batches` section
-includes each batch ID, schedule and seats so the agent can pass the selected
-`batchId` to `enroll_learner`; use `get_batch` for a specific batch's holidays
-and gated Meet access. Files, learner data, other internal fields, and Meet URLs
-are never returned.
+Structured JSON for the requested section only. The `batches` section includes
+each batch `id`, `name`, `status`, `capacity`, `enrolled`, `seatsLeft`, dates,
+`days`, `startTime`, `durationMinutes`, and `timezone` so the agent can pass the
+selected `batchId` to `enroll_learner`; use `get_batch` for a specific batch's
+holidays and gated Meet access. `syllabus` returns module `order`, `title`, and
+`summary`; `demo` returns `enabled`, `capacity`, `seatsLeft`, and `nextSession`.
+Files, learner data, other internal fields, and Meet URLs are never returned.
 
 ---
 
@@ -474,7 +539,27 @@ must match. Only Live courses are available; unknown/draft batches return
 ```json
 {
   "ok": true,
-  "result": "Go for Backend (CRS-02)\nBatch: Evening Cohort (enrolling) | Batch ID: CRS-02-B1\nSchedule: Mon, Wed, Fri at 19:30 (75 min, Asia/Kolkata)\nDates: 2026-12-15 to 2027-01-26\nSeats: 28/30 left\nNext session: 2026-12-17"
+  "batchId": "CRS-02-B1",
+  "batchName": "Evening Cohort",
+  "status": "enrolling",
+  "courseId": "CRS-02",
+  "courseTitle": "Go for Backend",
+  "mentor": null,
+  "section": "overview",
+  "schedule": {
+    "days": [1, 3, 5],
+    "startTime": "19:30",
+    "durationMinutes": 75,
+    "timezone": "Asia/Kolkata",
+    "startDate": "2026-12-15",
+    "endDate": "2027-01-26",
+    "nextSession": "2026-12-17"
+  },
+  "seats": { "capacity": 30, "enrolled": 2, "seatsLeft": 28 },
+  "holidays": null,
+  "nextSession": "2026-12-17",
+  "access": null,
+  "note": null
 }
 ```
 
@@ -486,16 +571,28 @@ and next session when known. They never include the Meet URL.
 ```json
 {
   "ok": true,
-  "result": "Class access allowed for Evening Cohort (Go for Backend).\nMeet link: https://meet.google.com/...\nSchedule: Mon, Wed, Fri at 19:30 (75 min, Asia/Kolkata)"
+  "batchId": "CRS-02-B1",
+  "batchName": "Evening Cohort",
+  "status": "enrolling",
+  "courseId": "CRS-02",
+  "courseTitle": "Go for Backend",
+  "section": "access",
+  "schedule": { "days": [1, 3, 5], "startTime": "19:30", "durationMinutes": 75 },
+  "access": {
+    "allowed": true,
+    "reason": "Class access allowed for Evening Cohort (Go for Backend).",
+    "meetUrl": "https://meet.google.com/..."
+  }
 }
 ```
 
-The Meet URL is returned only for `section="access"`, and only when the
-conversation phone has an active enrollment in that exact batch and workspace
-policy allows class access (paid order, or `allowClassAccessWithoutPayment`
-for pending). Missing enrollment, blocked pending payment, or a missing
-configured link returns readable `result` text without a URL. `all` lists only
-public sections and directs the agent to call `access` with the phone.
+The Meet URL is returned only inside `access.meetUrl` for `section="access"`,
+and only when `access.allowed` is true: the conversation phone has an active
+enrollment in that exact batch and workspace policy allows class access (paid
+order, or `allowClassAccessWithoutPayment` for pending). Missing enrollment,
+blocked pending payment, or a missing configured link returns `allowed: false`
+with a readable `reason` and `meetUrl: null`. `all` lists only public sections
+and adds a `note` directing the agent to call `access` with the phone.
 
 ---
 
@@ -585,14 +682,19 @@ skipped. No Kipps outbound call is made.
 ```json
 {
   "ok": true,
-  "result": "I've alerted a team member. They'll pick up the chat shortly."
+  "outcome": "assigned",
+  "message": "Escalation esc-... created and assigned to Aarti. They'll pick up the chat shortly.",
+  "escalationId": "esc-...",
+  "status": "assigned",
+  "assignedTo": "Aarti",
+  "phone": "+919876543210"
 }
 ```
 
+`outcome` is `assigned`, `unassigned`, or `rejected` (with `ok: false`).
 When nobody is eligible (everyone away, at capacity, or no tag match), the
 escalation is still recorded as `unassigned` and every active owner/admin is
-alerted, tagged or not. The result says the team was alerted. `idempotencyKey`
-is required;
+alerted, tagged or not. `idempotencyKey` is required;
 retries with the same key reuse the escalation and never send another email.
 Email delivery defaults on. The workspace escalation settings control email
 and dashboard sound. A console email provider logs the mail but cannot deliver
@@ -708,13 +810,15 @@ Input: required `name` (1–120), `phone` (5–40), `email` (valid email, up to 
 Phone comes from the conversation prompt; a supplied identity header must agree.
 The course must be live and demo-enabled; the batch must belong to that course.
 
-Returns `{ "ok": true, "result": "<plain text status and next step>" }`.
-The result includes course title, status and session datetime when configured;
-expected refusals (demo disabled, allowance used, full with waitlist closed)
-also return a plain-text `result` with the next step rather than an error
-envelope. A Meet URL is returned only for approved joiners when
-`demoPolicy.sendJoinLink` is enabled. This call does not send an email or
-WhatsApp message.
+Returns structured JSON:
+`{ ok, outcome, courseId, courseTitle, status, demoSession, meetUrl, message }`.
+`outcome` is one of `approved`, `pending`, `waitlisted`, `rejected`,
+`unavailable`, `allowance_exhausted`, `full`, or `status`; `message` explains
+the status and next step. Expected refusals (demo disabled, allowance used,
+full with waitlist closed) return `ok: true` with their outcome and message
+rather than an error envelope. A Meet URL is returned only for approved joiners
+when `demoPolicy.sendJoinLink` is enabled; otherwise `meetUrl` is `null`. This
+call does not send an email or WhatsApp message.
 
 Creates/reuses a contact and demo joiner without tags, activity events, orders,
 or paid enrollment. Normalized phone + course is the natural idempotency key:
@@ -725,8 +829,8 @@ requests count toward the cap. Capacity 0 means unlimited. Full demos waitlist
 only when `waitlistWhenFull` is enabled; otherwise the result says the demo is
 full and the waitlist is closed. `autoApprove` controls immediate approval.
 Attended history across matching phone records enforces the course allowance
-(0 means unlimited); an exhausted allowance returns a plain-text result so the
-agent can explain it and offer the team.
+(0 means unlimited); an exhausted allowance returns an `allowance_exhausted`
+outcome with a `message` so the agent can explain it and offer the team.
 
 Errors are reserved for call problems: missing/invalid key (401), invalid
 fields (422), invalid/mismatched phone (400), missing/non-live course or

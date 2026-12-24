@@ -43,21 +43,21 @@ Full API docs: `GET /api/docs`.
 | Tool (operation) | Route | Input | Behavior / returns |
 | --- | --- | --- | --- |
 | `ping` (`tool_ping`) | `/ping` | optional `{ message, source }` + any extra fields | Verifies key, echoes redacted headers/body and conversation identity; discovery probe |
-| `search_courses` (`tool_search_courses`) | `/courses/search` | `{ query?, mode?, level?, category? }` | Compact plain text for up to 5 live courses: id, title, mode, level, price, duration, seats, next batch, free-demo hint |
-| `get_course` (`tool_get_course`) | `/courses/get` | `{ courseId, section? }` | One section (`overview` / `batches` / `syllabus` / `demo` / `all`) as compact text; never returns files, learner data, or Meet URLs |
-| `get_batch` | `/batch` | `{ batchId, phone?, section? }` | Public batch schedule/holidays/seats; `section="access"` returns Meet URL only when phone has active enrollment in that batch and access policy allows it |
-| `get_learner_context` | `/get_learner_context` | `{ phone? }` (phone-locked) | Phone-scoped learner context across courses/enrollments/payments/refunds/demand |
-| `request_demo` | `/request_demo` | name, phone, email, courseId, batchId?, note? | Idempotent demo registration; reservation/approval/cap policy; returns readable status/next-step text (expected refusals as ok result) |
+| `search_courses` (`tool_search_courses`) | `/courses/search` | `{ query?, mode?, level?, category? }` | Structured JSON for up to 5 live courses (`id`, `title`, `mode`, `level`, `price`, `durationWeeks`, seats, `nextBatchStart`, `demoAvailable`, `description`); `message` when empty |
+| `get_course` (`tool_get_course`) | `/courses/get` | `{ courseId, section? }` | Structured JSON for one section (`overview` / `batches` / `syllabus` / `demo` / `all`); never returns files, learner data, or Meet URLs |
+| `get_batch` | `/batch` | `{ batchId, phone?, section? }` | Structured JSON: public batch schedule/holidays/seats; `section="access"` returns `access.meetUrl` only when phone has active enrollment in that batch and access policy allows it |
+| `get_learner_context` | `/get_learner_context` | `{ phone? }` (phone-locked) | Structured JSON phone-scoped learner context across courses/enrollments/payments/refunds; default `format="json"` (`format="text"` opt-in) |
+| `request_demo` | `/request_demo` | name, phone, email, courseId, batchId?, note? | Idempotent demo registration; structured JSON with `outcome`, `status`, `demoSession`, `meetUrl`, `message` (expected refusals as ok outcome) |
 | `enroll_learner` | `/enroll_learner` | name, phone?, email, courseId, batchId?, idempotencyKey? | Single enrollment write: new learner creates order + link; existing unpaid registration reuses/refreshes the link; already-paid returns `already_enrolled` with payment confirmed |
 | `create_order` | `/create_order` | phone?, courseId, batchId?, idempotencyKey? | Legacy server-only compatibility route — do not expose to Kipps; `enroll_learner` covers it |
 | `check_payment_status` | `/check_payment_status` | phone?, courseId or orderId | Phone-locked order status (`pending`/`paid`/`failed`/`cancelled`), paid amount, expiry, summary; webhook truth only |
 | `regenerate_payment_link` | `/regenerate_payment_link` | phone?, courseId or orderId | Optional server-only helper for a fresh link; not exposed to Kipps — `enroll_learner` already refreshes pending/failed links within policy |
 | `join_waitlist` (`tool_join_waitlist`) | `/waitlist` | topic, phone?, preferredMode?, level?, budgetMax?, notes?, interestLevel? | Merges matching demand topic, one entry per learner+topic, bumps ask count, applies wishlist tag; call only when no live course matches |
-| `create_refund_request` | `/create_refund_request` | phone?, orderId/courseId, reason, details?, idempotencyKey? | Opens a refund claim for human review; policy checks (window, progress, amount gate) |
-| `get_refund_status` | `/refund_status` | phone?, courseId/orderId | Phone-locked refund claim status + next step |
-| `request_team_help` | `/team_help` | phone, request, email?, category?, idempotencyKey? | Durable request for a teammate; retries with same key/payload do not duplicate |
-| `escalate_conversation` | `/escalate_conversation` | phone, summary, tags/priority, idempotencyKey? | Routes to the best available teammate; creates notification + signed email action links |
-| `report_internal_issue` | `/report_issue` | issue, category, severity?, courseId?, batchId?, phone? | Records an internal issue in the team activity feed with a reference; continue helping the learner |
+| `create_refund_request` | `/create_refund_request` | phone?, orderId/courseId, reason, details?, idempotencyKey? | Structured JSON (`outcome`, `message`, `claim`, `notes`); opens a refund claim for human review; policy checks (window, progress, amount gate) |
+| `get_refund_status` | `/refund_status` | phone, requestId? | Structured JSON phone-locked refund claim status (`outcome`, `claims`, `notes`) + next step |
+| `request_team_help` | `/team_help` | phone, request, email?, category?, idempotencyKey? | Structured JSON (`outcome`, `requestId`, `status`, `message`); retries with same key/payload do not duplicate |
+| `escalate_conversation` | `/escalate_conversation` | phone, summary, tags/priority, idempotencyKey? | Structured JSON (`outcome`, `message`, `escalationId`, `status`, `assignedTo`); routes to the best available teammate; creates notification + signed email action links |
+| `report_internal_issue` | `/report_issue` | issue, category, severity?, courseId?, batchId?, phone? | Structured JSON (`outcome`, `reference`, `message`); records an internal issue in the team activity feed with a reference; continue helping the learner |
 
 ## 🚧 Contract designed, not implemented
 

@@ -51,6 +51,19 @@ def _b64decode(value: str) -> bytes:
     return base64.urlsafe_b64decode(value + padding)
 
 
+def _b64decode_strict(value: str) -> bytes:
+    """Decode URL-safe base64 and reject non-canonical trailing bits.
+
+    A shorter-than-4-byte-multiple base64 string can have nonzero padding bits
+    that decoders ignore, so two different strings can decode to the same bytes.
+    Rejecting non-canonical encodings keeps signatures tamper-evident.
+    """
+    raw = _b64decode(value)
+    if _b64encode(raw) != value:
+        raise ValueError("Non-canonical base64 encoding")
+    return raw
+
+
 def _secret(config: Settings) -> bytes:
     configured = config.email_link_secret.strip()
     if configured:
@@ -103,9 +116,9 @@ def sign_escalation_action(
 def verify_escalation_action(config: Settings, token: str) -> EscalationLinkToken:
     try:
         encoded, signature = token.split(".", 1)
-        payload = _b64decode(encoded)
-        provided = _b64decode(signature)
-        expected = _b64decode(_sign(config, payload))
+        payload = _b64decode_strict(encoded)
+        provided = _b64decode_strict(signature)
+        expected = _b64decode_strict(_sign(config, payload))
     except EmailLinkConfigError:
         raise
     except Exception as exc:  # malformed base64 / missing separator

@@ -4,14 +4,17 @@ All tools in this folder are OpenAI-style function JSON. Kipps calls them as
 `POST` with a JSON body and authenticates with
 `Authorization: Bearer <KFLOW_TOOL_API_KEY>` (or `X-API-Key`).
 
-Agent-facing responses should be compact text:
+Agent-facing responses are structured JSON (temporary format while Kipps
+WhatsApp formatting is stabilised):
 
 ```json
-{ "ok": true, "result": "..." }
+{ "ok": true, "outcome": "...", "message": "...", "notes": [] }
 ```
 
-Some tools return a structured object with a `summary` (for example
-`check_payment_status` and `enroll_learner`); read the summary first.
+Some tools also include a short `summary` (for example `check_payment_status`,
+`enroll_learner`, and `join_waitlist`); read `message`/`summary` first and use
+the structured fields as data. Each tool's exact response shape is documented in
+its `kipps-config/tools/*.json` file.
 
 ## Learner identity and prompt variables
 
