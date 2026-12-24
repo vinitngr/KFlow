@@ -25,5 +25,5 @@ async def escalate_conversation(
 
         if isinstance(error, ApiError):
             db.rollback()
-            return EscalateOutput(ok=False, result=error.message)
+            return EscalateOutput(ok=False, outcome="rejected", message=error.message)
         raise

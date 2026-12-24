@@ -15,4 +15,10 @@ class ToolDemoRequest(BaseModel):
 
 class ToolDemoResponse(BaseModel):
     ok: bool = True
-    result: str
+    outcome: str
+    courseId: str | None = None
+    courseTitle: str | None = None
+    status: str | None = None
+    demoSession: str | None = None
+    meetUrl: str | None = None
+    message: str

@@ -1,8 +1,8 @@
-"""Agent-facing text for refund status and refund intake tools.
+"""Agent-facing structured results for refund status and refund intake tools.
 
-The database rows stay the source of truth; these renderers flatten the
-learner-safe fields into a short brief. Internal review notes, proof details,
-contact identifiers and other chats' claims never appear here.
+The database rows stay the source of truth; these builders expose only the
+learner-safe fields as JSON. Internal review notes, proof details, contact
+identifiers and other chats' claims never appear here.
 """
 
 from __future__ import annotations
@@ -11,7 +11,8 @@ from datetime import datetime
 
 from kflow_db import RefundRequest
 
-_MONTHS = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
+from kflow_api.schemas.refunds import RefundClaimOut, RefundToolResult
+
 _STATUS = {
     "AI_TRIAGE": ("received", "The request was received and is being checked."),
     "MANUAL_REVIEW": ("in review", "The team is reviewing your request."),
@@ -61,58 +62,38 @@ _PROBLEMS = {
 }
 
 
-def _day(value: datetime) -> str:
-    return f"{value.day} {_MONTHS[value.month - 1]} {value.year}"
-
-
-def _stamp(value: datetime) -> str:
-    return f"{_day(value)} {value:%H:%M} UTC"
-
-
-def _money(amount: int) -> str:
-    return f"₹{amount:,}"
-
-
-def _short(text: str, limit: int = 160) -> str:
+def _short(text: str | None, limit: int = 160) -> str:
     clean = " ".join((text or "").split())
     if len(clean) <= limit:
         return clean
     return clean[: limit - 1].rstrip() + "…"
 
 
-def _status_line(row: RefundRequest) -> tuple[str, str]:
+def _status_label(row: RefundRequest) -> tuple[str, str]:
     return _STATUS.get(row.status, (row.status, "Ask the team for the current status."))
 
 
-def _reason_text(row: RefundRequest) -> str:
-    label = _REASON.get(row.reason_code, row.reason_code or "other")
-    reason = _short(row.reason)
-    return f"{label} — {reason}" if reason else label
-
-
-def _claim_details(row: RefundRequest) -> list[str]:
-    label, next_step = _status_line(row)
-    lines = [
-        f"   status: {label} ({row.status})",
-        f"   submitted: {_stamp(row.created_at)}",
-    ]
-    if row.status == "IN_PROCESS" and row.approved_at is not None:
-        lines.append(f"   approved: {_day(row.approved_at)}")
-    if row.status == "COMPLETED" and row.paid_at is not None:
-        lines.append(f"   completed on record: {_day(row.paid_at)}")
-    if row.order_id:
-        lines.append(f"   order: {row.order_id}")
-    else:
-        lines.append("   order: not matched yet")
-    if row.amount is not None:
-        lines.append(f"   amount: {_money(row.amount)} (matched paid order)")
-    else:
-        lines.append("   amount: not confirmed yet")
-    lines.append(f"   reason given: {_reason_text(row)}")
+def _claim_out(row: RefundRequest) -> RefundClaimOut:
+    label, next_step = _status_label(row)
+    decision = None
     if row.status == "DECLINED" and (row.decision_note or "").strip():
-        lines.append(f"   decision reason: {_short(row.decision_note, 200)}")
-    lines.append(f"   next step: {next_step}")
-    return lines
+        decision = _short(row.decision_note, 200)
+    return RefundClaimOut(
+        refundId=row.id,
+        courseTitle=row.course_title or "Course not specified",
+        status=row.status,
+        statusLabel=label,
+        nextStep=next_step,
+        submittedAt=row.created_at,
+        approvedAt=row.approved_at,
+        completedAt=row.paid_at if row.status == "COMPLETED" else None,
+        orderId=row.order_id or None,
+        amount=row.amount,
+        currency="INR",
+        reasonCode=row.reason_code or None,
+        reason=_short(row.reason) or None,
+        decisionReason=decision,
+    )
 
 
 def _status_notes(rows: list[RefundRequest]) -> list[str]:
@@ -140,48 +121,56 @@ def _status_notes(rows: list[RefundRequest]) -> list[str]:
     return notes
 
 
-def _finish(lines: list[str], notes: list[str]) -> str:
-    while lines and not lines[-1]:
-        lines.pop()
-    lines.extend(["", "Notes for the agent:", *(f"- {note}" for note in notes)])
-    return "\n".join(lines)
+def _result_for_problem(kind: str) -> RefundToolResult:
+    try:
+        message, notes = _PROBLEMS[kind]
+    except KeyError as exc:
+        raise ValueError(f"Unknown refund problem kind: {kind}") from exc
+    return RefundToolResult(
+        outcome=kind,  # type: ignore[arg-type]
+        message=message,
+        notes=list(notes),
+    )
 
 
-def render_refund_status(
+def problem_result(kind: str) -> RefundToolResult:
+    return _result_for_problem(kind)
+
+
+def status_result(
     rows: list[RefundRequest], *, phone: str, request_id: str | None, at: datetime,
-) -> str:
-    stamp = _stamp(at)
+) -> RefundToolResult:
     if not rows:
         if request_id:
-            lines = [
-                f"No refund request with ID {request_id} was found for this conversation.",
-                f"As of {stamp}.",
-            ]
-            notes = [
-                "Do not reveal whether that ID exists for another learner or conversation.",
-                "If the learner expected a claim, call get_refund_status without requestId to check this conversation's claims.",
-            ]
-        else:
-            lines = [f"No refund request found for this conversation ({phone}).", f"As of {stamp}."]
-            notes = [
+            return RefundToolResult(
+                outcome="not_found",
+                message=f"No refund request with ID {request_id} was found for this conversation.",
+                notes=[
+                    "Do not reveal whether that ID exists for another learner or conversation.",
+                    "If the learner expected a claim, call get_refund_status without requestId to check this conversation's claims.",
+                ],
+            )
+        return RefundToolResult(
+            outcome="not_found",
+            message="No refund request found for this conversation.",
+            notes=[
                 "No refund claim is on record for this conversation — do not say a refund is in progress.",
                 "Only call create_refund_request if the learner clearly asks for a refund and names the course or order.",
-            ]
-        return _finish(lines, notes)
+            ],
+        )
     count = f"{len(rows)} claim" + ("" if len(rows) == 1 else "s")
-    lines = [f"Refund status for {phone} | {count} | as of {stamp}", ""]
-    for index, row in enumerate(rows, start=1):
-        lines.append(f"{index}) {row.id} — {row.course_title or 'Course not specified'}")
-        lines.extend(_claim_details(row))
-        if index < len(rows):
-            lines.append("")
-    return _finish(lines, _status_notes(rows))
+    return RefundToolResult(
+        outcome="status",
+        message=f"Refund status for {phone}: {count}.",
+        claims=[_claim_out(row) for row in rows],
+        notes=_status_notes(rows),
+    )
 
 
-def render_refund_created(row: RefundRequest, *, created: bool, at: datetime) -> str:
+def created_result(row: RefundRequest, *, created: bool, at: datetime) -> RefundToolResult:
     title = row.course_title or "Course not specified"
+    claim = _claim_out(row)
     if created:
-        lines = [f"Refund request {row.id} recorded — {title}", f"As of {_stamp(at)}", ""]
         notes = [
             "Request recorded for human review — do not promise approval, an amount, or a settlement date.",
             "No automatic WhatsApp confirmation was sent.",
@@ -191,24 +180,26 @@ def render_refund_created(row: RefundRequest, *, created: bool, at: datetime) ->
                 "No paid order is matched yet — the team must verify the purchase; do not tell the learner it is approved or matched."
             )
         notes.extend(_status_notes([row]))
-    else:
-        lines = [
-            f"Refund request {row.id} — {title}",
-            "This conversation already has a refund request for this purchase — no new request was created.",
-            f"As of {_stamp(at)}",
-            "",
-        ]
-        notes = [
-            "Tell the learner the existing claim is already with the team; do not submit another request for the same purchase.",
-            *_status_notes([row]),
-        ]
-    lines.extend(_claim_details(row))
-    return _finish(lines, notes)
-
-
-def render_refund_problem(kind: str) -> str:
-    try:
-        headline, notes = _PROBLEMS[kind]
-    except KeyError as exc:
-        raise ValueError(f"Unknown refund problem kind: {kind}") from exc
-    return "\n".join([headline, "", "Notes for the agent:", *(f"- {note}" for note in notes)])
+        return RefundToolResult(
+            outcome="created",
+            message=f"Refund request {row.id} recorded — {title}.",
+            refundId=row.id,
+            courseTitle=title,
+            claim=claim,
+            notes=notes,
+        )
+    notes = [
+        "Tell the learner the existing claim is already with the team; do not submit another request for the same purchase.",
+        *_status_notes([row]),
+    ]
+    return RefundToolResult(
+        outcome="existing",
+        message=(
+            f"Refund request {row.id} — {title}. This conversation already has a refund request "
+            "for this purchase — no new request was created."
+        ),
+        refundId=row.id,
+        courseTitle=title,
+        claim=claim,
+        notes=notes,
+    )

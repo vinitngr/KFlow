@@ -176,15 +176,16 @@ def get_learner_context(
             match.hasMoreRefunds = len(rs) > HISTORY_LIMIT
         notes.extend(agent_notes(course.title, enrollments_out, demos_out, payments_out, refunds_out))
         matches.append(match)
-    response = ToolLearnerContextResponse(
-        found=bool(matches), matches=matches, hasMore=has_more, asOf=utcnow(),
-        summary=(f"Found {len(matches)} matching course record(s) for this conversation."
-                 if matches else "No matching stored course records for this conversation."),
-    )
     if not matches:
         notes = ["No stored records — treat this as a new learner; an empty result does not prove they never paid."]
     if has_more:
         notes.append("More course records exist than shown — narrow with query or courseId before a write action.")
+    response = ToolLearnerContextResponse(
+        found=bool(matches), matches=matches, hasMore=has_more, asOf=utcnow(),
+        summary=(f"Found {len(matches)} matching course record(s) for this conversation."
+                 if matches else "No matching stored course records for this conversation."),
+        notes=notes[:8],
+    )
     if payload.format == "text":
         response.result = render_learner_context(response, phone=phone, notes=notes)
         response.matches = None

@@ -32,4 +32,6 @@ class ToolInternalIssueRequest(BaseModel):
 
 class ToolInternalIssueResult(BaseModel):
     ok: Literal[True] = True
-    result: str
+    outcome: str = "reported"
+    reference: str | None = None
+    message: str

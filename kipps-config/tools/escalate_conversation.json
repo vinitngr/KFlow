@@ -2,7 +2,7 @@
   "type": "function",
   "function": {
     "name": "escalate_conversation",
-    "description": "Escalate to an available human teammate when the learner explicitly asks for a person or the issue needs human judgment. Use the conversation phone from the prompt, a concise factual summary, and relevant tags; reuse the same idempotencyKey on retries. Read result and assignedTo, then tell the learner whether it was assigned to a named teammate or sent to the admin team. Never promise an exact pickup time.",
+    "description": "Escalate to an available human teammate when the learner explicitly asks for a person or the issue needs human judgment. Use the conversation phone from the prompt, a concise factual summary, and relevant tags; reuse the same idempotencyKey on retries. Read outcome, message, and assignedTo, then tell the learner whether it was assigned to a named teammate or sent to the admin team. Never promise an exact pickup time.",
     "parameters": {
       "type": "object",
       "properties": {
@@ -51,7 +51,8 @@
     "body": "JSON object with the tool arguments",
     "auth": "Authorization: Bearer <KFLOW_TOOL_API_KEY> (or X-API-Key)",
     "response": {
-      "shape": "{ \"ok\": true, \"result\": \"...\" }"
+      "shape": "{ \"ok\": true, \"outcome\": \"assigned|unassigned|rejected\", \"message\": \"...\", \"escalationId\": \"...\", \"status\": \"assigned\", \"assignedTo\": \"...\", \"phone\": \"+91...\" }",
+      "format": "Structured JSON confirmation. outcome=assigned means a teammate was notified; outcome=unassigned means the admin team was alerted and will follow up; outcome=rejected means the request could not be recorded (ok=false). Never promise an exact pickup time or reveal staff details."
     }
   }
 }

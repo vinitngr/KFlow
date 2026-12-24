@@ -26,7 +26,7 @@ def test_course_tools_reject_an_unknown_key(client: TestClient) -> None:
     assert response.status_code == 401
 
 
-def test_search_only_returns_live_courses_with_plain_text_summary(admin_client: TestClient) -> None:
+def test_search_only_returns_live_courses_as_structured_json(admin_client: TestClient) -> None:
     draft = create_course(
         admin_client,
         title="Spoken English Draft",
@@ -53,19 +53,24 @@ def test_search_only_returns_live_courses_with_plain_text_summary(admin_client: 
     assert response.status_code == 200, response.text
     body = response.json()
     assert body["ok"] is True
-    result = body["result"]
-    assert result.startswith(f"{live['id']} — Spoken English for Interviews")
-    assert "Mode: Online" in result
-    assert "Level: Beginner" in result
-    assert "Price: ₹2999" in result
-    assert "Duration: 6 weeks" in result
-    assert "Seats: 30/30 seats left" in result
-    assert "Next batch: 2026-12-15" in result
-    assert "Practice spoken English for job interviews." in result
-    assert "Free demo available: yes" in result
-    assert draft["id"] not in result
-    assert "meet.google.com" not in result
-    assert "Course-syllabus.pdf" not in result
+    assert body["message"] is None
+    assert [course["id"] for course in body["courses"]] == [live["id"]]
+    course = body["courses"][0]
+    assert course["id"] == live["id"]
+    assert course["title"] == "Spoken English for Interviews"
+    assert course["mode"] == "Online"
+    assert course["level"] == "Beginner"
+    assert course["price"] == 2999
+    assert course["currency"] == "INR"
+    assert course["durationWeeks"] == 6
+    assert course["seatsLeft"] == 30
+    assert course["seatsTotal"] == 30
+    assert course["nextBatchStart"] == "2026-12-15"
+    assert course["demoAvailable"] is True
+    assert course["description"] == "Practice spoken English for job interviews."
+    assert draft["id"] not in response.text
+    assert "meet.google.com" not in response.text
+    assert "Course-syllabus.pdf" not in response.text
 
 
 def test_search_ranks_with_soft_hints_and_filters_mode(admin_client: TestClient) -> None:
@@ -92,28 +97,32 @@ def test_search_ranks_with_soft_hints_and_filters_mode(admin_client: TestClient)
         "/api/tools/courses/search",
         json={"category": "Language"},
         headers=headers,
-    ).json()["result"]
-    assert ranked.index(language["id"]) < ranked.index(tech["id"])
+    ).json()
+    ranked_ids = [course["id"] for course in ranked["courses"]]
+    assert ranked_ids.index(language["id"]) < ranked_ids.index(tech["id"])
 
     # Mode is a hard filter.
     online = admin_client.post(
         "/api/tools/courses/search",
         json={"mode": "online"},
         headers=headers,
-    ).json()["result"]
-    assert language["id"] in online
-    assert tech["id"] not in online
+    ).json()
+    online_ids = [course["id"] for course in online["courses"]]
+    assert language["id"] in online_ids
+    assert tech["id"] not in online_ids
 
     empty = admin_client.post(
         "/api/tools/courses/search",
         json={"query": "kubernetes", "mode": "Online"},
         headers=headers,
-    ).json()["result"]
-    assert empty.startswith('No live courses match "kubernetes"')
-    assert "waitlist" in empty
+    ).json()
+    assert empty["ok"] is True
+    assert empty["courses"] == []
+    assert empty["message"].startswith('No live courses match "kubernetes"')
+    assert "waitlist" in empty["message"]
 
 
-def test_get_course_sections_are_compact_and_hide_meet_urls(admin_client: TestClient) -> None:
+def test_get_course_sections_are_structured_and_hide_meet_urls(admin_client: TestClient) -> None:
     course = create_course(admin_client, publish=True)
     batch_id = course["batches"][0]["id"]
     for phone in ("+919999999991", "+919999999992"):
@@ -131,54 +140,77 @@ def test_get_course_sections_are_compact_and_hide_meet_urls(admin_client: TestCl
         headers=headers,
     )
     assert overview.status_code == 200, overview.text
-    overview_text = overview.json()["result"]
-    assert overview_text.startswith(f"{course['id']} — Applied AI Workflows for Ops Teams")
-    assert "Seats: 28/30 seats left" in overview_text
-    assert "Next batch: 2026-12-15" in overview_text
-    assert "Free demo available: yes" in overview_text
-    assert "meet.google.com" not in overview_text
+    overview_body = overview.json()
+    assert overview_body["courseId"] == course["id"]
+    assert overview_body["title"] == "Applied AI Workflows for Ops Teams"
+    assert overview_body["section"] == "overview"
+    over = overview_body["overview"]
+    assert over["seatsLeft"] == 28
+    assert over["seatsTotal"] == 30
+    assert over["nextBatchStart"] == "2026-12-15"
+    assert over["demoAvailable"] is True
+    assert overview_body["nextBatchStart"] == "2026-12-15"
+    assert overview_body["batches"] is None
+    assert "meet.google.com" not in overview.text
 
-    batches = admin_client.post(
+    batches_response = admin_client.post(
         "/api/tools/courses/get",
         json={"courseId": course["id"], "section": "batches"},
         headers=headers,
-    ).json()["result"]
-    assert "Next batch: 2026-12-15" in batches
-    assert "Evening Cohort (enrolling)" in batches
-    assert f"Batch ID: {batch_id}" in batches
-    assert "2026-12-15 to 2027-01-26" in batches
-    assert "Mon, Wed, Fri at 19:30" in batches
-    assert "28/30 seats left" in batches
-    assert "meet.google.com" not in batches
+    )
+    batches = batches_response.json()
+    assert batches["nextBatchStart"] == "2026-12-15"
+    assert batches["overview"] is None
+    batch = batches["batches"][0]
+    assert batch["id"] == batch_id
+    assert batch["name"] == "Evening Cohort"
+    assert batch["status"] == "enrolling"
+    assert batch["capacity"] == 30
+    assert batch["seatsLeft"] == 28
+    assert batch["startDate"] == "2026-12-15"
+    assert batch["endDate"] == "2027-01-26"
+    assert batch["days"] == [1, 3, 5]
+    assert batch["startTime"] == "19:30"
+    assert batch["durationMinutes"] == 75
+    assert batch["timezone"] == "Asia/Kolkata"
+    assert "meet.google.com" not in batches_response.text
 
-    syllabus = admin_client.post(
+    syllabus_response = admin_client.post(
         "/api/tools/courses/get",
         json={"courseId": course["id"], "section": "syllabus"},
         headers=headers,
-    ).json()["result"]
-    assert "1. Foundations & setup — Core concepts and environment walkthrough." in syllabus
-    assert "meet.google.com" not in syllabus
+    )
+    syllabus = syllabus_response.json()
+    module = syllabus["syllabus"][0]
+    assert module["order"] == 0
+    assert module["title"] == "Foundations & setup"
+    assert module["summary"] == "Core concepts and environment walkthrough."
+    assert "meet.google.com" not in syllabus_response.text
 
-    demo = admin_client.post(
+    demo_response = admin_client.post(
         "/api/tools/courses/get",
         json={"courseId": course["id"], "section": "demo"},
         headers=headers,
-    ).json()["result"]
-    assert "Demo class: available" in demo
-    assert "Capacity: 25 | Seats left: 25/25" in demo
-    assert "meet.google.com" not in demo
+    )
+    demo = demo_response.json()
+    assert demo["demo"]["enabled"] is True
+    assert demo["demo"]["capacity"] == 25
+    assert demo["demo"]["seatsLeft"] == 25
+    assert "meet.google.com" not in demo_response.text
 
-    full = admin_client.post(
+    full_response = admin_client.post(
         "/api/tools/courses/get",
         json={"courseId": course["id"], "section": "all"},
         headers=headers,
-    ).json()["result"]
-    assert "Overview:" in full
-    assert "Batches:" in full
-    assert "Syllabus:" in full
-    assert "Demo class:" in full
-    assert "Course-syllabus.pdf" not in full
-    assert "meet.google.com" not in full
+    )
+    full = full_response.json()
+    assert full["section"] == "all"
+    assert full["overview"] is not None
+    assert full["batches"]
+    assert full["syllabus"]
+    assert full["demo"] is not None
+    assert "Course-syllabus.pdf" not in full_response.text
+    assert "meet.google.com" not in full_response.text
 
 
 def test_course_tool_never_returns_a_draft(admin_client: TestClient) -> None:

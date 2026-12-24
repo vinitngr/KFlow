@@ -90,7 +90,10 @@ def record_team_request(
                 "Idempotency key was already used for a different request",
             )
         return ToolTeamRequestResult(
-            result=f"Request {existing.id} is logged for team follow-up. No outcome or timeline is promised."
+            outcome="idempotent",
+            requestId=existing.id,
+            status=existing.status,
+            message=f"Request {existing.id} is logged for team follow-up. No outcome or timeline is promised.",
         )
 
     contact = find_contact_by_phone(db, phone)
@@ -108,7 +111,10 @@ def record_team_request(
     db.commit()
     db.refresh(row)
     return ToolTeamRequestResult(
-        result=f"Request {row.id} is logged for team follow-up. No outcome or timeline is promised."
+        outcome="logged",
+        requestId=row.id,
+        status=row.status,
+        message=f"Request {row.id} is logged for team follow-up. No outcome or timeline is promised.",
     )
 
 

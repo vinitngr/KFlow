@@ -55,8 +55,9 @@ def report_internal_issue(
     )
     ref = getattr(event, "id", None) or "logged"
     return ToolInternalIssueResult(
-        result=(
+        reference=str(ref),
+        message=(
             f"Internal issue reported (ref: {ref}). "
             "The team can review it in KFlow activity. Continue helping the learner."
-        )
+        ),
     )

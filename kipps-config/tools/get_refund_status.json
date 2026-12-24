@@ -19,7 +19,9 @@
           "description": "Optional refund claim ID to check a specific claim."
         }
       },
-      "required": ["phone"],
+      "required": [
+        "phone"
+      ],
       "additionalProperties": false
     }
   },
@@ -29,8 +31,8 @@
     "body": "JSON object with the tool arguments",
     "auth": "Authorization: Bearer <KFLOW_TOOL_API_KEY> (or X-API-Key)",
     "response": {
-      "shape": "{ \"ok\": true, \"result\": \"...\" }",
-      "format": "Plain text: one line per matching claim with its ID and status only."
+      "shape": "{ \"ok\": true, \"outcome\": \"status|not_found|phone_mismatch\", \"message\": \"...\", \"claims\": [{\"refundId\":\"RFD-...\",\"courseTitle\":\"...\",\"status\":\"MANUAL_REVIEW\",\"statusLabel\":\"in review\",\"nextStep\":\"...\",\"submittedAt\":\"...\",\"orderId\":\"...\",\"amount\":2999,\"currency\":\"INR\",\"reasonCode\":\"...\",\"reason\":\"...\",\"decisionReason\":null}], \"notes\": [\"...\"] }",
+      "format": "Structured JSON. Claims are learner-safe only. No internal notes/proof/contact IDs. Use message/notes for what to tell the learner; do not promise approval/amount/date."
     }
   }
 }

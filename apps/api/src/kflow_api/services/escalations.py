@@ -85,7 +85,8 @@ def _result(escalation: Escalation, assigned_name: str | None = None) -> Escalat
     else:
         msg = f"Escalation {escalation.id} created (unassigned). The admin team was alerted and will follow up shortly."
     return EscalateOutput(
-        result=msg,
+        outcome="assigned" if escalation.assigned_user_id else "unassigned",
+        message=msg,
         escalationId=escalation.id,
         status=escalation.status,
         assignedTo=assigned_name,

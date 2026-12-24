@@ -64,8 +64,8 @@
     "body": "JSON object with the tool arguments",
     "auth": "Authorization: Bearer <KFLOW_TOOL_API_KEY> (or X-API-Key)",
     "response": {
-      "shape": "{ \"ok\": true, \"result\": \"...\" }",
-      "format": "Compact JSON with a short human-friendly `summary` confirmation (e.g. waitlist saved, repeat ask count, or matched course title/ID). Also includes `status`, `demandId`, `asks`, `askCount`, `interestLevel`, `waitlistCount`."
+      "shape": "{ \"ok\": true, \"action\": \"created|merged|updated|matched_course|existing\", \"demandId\": \"...\", \"topic\": \"...\", \"status\": \"detected\", \"asks\": 1, \"askCount\": 1, \"interestLevel\": \"casual\", \"waitlistCount\": 1, \"addedToWaitlist\": true, \"matchedCourse\": null, \"summary\": \"...\" }",
+      "format": "Structured JSON with a short summary. Also includes action/status/asks/askCount/interestLevel/waitlistCount/matchedCourse. Do not promise alerts, launch date, discount, or timeline."
     }
   }
 }

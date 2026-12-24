@@ -78,8 +78,8 @@
     "body": "JSON object with the tool arguments",
     "auth": "Authorization: Bearer <KFLOW_TOOL_API_KEY> (or X-API-Key)",
     "response": {
-      "shape": "{ \"ok\": true, \"result\": \"...\" }",
-      "format": "Plain text: the created (or existing) claim id, course/order, amount, and current status. Include the policy-driven next step (e.g. 'under review', 'needs proof') and a line telling the agent NOT to promise approval or a refund date."
+      "shape": "{ \"ok\": true, \"outcome\": \"created|existing|phone_mismatch|missing_reference|foreign_claim|conflict\", \"message\": \"...\", \"refundId\": \"RFD-...\", \"courseTitle\": \"...\", \"claim\": {...}, \"notes\": [\"...\"] }",
+      "format": "Structured JSON. Records or returns existing claim for this conversation only. Never leaks another conversation's claim details. notes/message tell the agent not to promise approval or refund date."
     }
   }
 }

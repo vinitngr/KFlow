@@ -162,9 +162,41 @@ class RefundOptions(BaseModel):
     courses: list[RefundCourseOption]
 
 
+class RefundClaimOut(BaseModel):
+    refundId: str
+    courseTitle: str
+    status: str
+    statusLabel: str
+    nextStep: str
+    submittedAt: datetime
+    approvedAt: datetime | None = None
+    completedAt: datetime | None = None
+    orderId: str | None = None
+    amount: int | None = None
+    currency: str = "INR"
+    reasonCode: str | None = None
+    reason: str | None = None
+    decisionReason: str | None = None
+
+
 class RefundToolResult(BaseModel):
     ok: bool = True
-    result: str
+    outcome: Literal[
+        "created",
+        "existing",
+        "status",
+        "not_found",
+        "phone_mismatch",
+        "missing_reference",
+        "foreign_claim",
+        "conflict",
+    ]
+    message: str
+    notes: list[str] = Field(default_factory=list)
+    refundId: str | None = None
+    courseTitle: str | None = None
+    claim: RefundClaimOut | None = None
+    claims: list[RefundClaimOut] = Field(default_factory=list)
 
 
 class RefundStatusRequest(BaseModel):

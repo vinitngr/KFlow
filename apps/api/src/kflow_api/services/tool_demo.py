@@ -19,34 +19,48 @@ from kflow_api.services.tool_payments import tool_phone
 def _result(course: Course, joiner: DemoJoiner, send_link: bool) -> ToolDemoResponse:
     title = course.title
     session = (
-        f" Demo session: {course.demo_next_session.strftime('%Y-%m-%d %H:%M')}."
-        if course.demo_next_session else ""
+        course.demo_next_session.strftime("%Y-%m-%d %H:%M")
+        if course.demo_next_session else None
     )
+    outcome = joiner.status if joiner.status in {"approved", "pending", "waitlisted", "rejected"} else "status"
+    meet_url: str | None = None
     if joiner.status == "approved":
-        text = (
+        message = (
             f"Your demo registration for {title} is approved and your seat is confirmed."
-            f"{session}"
+            + (f" Demo session: {session}." if session else "")
         )
         if send_link and course.demo_meet_url:
-            text += f" Join link: {course.demo_meet_url}"
+            meet_url = course.demo_meet_url
+            message += " Share the join link from meetUrl."
         else:
-            text += " The team will share the joining details."
+            message += " The team will share the joining details."
     elif joiner.status == "pending":
-        text = (
-            f"Your demo request for {title} is pending team approval.{session} "
-            "No Meet link is available yet; the team will confirm your seat and share "
-            "joining details."
+        message = (
+            f"Your demo request for {title} is pending team approval."
+            + (f" Demo session: {session}." if session else "")
+            + " No Meet link is available yet; the team will confirm your seat and share joining details."
         )
     elif joiner.status == "waitlisted":
-        text = (
+        message = (
             f"The demo for {title} is currently full, so you are on the waitlist. "
             "The team will contact you if a seat opens up."
         )
     elif joiner.status == "rejected":
-        text = f"Your demo request for {title} was rejected. Contact the team for help."
+        message = f"Your demo request for {title} was rejected. Contact the team for help."
     else:
-        text = f"{title}: demo status {joiner.status}.{session}"
-    return ToolDemoResponse(result=text)
+        message = (
+            f"{title}: demo status {joiner.status}."
+            + (f" Demo session: {session}." if session else "")
+        )
+    return ToolDemoResponse(
+        outcome=outcome,
+        courseId=course.id,
+        courseTitle=title,
+        status=joiner.status,
+        demoSession=session,
+        meetUrl=meet_url,
+        message=message,
+    )
 
 
 def request_demo(db: Session, settings: Settings, payload: ToolDemoRequest,
@@ -61,7 +75,10 @@ def request_demo(db: Session, settings: Settings, payload: ToolDemoRequest,
     course = live_course_or_404(db, payload.courseId)
     if not course.demo_enabled:
         return ToolDemoResponse(
-            result=(
+            outcome="unavailable",
+            courseId=course.id,
+            courseTitle=course.title,
+            message=(
                 f"{course.title} does not currently offer a demo class. "
                 "You can share course details or contact the team."
             ),
@@ -77,7 +94,10 @@ def request_demo(db: Session, settings: Settings, payload: ToolDemoRequest,
                    for row in own)
     if demo_allowance_exhausted(attended, course.demo_max_per_learner):
         return ToolDemoResponse(
-            result=(
+            outcome="allowance_exhausted",
+            courseId=course.id,
+            courseTitle=course.title,
+            message=(
                 f"You have already used your demo allowance for {course.title}. "
                 "Contact the team if you need help."
             ),
@@ -95,7 +115,11 @@ def request_demo(db: Session, settings: Settings, payload: ToolDemoRequest,
     )
     if status == "full":
         return ToolDemoResponse(
-            result=(
+            outcome="full",
+            courseId=course.id,
+            courseTitle=course.title,
+            status="full",
+            message=(
                 f"The demo for {course.title} is full and the waitlist is closed. "
                 "Contact the team for help."
             ),

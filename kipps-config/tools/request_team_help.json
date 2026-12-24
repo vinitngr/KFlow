@@ -57,8 +57,8 @@
     "body": "JSON object with the tool arguments",
     "auth": "Authorization: Bearer <KFLOW_TOOL_API_KEY> (or X-API-Key)",
     "response": {
-      "shape": "{ \"ok\": true, \"result\": \"...\" }",
-      "format": "Plain text confirmation with a request reference. Remind the agent to tell the learner it is logged, promise nothing, and offer the team handoff question."
+      "shape": "{ \"ok\": true, \"outcome\": \"logged|idempotent|rejected\", \"requestId\": \"REQ-...\", \"status\": \"open\", \"message\": \"...\" }",
+      "format": "Structured JSON confirmation with a request reference. Tell the learner it is logged for team follow-up; promise nothing and no timeline."
     }
   }
 }

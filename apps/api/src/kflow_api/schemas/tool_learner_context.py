@@ -14,9 +14,9 @@ class ToolLearnerContextRequest(BaseModel):
     query: str | None = Field(default=None, min_length=1, max_length=200)
     courseId: str | None = Field(default=None, min_length=1, max_length=36)
     limit: int = Field(default=5, ge=1, le=20)
-    # `text` is what the Kipps agent reads. `json` keeps the structured payload
-    # for debugging and for any caller that needs the raw records.
-    format: Literal["text", "json"] = "text"
+    # Structured JSON is the agent-facing default. `text` remains available as
+    # an explicit opt-in for debugging.
+    format: Literal["text", "json"] = "json"
 
     @model_validator(mode="before")
     @classmethod
@@ -96,10 +96,11 @@ class LearnerCourseMatch(BaseModel):
 class ToolLearnerContextResponse(BaseModel):
     ok: bool = True
     found: bool
-    # `result` carries the rendered text the agent should read; `matches` is
-    # only populated for `format="json"`.
+    # `matches` is populated for the default structured JSON mode. `result`
+    # carries rendered text only when `format="text"` is requested explicitly.
     result: str | None = None
     matches: list[LearnerCourseMatch] | None = None
     hasMore: bool = False
     asOf: datetime
     summary: str
+    notes: list[str] = Field(default_factory=list)

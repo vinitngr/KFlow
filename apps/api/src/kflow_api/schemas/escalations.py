@@ -32,7 +32,8 @@ class EscalateInput(BaseModel):
 
 class EscalateOutput(BaseModel):
     ok: bool = True
-    result: str
+    outcome: str | None = None
+    message: str
     escalationId: str | None = None
     status: str | None = None
     assignedTo: str | None = None

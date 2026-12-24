@@ -38,22 +38,28 @@ def _seed_claims(admin_client: TestClient):
     return course
 
 
-def test_refund_status_renders_agent_text_and_hides_private_data(admin_client: TestClient) -> None:
+def test_refund_status_returns_structured_claims_and_hides_private_data(admin_client: TestClient) -> None:
     _seed_claims(admin_client)
     headers = api_key_headers(admin_client)
     response = admin_client.post(STATUS_PATH, json={"phone": "+919000000001"}, headers=headers)
     assert response.status_code == 200, response.text
     body = response.json()
     assert body["ok"] is True
-    text = body["result"]
-    assert "RFD-own" in text
-    assert "Excel & Power BI for Finance Teams" in text
-    assert "status: in review (MANUAL_REVIEW)" in text
-    assert "amount: ₹2,999" in text
-    assert "schedule conflict — Clashes with my work shift" in text
-    assert "next step: The team is reviewing your request." in text
-    assert "do not promise approval" in text
-    assert "decision reason" not in text
+    assert body["outcome"] == "status"
+    assert body["message"] == "Refund status for +919000000001: 1 claim."
+    claim = body["claims"][0]
+    assert claim["refundId"] == "RFD-own"
+    assert claim["courseTitle"] == "Excel & Power BI for Finance Teams"
+    assert claim["status"] == "MANUAL_REVIEW"
+    assert claim["statusLabel"] == "in review"
+    assert claim["amount"] == 2999
+    assert claim["currency"] == "INR"
+    assert claim["orderId"] == "ord-own"
+    assert claim["reasonCode"] == "schedule_conflict"
+    assert claim["reason"] == "Clashes with my work shift"
+    assert claim["nextStep"] == "The team is reviewing your request."
+    assert claim["decisionReason"] is None
+    assert any("do not promise approval" in note for note in body["notes"])
     assert "internal reviewer note" not in response.text
     assert "secret upi ref" not in response.text
     assert "RFD-other" not in response.text
@@ -66,18 +72,20 @@ def test_refund_status_empty_and_unknown_request_id_are_results(admin_client: Te
     headers = api_key_headers(admin_client)
     empty = admin_client.post(STATUS_PATH, json={"phone": "+919000000099"}, headers=headers)
     assert empty.status_code == 200, empty.text
-    empty_text = empty.json()["result"]
-    assert "No refund request found for this conversation" in empty_text
-    assert "create_refund_request" in empty_text
-    assert "do not say a refund is in progress" in empty_text
+    empty_body = empty.json()
+    assert empty_body["outcome"] == "not_found"
+    assert "No refund request found for this conversation" in empty_body["message"]
+    assert any("create_refund_request" in note for note in empty_body["notes"])
+    assert any("do not say a refund is in progress" in note for note in empty_body["notes"])
 
     hidden = admin_client.post(
         STATUS_PATH, json={"phone": "+919000000001", "requestId": "RFD-other"}, headers=headers
     )
     assert hidden.status_code == 200, hidden.text
-    hidden_text = hidden.json()["result"]
-    assert "No refund request with ID RFD-other was found" in hidden_text
-    assert "Do not reveal whether that ID exists" in hidden_text
+    hidden_body = hidden.json()
+    assert hidden_body["outcome"] == "not_found"
+    assert "No refund request with ID RFD-other was found" in hidden_body["message"]
+    assert any("Do not reveal whether that ID exists" in note for note in hidden_body["notes"])
     assert "policy excluded" not in hidden.text
 
 
@@ -86,8 +94,9 @@ def test_refund_status_phone_mismatch_is_a_text_result(admin_client: TestClient)
     headers = {**api_key_headers(admin_client), "X-Phone-Number": "+919000000002"}
     response = admin_client.post(STATUS_PATH, json={"phone": "+919000000001"}, headers=headers)
     assert response.status_code == 200, response.text
-    text = response.json()["result"]
-    assert "doesn't match this conversation" in text
+    body = response.json()
+    assert body["outcome"] == "phone_mismatch"
+    assert "doesn't match this conversation" in body["message"]
     assert "RFD-own" not in response.text
 
 
@@ -109,30 +118,38 @@ def test_create_refund_request_reports_created_then_existing(admin_client: TestC
     }
     first = admin_client.post(CREATE_PATH, json=payload, headers=headers)
     assert first.status_code == 200, first.text
-    first_text = first.json()["result"]
-    assert "recorded" in first_text
-    assert "Applied AI Workflows" in first_text
-    assert "status: in review (MANUAL_REVIEW)" in first_text
-    assert "order: ord-own" in first_text
-    assert "amount: ₹2,999" in first_text
-    assert "No automatic WhatsApp confirmation was sent." in first_text
-    assert "do not promise approval" in first_text
+    first_body = first.json()
+    assert first_body["outcome"] == "created"
+    assert "recorded" in first_body["message"]
+    assert first_body["courseTitle"] == "Applied AI Workflows"
+    claim = first_body["claim"]
+    assert claim["status"] == "MANUAL_REVIEW"
+    assert claim["statusLabel"] == "in review"
+    assert claim["orderId"] == "ord-own"
+    assert claim["amount"] == 2999
+    assert claim["nextStep"] == "The team is reviewing your request."
+    assert any("No automatic WhatsApp confirmation was sent." in note for note in first_body["notes"])
+    assert any("do not promise approval" in note for note in first_body["notes"])
     with admin_client.app.state.session_factory() as db:
         rows = list(db.scalars(select(RefundRequest)))
         assert len(rows) == 1
         refund_id = rows[0].id
-    assert refund_id in first_text
+    assert first_body["refundId"] == refund_id
+    assert claim["refundId"] == refund_id
 
     retry = admin_client.post(CREATE_PATH, json=payload, headers=headers)
     assert retry.status_code == 200, retry.text
-    assert "already has a refund request for this purchase — no new request was created" in retry.json()["result"]
-    assert "do not submit another request for the same purchase" in retry.json()["result"]
+    retry_body = retry.json()
+    assert retry_body["outcome"] == "existing"
+    assert "already has a refund request for this purchase — no new request was created" in retry_body["message"]
+    assert any("do not submit another request for the same purchase" in note for note in retry_body["notes"])
 
     different_key = admin_client.post(
         CREATE_PATH, json={**payload, "idempotencyKey": "refund-tool-create-002"}, headers=headers
     )
     assert different_key.status_code == 200, different_key.text
-    assert "already has a refund request for this purchase" in different_key.json()["result"]
+    assert different_key.json()["outcome"] == "existing"
+    assert "already has a refund request for this purchase" in different_key.json()["message"]
     with admin_client.app.state.session_factory() as db:
         assert db.scalar(select(func.count()).select_from(RefundRequest)) == 1
 
@@ -158,9 +175,10 @@ def test_create_refund_request_matches_paid_order_by_course_title(admin_client: 
         headers=headers,
     )
     assert response.status_code == 200, response.text
-    text = response.json()["result"]
-    assert "order: ord-fraud" in text
-    assert "amount: ₹4,000" in text
+    body = response.json()
+    assert body["outcome"] == "created"
+    assert body["claim"]["orderId"] == "ord-fraud"
+    assert body["claim"]["amount"] == 4000
     with admin_client.app.state.session_factory() as db:
         row = db.scalar(select(RefundRequest).where(RefundRequest.order_id == "ord-fraud"))
         assert row is not None
@@ -222,8 +240,10 @@ def test_create_refund_request_expected_outcomes_are_text_results(admin_client: 
         headers=headers,
     )
     assert missing.status_code == 200, missing.text
-    assert "I need the course name, course ID, or order reference" in missing.json()["result"]
-    assert "do not tell the learner a request was recorded" in missing.json()["result"]
+    missing_body = missing.json()
+    assert missing_body["outcome"] == "missing_reference"
+    assert "I need the course name, course ID, or order reference" in missing_body["message"]
+    assert any("do not tell the learner a request was recorded" in note for note in missing_body["notes"])
     with admin_client.app.state.session_factory() as db:
         assert db.scalar(select(func.count()).select_from(RefundRequest)) == 0
 
@@ -238,13 +258,14 @@ def test_create_refund_request_expected_outcomes_are_text_results(admin_client: 
         headers=headers,
     )
     assert unmatched.status_code == 200, unmatched.text
-    text = unmatched.json()["result"]
-    assert "recorded" in text
-    assert "Network Engineering" in text
-    assert "order: not matched yet" in text
-    assert "amount: not confirmed yet" in text
-    assert "No paid order is matched yet" in text
-    assert "do not tell the learner it is approved" in text
+    unmatched_body = unmatched.json()
+    assert unmatched_body["outcome"] == "created"
+    assert "recorded" in unmatched_body["message"]
+    assert unmatched_body["courseTitle"] == "Network Engineering"
+    assert unmatched_body["claim"]["orderId"] is None
+    assert unmatched_body["claim"]["amount"] is None
+    assert any("No paid order is matched yet" in note for note in unmatched_body["notes"])
+    assert any("do not tell the learner it is approved" in note for note in unmatched_body["notes"])
 
     mismatch = admin_client.post(
         CREATE_PATH,
@@ -257,7 +278,8 @@ def test_create_refund_request_expected_outcomes_are_text_results(admin_client: 
         headers={**headers, "X-Phone-Number": "+919000000002"},
     )
     assert mismatch.status_code == 200, mismatch.text
-    assert "doesn't match this conversation" in mismatch.json()["result"]
+    assert mismatch.json()["outcome"] == "phone_mismatch"
+    assert "doesn't match this conversation" in mismatch.json()["message"]
 
 
 def test_create_refund_request_does_not_leak_foreign_conversation_claim(admin_client: TestClient) -> None:
@@ -281,7 +303,8 @@ def test_create_refund_request_does_not_leak_foreign_conversation_claim(admin_cl
         headers=headers,
     )
     assert first.status_code == 200, first.text
-    assert "recorded" in first.json()["result"]
+    assert first.json()["outcome"] == "created"
+    assert "recorded" in first.json()["message"]
 
     foreign = admin_client.post(
         CREATE_PATH,
@@ -295,12 +318,16 @@ def test_create_refund_request_does_not_leak_foreign_conversation_claim(admin_cl
         headers=headers,
     )
     assert foreign.status_code == 200, foreign.text
-    text = foreign.json()["result"]
-    assert "belongs to a different conversation" in text
-    assert "must verify ownership" in text
-    assert "RFD-" not in text
-    assert "₹4,999" not in text
-    assert "in review" not in text
-    assert "ord-a" not in text
+    foreign_body = foreign.json()
+    assert foreign_body["outcome"] == "foreign_claim"
+    assert foreign_body["refundId"] is None
+    assert foreign_body["claim"] is None
+    assert foreign_body["claims"] == []
+    assert "belongs to a different conversation" in foreign_body["message"]
+    assert "must verify ownership" in foreign_body["message"]
+    assert "RFD-" not in foreign.text
+    assert "₹4,999" not in foreign.text
+    assert "in review" not in foreign.text
+    assert "ord-a" not in foreign.text
     with admin_client.app.state.session_factory() as db:
         assert db.scalar(select(func.count()).select_from(RefundRequest)) == 1

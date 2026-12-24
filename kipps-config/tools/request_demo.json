@@ -58,8 +58,8 @@
     "body": "JSON object with the tool arguments",
     "auth": "Authorization: Bearer <KFLOW_TOOL_API_KEY> (or X-API-Key)",
     "response": {
-      "shape": "{ \"ok\": true, \"result\": \"...\" }",
-      "format": "Plain text: demo status (approved with Meet link, pending approval, or waitlisted), the demo date/time when known, and what happens next. The Meet URL appears ONLY when the joiner is approved."
+      "shape": "{ \"ok\": true, \"outcome\": \"approved|pending|waitlisted|rejected|unavailable|allowance_exhausted|full|status\", \"courseId\": \"CRS-01\", \"courseTitle\": \"...\", \"status\": \"approved\", \"demoSession\": \"2026-12-15 19:30\", \"meetUrl\": \"https://...\", \"message\": \"...\" }",
+      "format": "Structured JSON. meetUrl is present only when the demo is approved and the link may be shared. message explains the status and next step; never promise a link when meetUrl is null."
     }
   }
 }

@@ -23,7 +23,11 @@ def test_pending_registration_is_reused_without_tags_or_enrollment(admin_client)
     activity_before = admin_client.get('/api/admin/activity').json()
     response = admin_client.post(PATH, json=payload, headers=headers)
     assert response.status_code == 200, response.text
-    assert 'pending team approval' in response.json()['result']
+    body = response.json()
+    assert body['outcome'] == 'pending'
+    assert body['status'] == 'pending'
+    assert 'pending team approval' in body['message']
+    assert body['meetUrl'] is None
     assert 'meet.google.com' not in response.text
     payload['phone'] = '9876543210'
     assert admin_client.post(PATH, json=payload, headers=headers).json() == response.json()
@@ -44,7 +48,13 @@ def test_auto_approval_obeys_link_policy(admin_client, send_link):
     course, payload, headers = setup(admin_client, autoApprove=True, sendJoinLink=send_link)
     response = admin_client.post(PATH, json=payload, headers=headers)
     assert response.status_code == 200, response.text
-    assert 'approved' in response.json()['result']
+    body = response.json()
+    assert body['outcome'] == 'approved'
+    assert body['message'].startswith('Your demo registration')
+    if send_link:
+        assert body['meetUrl'] == 'https://meet.google.com/kflow-demo'
+    else:
+        assert body['meetUrl'] is None
     assert ('https://meet.google.com/kflow-demo' in response.text) == send_link
 
 
@@ -56,8 +66,14 @@ def test_pending_reservations_fill_capacity(admin_client, waitlist):
     payload['phone'] = '+919876543211'
     response = admin_client.post(PATH, json=payload, headers=headers)
     assert response.status_code == 200, response.text
+    body = response.json()
+    assert body['meetUrl'] is None
     assert 'meet.google.com' not in response.text
-    assert ('waitlist' if waitlist else 'full') in response.json()['result']
+    if waitlist:
+        assert body['outcome'] == 'waitlisted'
+    else:
+        assert body['outcome'] == 'full'
+    assert ('waitlist' if waitlist else 'full') in body['message']
 
 
 def test_disabled_draft_and_wrong_batch_are_rejected(admin_client):
@@ -72,7 +88,9 @@ def test_disabled_draft_and_wrong_batch_are_rejected(admin_client):
     admin_client.patch(f"/api/admin/courses/{course['id']}/demo", json={'enabled': False})
     disabled = admin_client.post(PATH, json=payload, headers=headers)
     assert disabled.status_code == 200, disabled.text
-    assert 'does not currently offer a demo' in disabled.json()['result']
+    disabled_body = disabled.json()
+    assert disabled_body['outcome'] == 'unavailable'
+    assert 'does not currently offer a demo' in disabled_body['message']
 
 
 def test_auth_identity_and_validation(admin_client):
@@ -94,14 +112,16 @@ def test_attendance_cap_and_rejected_request_are_preserved(admin_client):
         row.status = 'rejected'
         db.commit()
     response = admin_client.post(PATH, json=payload, headers=headers)
-    assert 'rejected' in response.json()['result']
+    assert response.json()['outcome'] == 'rejected'
+    assert 'rejected' in response.json()['message']
     with admin_client.app.state.session_factory() as db:
         row = db.scalar(select(DemoJoiner))
         row.history = [{'date': '2026-12-01', 'attended': True}]
         db.commit()
     response = admin_client.post(PATH, json=payload, headers=headers)
     assert response.status_code == 200, response.text
-    assert 'already used your demo allowance' in response.json()['result']
+    assert response.json()['outcome'] == 'allowance_exhausted'
+    assert 'already used your demo allowance' in response.json()['message']
 
 
 def test_admin_approval_honors_reserved_seats(admin_client):
@@ -130,7 +150,7 @@ def test_zero_capacity_and_allowance_mean_unlimited(admin_client):
     for phone in ('+919876543210', '+919876543211'):
         response = admin_client.post(PATH, json={**payload, 'phone': phone}, headers=headers)
         assert response.status_code == 200
-        assert 'approved' in response.json()['result']
+        assert response.json()['outcome'] == 'approved'
     with admin_client.app.state.session_factory() as db:
         row = db.scalar(select(DemoJoiner).where(DemoJoiner.phone == payload['phone']))
         row.history = [{'date': '2026-12-01', 'attended': True}]

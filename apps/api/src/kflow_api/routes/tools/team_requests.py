@@ -32,5 +32,5 @@ def request_team_help(
 
         if isinstance(error, ApiError):
             db.rollback()
-            return ToolTeamRequestResult(result=error.message)
+            return ToolTeamRequestResult(outcome="rejected", message=error.message)
         raise

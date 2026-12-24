@@ -1,9 +1,9 @@
-"""Compact text course lookups for the Kipps agent.
+"""Structured course lookups for the Kipps agent.
 
 Read-only and live-courses-only: the agent must never quote a Draft course.
 Batch seat counts are computed from enrollments so "is there a seat left?" is
 answered from real data, not a stored counter. Meet URLs and files are never
-rendered here; access is gated through enrollment tools.
+returned here; access is gated through enrollment tools.
 """
 
 from __future__ import annotations
@@ -19,19 +19,15 @@ from kflow_db import Course, CourseBatch
 from kflow_api.plugins.errors import ApiError
 from kflow_api.schemas.course_outputs import CourseDemoOut
 from kflow_api.schemas.tool_courses import (
+    ToolCourseBatchOut,
+    ToolCourseDemoOut,
+    ToolCourseSummaryOut,
+    ToolCourseSyllabusOut,
     ToolGetCourseResponse,
     ToolSearchCoursesRequest,
     ToolSearchCoursesResponse,
 )
 from kflow_api.services.course_serializers import batch_enrollment_counts, demo_out
-
-_WEEKDAYS = ("Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat")
-_SECTION_TITLES = {
-    "overview": "Overview",
-    "batches": "Batches",
-    "syllabus": "Syllabus",
-    "demo": "Demo class",
-}
 
 
 def list_live_courses(db: Session) -> list[Course]:
@@ -58,11 +54,6 @@ def _short(text: str | None, limit: int = 220) -> str:
     return cleaned[: limit - 1].rstrip() + "…"
 
 
-def _days_label(days: list[int] | None) -> str:
-    labels = [_WEEKDAYS[int(day)] for day in (days or []) if 0 <= int(day) <= 6]
-    return ", ".join(labels) if labels else "days TBD"
-
-
 def _seats(course: Course, counts: dict[str, int]) -> tuple[int | None, int | None, list[CourseBatch]]:
     """Left/total seats across open capped batches; None when no batch has a cap."""
     open_batches = [batch for batch in course.batches if batch.status == "enrolling"]
@@ -77,16 +68,6 @@ def _seats(course: Course, counts: dict[str, int]) -> tuple[int | None, int | No
 def _next_start(open_batches: list[CourseBatch]) -> date | None:
     starts = sorted(batch.start_date for batch in open_batches if batch.start_date is not None)
     return starts[0] if starts else None
-
-
-def _seats_label(left: int | None, total: int | None) -> str:
-    if left is None or total is None:
-        return "no open capped batch"
-    return f"{left}/{total} seats left"
-
-
-def _next_start_label(start: date | None) -> str:
-    return start.isoformat() if start else "not scheduled"
 
 
 def _course_search_score(
@@ -124,25 +105,22 @@ def _course_search_score(
     return score
 
 
-def _search_block(db: Session, course: Course) -> str:
-    counts = batch_enrollment_counts(db, course.id)
+def _summary_out(course: Course, counts: dict[str, int]) -> ToolCourseSummaryOut:
     left, total, open_batches = _seats(course, counts)
-    next_start = _next_start(open_batches)
-    duration = f"{course.duration_weeks} weeks" if course.duration_weeks else "duration not set"
-    lines = [
-        f"{course.id} — {course.title}",
-        (
-            f"Mode: {course.mode} | Level: {course.level or 'all levels'} | "
-            f"Price: ₹{course.price} | Duration: {duration} | "
-            f"Seats: {_seats_label(left, total)} | Next batch: {_next_start_label(next_start)}"
-        ),
-    ]
-    if course.demo_enabled:
-        lines.append("Free demo available: yes")
-    description = _short(course.description)
-    if description:
-        lines.append(description)
-    return "\n".join(lines)
+    return ToolCourseSummaryOut(
+        id=course.id,
+        title=course.title,
+        mode=course.mode,
+        level=course.level,
+        price=course.price,
+        currency="INR",
+        durationWeeks=course.duration_weeks,
+        seatsLeft=left,
+        seatsTotal=total,
+        nextBatchStart=_next_start(open_batches),
+        demoAvailable=bool(course.demo_enabled),
+        description=_short(course.description) or None,
+    )
 
 
 def search_courses(db: Session, payload: ToolSearchCoursesRequest) -> ToolSearchCoursesResponse:
@@ -164,107 +142,80 @@ def search_courses(db: Session, payload: ToolSearchCoursesRequest) -> ToolSearch
     matches = [course for _, course in ranked[:5]]
     if not matches:
         if query:
-            result = f'No live courses match "{query}". Offer to add the request to the waitlist.'
+            message = f'No live courses match "{query}". Offer to add the request to the waitlist.'
         else:
-            result = "No live courses are available right now. Offer to add the request to the waitlist."
-        return ToolSearchCoursesResponse(result=result)
+            message = "No live courses are available right now. Offer to add the request to the waitlist."
+        return ToolSearchCoursesResponse(courses=[], message=message)
 
-    result = "\n\n".join(_search_block(db, course) for course in matches)
-    return ToolSearchCoursesResponse(result=result)
-
-
-def _overview_lines(course: Course, counts: dict[str, int]) -> list[str]:
-    left, total, open_batches = _seats(course, counts)
-    next_start = _next_start(open_batches)
-    duration = f"{course.duration_weeks} weeks" if course.duration_weeks else "duration not set"
-    lines = [
-        f"{course.id} — {course.title}",
-        (
-            f"Mode: {course.mode} | Level: {course.level or 'all levels'} | "
-            f"Price: ₹{course.price} | Duration: {duration}"
-        ),
-        f"Seats: {_seats_label(left, total)} | Next batch: {_next_start_label(next_start)}",
-    ]
-    if course.demo_enabled:
-        lines.append("Free demo available: yes")
-    description = _short(course.description)
-    if description:
-        lines.append(description)
-    return lines
+    return ToolSearchCoursesResponse(
+        courses=[_summary_out(course, batch_enrollment_counts(db, course.id)) for course in matches]
+    )
 
 
-def _batch_lines(course: Course, counts: dict[str, int], open_batches: list[CourseBatch]) -> list[str]:
-    next_start = _next_start(open_batches)
-    lines = [f"Next batch: {_next_start_label(next_start)}"]
+def _batch_out(batch: CourseBatch, enrolled: int) -> ToolCourseBatchOut:
+    return ToolCourseBatchOut(
+        id=batch.id,
+        name=batch.name,
+        status=batch.status,
+        capacity=batch.capacity,
+        enrolled=enrolled,
+        seatsLeft=max(batch.capacity - enrolled, 0) if batch.capacity > 0 else None,
+        startDate=batch.start_date,
+        endDate=batch.end_date,
+        days=list(batch.days or []),
+        startTime=batch.start_time,
+        durationMinutes=batch.duration_minutes,
+        timezone=batch.timezone,
+    )
+
+
+def _batches_out(course: Course, counts: dict[str, int]) -> list[ToolCourseBatchOut]:
     batches = sorted(
         course.batches,
         key=lambda batch: (batch.start_date or date.max, batch.id),
     )
-    if not batches:
-        lines.append("No batches scheduled yet.")
-        return lines
-    for batch in batches:
-        seats = (
-            f"{max(batch.capacity - counts.get(batch.id, 0), 0)}/{batch.capacity} seats left"
-            if batch.capacity > 0
-            else "no cap"
-        )
-        dates = (
-            f"{(batch.start_date or 'TBD')} to {(batch.end_date or 'TBD')}"
-        )
-        timing = (
-            f"{_days_label(batch.days)} at {batch.start_time or 'TBD'}"
-            f" ({batch.duration_minutes} min, {batch.timezone or 'timezone TBD'})"
-        )
-        lines.append(
-            f"- {batch.name} ({batch.status}) | Batch ID: {batch.id} | "
-            f"{dates} | {timing} | {seats}"
-        )
-    return lines
+    return [_batch_out(batch, counts.get(batch.id, 0)) for batch in batches]
 
 
-def _syllabus_lines(course: Course) -> list[str]:
+def _syllabus_out(course: Course) -> list[ToolCourseSyllabusOut]:
     modules = sorted(course.syllabus, key=lambda module: (module.order, module.created_at, module.id))
-    if not modules:
-        return ["No syllabus published yet."]
-    lines: list[str] = []
-    for index, module in enumerate(modules, start=1):
-        summary = _short(module.summary)
-        line = f"{index}. {module.title}"
-        if summary:
-            line += f" — {summary}"
-        lines.append(line)
-    return lines
+    return [
+        ToolCourseSyllabusOut(
+            order=module.order,
+            title=module.title,
+            summary=_short(module.summary) or None,
+        )
+        for module in modules
+    ]
 
 
-def _demo_lines(course: Course, demo: CourseDemoOut) -> list[str]:
+def _demo_out(demo: CourseDemoOut) -> ToolCourseDemoOut:
     if not demo.enabled:
-        return ["No demo class is available for this course."]
-    lines = ["Demo class: available"]
-    if demo.capacity > 0:
-        left = max(demo.capacity - demo.assigned, 0)
-        lines.append(f"Capacity: {demo.capacity} | Seats left: {left}/{demo.capacity}")
-    else:
-        lines.append("Capacity: no cap")
-    if demo.nextSession:
-        lines.append(f"Next demo: {demo.nextSession.isoformat()}")
-    return lines
+        return ToolCourseDemoOut(enabled=False, capacity=demo.capacity, seatsLeft=None, nextSession=None)
+    seats_left = max(demo.capacity - demo.assigned, 0) if demo.capacity > 0 else None
+    return ToolCourseDemoOut(
+        enabled=True,
+        capacity=demo.capacity,
+        seatsLeft=seats_left,
+        nextSession=demo.nextSession.isoformat() if demo.nextSession else None,
+    )
 
 
 def get_course_result(db: Session, course: Course, section: str) -> ToolGetCourseResponse:
     counts = batch_enrollment_counts(db, course.id)
     _, _, open_batches = _seats(course, counts)
     demo = demo_out(course, list(course.demo_joiners))
-    blocks = {
-        "overview": _overview_lines(course, counts),
-        "batches": _batch_lines(course, counts, open_batches),
-        "syllabus": _syllabus_lines(course),
-        "demo": _demo_lines(course, demo),
-    }
-    if section == "all":
-        rendered = "\n\n".join(
-            f"{_SECTION_TITLES[name]}:\n" + "\n".join(lines)
-            for name, lines in blocks.items()
-        )
-        return ToolGetCourseResponse(result=rendered)
-    return ToolGetCourseResponse(result="\n".join(blocks[section]))
+    include_overview = section in ("overview", "all")
+    include_batches = section in ("batches", "all")
+    include_syllabus = section in ("syllabus", "all")
+    include_demo = section in ("demo", "all")
+    return ToolGetCourseResponse(
+        courseId=course.id,
+        title=course.title,
+        section=section,
+        overview=_summary_out(course, counts) if include_overview else None,
+        batches=_batches_out(course, counts) if include_batches else None,
+        nextBatchStart=_next_start(open_batches) if section in ("overview", "batches", "all") else None,
+        syllabus=_syllabus_out(course) if include_syllabus else None,
+        demo=_demo_out(demo) if include_demo else None,
+    )

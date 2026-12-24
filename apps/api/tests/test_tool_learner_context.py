@@ -27,16 +27,21 @@ def test_context_is_phone_scoped_and_hides_private_fields(admin_client: TestClie
     assert response.status_code == 200, response.text
     body = response.json()
     assert body["found"] is True
-    assert "matches" not in body
-    text = body["result"]
-    assert "Applied AI Workflows" in text
-    assert "enrollment: active" in text
-    assert "progress 0%" in text
-    assert "payment: paid ₹2,999" in text
-    assert "refund: in review" in text
-    assert "Demo for Applied AI Workflows is not an enrollment" not in text
-    assert "Already enrolled in Applied AI Workflows" in text
-    assert "Refund for Applied AI Workflows is under review" in text
+    assert body.get("result") is None
+    match = body["matches"][0]
+    assert match["courseId"] == course["id"]
+    assert match["courseTitle"] == "Applied AI Workflows"
+    assert match["enrollmentCount"] == 1
+    assert match["paymentCount"] == 1
+    assert match["refundCount"] == 1
+    assert match["enrollments"][0]["status"] == "active"
+    assert match["enrollments"][0]["progress"] == 0
+    assert match["payments"][0]["status"] == "paid"
+    assert match["payments"][0]["amount"] == 2999
+    assert match["refunds"][0]["status"] == "MANUAL_REVIEW"
+    assert any("Already enrolled in Applied AI Workflows" in note for note in body["notes"])
+    assert any("Refund for Applied AI Workflows is under review" in note for note in body["notes"])
+    assert not any("Demo for Applied AI Workflows is not an enrollment" in note for note in body["notes"])
     assert "secret.example" not in response.text
     assert "private" not in response.text
     assert other_course["id"] not in response.text
@@ -46,9 +51,9 @@ def test_context_is_phone_scoped_and_hides_private_fields(admin_client: TestClie
     assert missing.status_code == 200
     missing_body = missing.json()
     assert missing_body["found"] is False
-    assert "No stored course, demo, payment, or refund records" in missing_body["result"]
-    assert "does not prove they never paid" in missing_body["result"]
-    assert "matches" not in missing_body
+    assert missing_body["matches"] == []
+    assert any("does not prove they never paid" in note for note in missing_body["notes"])
+    assert missing_body.get("result") is None
 
 
 def test_context_json_format_keeps_structured_matches(admin_client: TestClient) -> None:
@@ -73,7 +78,7 @@ def test_context_json_format_keeps_structured_matches(admin_client: TestClient) 
     assert response.status_code == 200, response.text
     body = response.json()
     assert body["found"] is True
-    assert "result" not in body
+    assert body.get("result") is None
     match = body["matches"][0]
     assert match["courseId"] == course["id"]
     assert match["enrollments"][0]["status"] == "active"
@@ -98,10 +103,23 @@ def test_context_summary_section_still_renders_guardrail_notes(admin_client: Tes
     headers = api_key_headers(admin_client)
     response = admin_client.post("/api/tools/get_learner_context", json={"phone": "9000000001"}, headers=headers)
     assert response.status_code == 200, response.text
-    text = response.json()["result"]
+    body = response.json()
+    match = body["matches"][0]
+    assert match["enrollmentCount"] == 1
+    assert match["paymentCount"] == 1
+    assert match["statusSummary"] == "enrollment: dropped; payment: paid"
+    assert any("was dropped — mention it only if the learner asks" in note for note in body["notes"])
+    assert not any("Paid for Applied AI Workflows with no enrollment on record" in note for note in body["notes"])
+
+    text_response = admin_client.post(
+        "/api/tools/get_learner_context",
+        json={"phone": "9000000001", "format": "text"},
+        headers=headers,
+    )
+    assert text_response.status_code == 200, text_response.text
+    text = text_response.json()["result"]
     assert "status: enrollment: dropped; payment: paid" in text
     assert "was dropped — mention it only if the learner asks" in text
-    assert "Paid for Applied AI Workflows with no enrollment on record" not in text
 
 
 def test_context_requires_key_and_valid_filter(client: TestClient) -> None:

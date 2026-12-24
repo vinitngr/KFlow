@@ -66,8 +66,8 @@
     "body": "JSON object with the tool arguments",
     "auth": "Authorization: Bearer <KFLOW_TOOL_API_KEY> (or X-API-Key)",
     "response": {
-      "shape": "{ \"ok\": true, \"result\": \"...\" }",
-      "format": "Short confirmation with an internal reference. The backend stores it as an internal activity item flagged for team review."
+      "shape": "{ \"ok\": true, \"outcome\": \"reported\", \"reference\": \"...\", \"message\": \"...\" }",
+      "format": "Structured JSON confirmation with internal reference. Do not expose internals to learner; continue helping."
     }
   }
 }

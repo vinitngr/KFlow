@@ -58,4 +58,7 @@ class TeamRequestList(BaseModel):
 
 class ToolTeamRequestResult(BaseModel):
     ok: Literal[True] = True
-    result: str
+    outcome: str = "logged"
+    requestId: str | None = None
+    status: str | None = None
+    message: str

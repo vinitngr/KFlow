@@ -2,7 +2,7 @@
   "type": "function",
   "function": {
     "name": "search_courses",
-    "description": "Search KFlow's live course catalog. Use this FIRST whenever a learner asks what courses are available, whether a topic/course exists, or asks about price, duration, mode, seats, or the next batch for a topic. ALWAYS search before telling a learner a course does not exist or recording waitlist demand.\n\nHow to call:\n- Put the learner's topic or keywords in `query` (e.g. \"system design\", \"spoken english for interviews\", \"sql for analytics\"). Omit `query` only when browsing the full catalog.\n- Pass `mode` ONLY if the learner explicitly requested a delivery mode (e.g. Online, Offline, Hybrid). Never infer or force a mode.\n- `level` and `category` are soft hints to improve ranking, not hard filters. Omit them when the learner did not mention them.\n- Only Live courses are returned. Never mention Draft or internal courses.\n\nOutput: plain text with up to 5 matching courses. Each match starts with its course ID, followed by title, mode, level, price, duration, seats left/total, next batch start, and a short description. Include the course ID when recommending a course; call `get_course` for full syllabus, batch schedule, or demo details. If the result is empty, tell the learner nothing currently matches and offer to add their request to the waitlist using `join_waitlist`.",
+    "description": "Search KFlow's live course catalog. Use this FIRST whenever a learner asks what courses are available, whether a topic/course exists, or asks about price, duration, mode, seats, or the next batch for a topic. ALWAYS search before telling a learner a course does not exist or recording waitlist demand.\n\nHow to call:\n- Put the learner's topic or keywords in `query` (e.g. \"system design\", \"spoken english for interviews\", \"sql for analytics\"). Omit `query` only when browsing the full catalog.\n- Pass `mode` ONLY if the learner explicitly requested a delivery mode (e.g. Online, Offline, Hybrid). Never infer or force a mode.\n- `level` and `category` are soft hints to improve ranking, not hard filters. Omit them when the learner did not mention them.\n- Only Live courses are returned. Never mention Draft or internal courses.\n\nOutput: structured JSON with `ok`, `courses` (up to 5 matches), and `message`. Each course includes `id`, `title`, `mode`, `level`, `price`, `currency`, `durationWeeks`, `seatsLeft`, `seatsTotal`, `nextBatchStart`, `demoAvailable`, and `description`. Include the course ID when recommending a course; call `get_course` for full syllabus, batch schedule, or demo details. If `courses` is empty, `message` explains that nothing matches; tell the learner and offer to add their request to the waitlist using `join_waitlist`.",
     "parameters": {
       "type": "object",
       "properties": {
@@ -32,8 +32,8 @@
     "body": "JSON object with the tool arguments",
     "auth": "Authorization: Bearer <KFLOW_TOOL_API_KEY> (or X-API-Key)",
     "response": {
-      "shape": "{ \"ok\": true, \"result\": \"...\" }",
-      "format": "Compact server-generated plain text, max 5 live courses. Each entry: course ID first, title, mode, level, price, duration, seats left/total, next batch start, short description. Empty result text when nothing matches."
+      "shape": "{ \"ok\": true, \"courses\": [{\"id\":\"CRS-01\",\"title\":\"...\",\"mode\":\"Online\",\"level\":\"Beginner\",\"price\":2999,\"currency\":\"INR\",\"durationWeeks\":6,\"seatsLeft\":10,\"seatsTotal\":20,\"nextBatchStart\":\"2026-12-15\",\"demoAvailable\":true,\"description\":\"...\"}], \"message\": null }",
+      "format": "Structured JSON. Each course includes id, title, mode, level, price, currency, durationWeeks, seatsLeft/seatsTotal, nextBatchStart, demoAvailable, description. When no live course matches, courses is empty and message explains that no match was found and the learner can be offered the waitlist."
     }
   }
 }

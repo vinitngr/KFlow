@@ -37,7 +37,7 @@ def _seed_learner(client: TestClient, *, phone: str, course_id: str, batch_id: s
         db.commit()
 
 
-def test_batch_sections_are_compact_and_never_expose_meet_urls(admin_client: TestClient) -> None:
+def test_batch_sections_are_structured_and_never_expose_meet_urls(admin_client: TestClient) -> None:
     course = create_course(admin_client, publish=True)
     batch_id = course["batches"][0]["id"]
     with admin_client.app.state.session_factory() as db:
@@ -48,36 +48,50 @@ def test_batch_sections_are_compact_and_never_expose_meet_urls(admin_client: Tes
 
     overview = admin_client.post(PATH, json={"batchId": batch_id}, headers=headers)
     assert overview.status_code == 200, overview.text
-    text = overview.json()["result"]
-    assert course["title"] in text
-    assert "Evening Cohort" in text
-    assert f"Batch ID: {batch_id}" in text
-    assert "Mon, Wed, Fri at 19:30" in text
-    assert "Seats: 30/30 left" in text
-    assert "meet.google.com" not in text
+    body = overview.json()
+    assert body["ok"] is True
+    assert body["batchId"] == batch_id
+    assert body["batchName"] == "Evening Cohort"
+    assert body["status"] == "enrolling"
+    assert body["courseId"] == course["id"]
+    assert body["courseTitle"] == course["title"]
+    assert body["section"] == "overview"
+    assert body["schedule"]["days"] == [1, 3, 5]
+    assert body["schedule"]["startTime"] == "19:30"
+    assert body["schedule"]["durationMinutes"] == 75
+    assert body["schedule"]["timezone"] == "Asia/Kolkata"
+    assert body["seats"] == {"capacity": 30, "enrolled": 0, "seatsLeft": 30}
+    assert body["holidays"] is None
+    assert "meetUrl" not in overview.text
+    assert "meet.google.com" not in overview.text
 
     schedule = admin_client.post(
         PATH, json={"batchId": batch_id, "section": "schedule"}, headers=headers
-    ).json()["result"]
-    assert "75 min" in schedule
-    assert "Asia/Kolkata" in schedule
+    ).json()
+    assert schedule["schedule"]["durationMinutes"] == 75
+    assert schedule["schedule"]["timezone"] == "Asia/Kolkata"
+    assert schedule["seats"] is None
 
     holidays = admin_client.post(
         PATH, json={"batchId": batch_id, "section": "holidays"}, headers=headers
-    ).json()["result"]
-    assert "2026-12-25" in holidays and "Christmas" in holidays
+    ).json()
+    assert holidays["holidays"] == [{"date": "2026-12-25", "label": "Christmas"}]
 
     seats = admin_client.post(
         PATH, json={"batchId": batch_id, "section": "seats"}, headers=headers
-    ).json()["result"]
-    assert "30/30 left" in seats
+    ).json()
+    assert seats["seats"]["seatsLeft"] == 30
 
     full = admin_client.post(
         PATH, json={"batchId": batch_id, "section": "all"}, headers=headers
-    ).json()["result"]
-    assert "Overview:" in full and "Holidays:" in full
-    assert "meet.google.com" not in full
-    assert "section=\"access\"" in full
+    ).json()
+    assert full["section"] == "all"
+    assert full["schedule"] is not None
+    assert full["seats"] is not None
+    assert full["holidays"] == [{"date": "2026-12-25", "label": "Christmas"}]
+    assert 'section="access"' in full["note"]
+    assert "meet.google.com" not in str(full)
+    assert "meetUrl" not in full
 
 
 def test_batch_access_requires_enrollment_and_allowed_payment(admin_client: TestClient) -> None:
@@ -111,8 +125,10 @@ def test_batch_access_requires_enrollment_and_allowed_payment(admin_client: Test
         headers=headers,
     )
     assert stranger.status_code == 200, stranger.text
-    assert "No active enrollment" in stranger.json()["result"]
-    assert meet_url not in stranger.json()["result"]
+    assert stranger.json()["access"]["allowed"] is False
+    assert "No active enrollment" in stranger.json()["access"]["reason"]
+    assert stranger.json()["access"]["meetUrl"] is None
+    assert meet_url not in stranger.text
 
     paid = admin_client.post(
         PATH,
@@ -120,8 +136,11 @@ def test_batch_access_requires_enrollment_and_allowed_payment(admin_client: Test
         headers=headers,
     )
     assert paid.status_code == 200, paid.text
-    assert meet_url in paid.json()["result"]
-    assert "Mon, Wed, Fri at 19:30" in paid.json()["result"]
+    paid_body = paid.json()
+    assert paid_body["access"]["allowed"] is True
+    assert paid_body["access"]["meetUrl"] == meet_url
+    assert paid_body["schedule"]["days"] == [1, 3, 5]
+    assert paid_body["schedule"]["startTime"] == "19:30"
 
     # Default policy allows pending learners to attend.
     pending = admin_client.post(
@@ -130,7 +149,7 @@ def test_batch_access_requires_enrollment_and_allowed_payment(admin_client: Test
         headers=headers,
     )
     assert pending.status_code == 200, pending.text
-    assert meet_url in pending.json()["result"]
+    assert pending.json()["access"]["meetUrl"] == meet_url
 
     patch = admin_client.patch(
         "/api/admin/settings",
@@ -143,8 +162,9 @@ def test_batch_access_requires_enrollment_and_allowed_payment(admin_client: Test
         headers=headers,
     )
     assert blocked.status_code == 200, blocked.text
-    assert "payment is still pending" in blocked.json()["result"]
-    assert meet_url not in blocked.json()["result"]
+    assert blocked.json()["access"]["allowed"] is False
+    assert "payment is still pending" in blocked.json()["access"]["reason"]
+    assert blocked.json()["access"]["meetUrl"] is None
 
 
 def test_batch_rejects_unknown_draft_and_phone_mismatch(admin_client: TestClient) -> None:

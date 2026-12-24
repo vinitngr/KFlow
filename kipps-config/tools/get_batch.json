@@ -44,8 +44,8 @@
     "body": "JSON object with the tool arguments",
     "auth": "Authorization: Bearer <KFLOW_TOOL_API_KEY> (or X-API-Key)",
     "response": {
-      "shape": "{ \"ok\": true, \"result\": \"...\" }",
-      "format": "Plain text for the requested section. The Meet URL appears ONLY in the access section and only for an enrolled, paid learner."
+      "shape": "{ \"ok\": true, \"batchId\": \"CRS-01-B1\", \"batchName\": \"...\", \"status\": \"enrolling\", \"courseId\": \"CRS-01\", \"courseTitle\": \"...\", \"section\": \"overview|schedule|holidays|seats|access|all\", \"schedule\": {...}, \"seats\": {...}, \"holidays\": [...], \"nextSession\": \"2026-12-15\", \"access\": {\"allowed\": true, \"reason\": \"...\", \"meetUrl\": \"https://...\"}, \"note\": null }",
+      "format": "Structured JSON for the requested section. meetUrl appears only inside access and only when access.allowed is true for the verified enrolled learner."
     }
   }
 }

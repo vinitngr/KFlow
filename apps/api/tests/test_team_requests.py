@@ -27,11 +27,15 @@ def test_log_team_request_is_key_protected_and_idempotent(admin_client: TestClie
     assert first.status_code == 200, first.text
     result = first.json()
     assert result["ok"] is True
-    assert "REQ-" in result["result"]
+    assert result["outcome"] == "logged"
+    assert "REQ-" in result["message"]
+    assert result["requestId"]
 
     retry = admin_client.post("/api/tools/team_help", json=payload, headers=headers)
     assert retry.status_code == 200, retry.text
-    assert retry.json()["result"] == result["result"]
+    assert retry.json()["outcome"] == "idempotent"
+    assert retry.json()["requestId"] == result["requestId"]
+    assert retry.json()["message"] == result["message"]
 
     listing = admin_client.get("/api/admin/requests")
     assert listing.status_code == 200, listing.text
@@ -59,8 +63,10 @@ def test_request_team_help_rejects_a_phone_mismatch(admin_client: TestClient) ->
         },
     )
     assert response.status_code == 200, response.text
-    assert response.json()["ok"] is True
-    assert "Phone does not match" in response.json()["result"]
+    body = response.json()
+    assert body["ok"] is True
+    assert body["outcome"] == "rejected"
+    assert "Phone does not match" in body["message"]
     assert admin_client.get("/api/admin/requests").json()["requests"] == []
 
 
@@ -138,6 +144,8 @@ def test_idempotency_key_cannot_be_reused_for_another_request(admin_client: Test
         headers=headers,
     )
     assert changed.status_code == 200, changed.text
-    assert changed.json()["ok"] is True
-    assert "already used for a different request" in changed.json()["result"]
+    body = changed.json()
+    assert body["ok"] is True
+    assert body["outcome"] == "rejected"
+    assert "already used for a different request" in body["message"]
     assert len(admin_client.get("/api/admin/requests").json()["requests"]) == 1

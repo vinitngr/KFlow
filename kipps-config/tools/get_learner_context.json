@@ -6,13 +6,42 @@
     "parameters": {
       "type": "object",
       "properties": {
-        "phone": {"type": "string", "minLength": 5, "maxLength": 40, "description": "Rendered conversation phone_number only."},
-        "section": {"type": "string", "enum": ["summary", "courses", "demos", "payments", "refunds", "all"]},
-        "query": {"type": "string", "minLength": 1, "maxLength": 200},
-        "courseId": {"type": "string", "minLength": 1, "maxLength": 36},
-        "limit": {"type": "integer", "minimum": 1, "maximum": 20}
+        "phone": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 40,
+          "description": "Rendered conversation phone_number only."
+        },
+        "section": {
+          "type": "string",
+          "enum": [
+            "summary",
+            "courses",
+            "demos",
+            "payments",
+            "refunds",
+            "all"
+          ]
+        },
+        "query": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "courseId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 36
+        },
+        "limit": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 20
+        }
       },
-      "required": ["phone"],
+      "required": [
+        "phone"
+      ],
       "additionalProperties": false
     }
   },
@@ -21,6 +50,9 @@
     "url": "https://kflowb.orcn.dev/api/tools/get_learner_context",
     "body": "JSON object with the tool arguments",
     "auth": "Authorization: Bearer <KFLOW_TOOL_API_KEY> (or X-API-Key)",
-    "response": {"shape": "{ \"ok\": true, \"found\": true, \"matches\": [...], \"hasMore\": false, \"asOf\": \"...\", \"summary\": \"...\" }"}
+    "response": {
+      "shape": "{ \"ok\": true, \"found\": true, \"matches\": [{\"courseId\":\"CRS-01\",\"courseTitle\":\"...\",\"statusSummary\":\"...\",\"enrollmentCount\":1,\"demoCount\":0,\"paymentCount\":1,\"refundCount\":0,\"enrollments\":[...],\"payments\":[...],\"refunds\":[...],\"demos\":[...]}], \"hasMore\": false, \"asOf\": \"...\", \"summary\": \"...\", \"notes\": [\"...\"] }",
+      "format": "Structured JSON by default. matches contains learner-safe course records; notes contains agent guardrails (do not resell, do not promise refund, etc.). IDs may be used for follow-up tools but should not be read aloud unless needed."
+    }
   }
 }
