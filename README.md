@@ -56,6 +56,13 @@ the team workspace.
 | ![Team escalation notifications](docs/assets/screenshots/escalation-team.png) | ![Notify tag pools and template sync](docs/assets/screenshots/notify-cms.png) |
 | **Team** — escalations are routed to the best available teammate by tags, availability, load, and rating; the team is notified in-app and by email | **Notify** — enrollment/refund/demand tags sync to Kipps CMS contact pools for targeted bulk template sends |
 
+### WhatsApp learner journeys
+
+| Course demand and launch notification | Enrollment and payment | Refund request and status |
+| --- | --- | --- |
+| ![Learner joins a course waitlist and receives a WhatsApp notification when the course launches](docs/assets/screenshots/demand_notification_wapp.png) | ![Learner enrolls through WhatsApp and receives a payment link](docs/assets/screenshots/enroll_payment_wapp.png) | ![Learner requests a refund and checks its status through WhatsApp](docs/assets/screenshots/refund_wapp.png) |
+| The learner asks for an unavailable course, joins the waitlist, and receives a launch notification. | The learner asks about the course, enrolls, and receives a payment link and confirmation. | The learner submits a refund request and follows its review and processing status. |
+
 **Settings at a glance** — not just payments:
 
 | Group | Tabs |
